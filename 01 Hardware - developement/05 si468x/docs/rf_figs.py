@@ -32,18 +32,19 @@ def tvs_down(d, at, label, color=RED):
     d += elm.Ground().color(color)
 
 
-def phantom_feed(d, node, length_l=2.0):
+def phantom_feed(d, node, length_l=2.0, l_label="L 390 nH\nLQW18ANR39G80D",
+                 c1_label="100 pF\nC0G", c2_label="100 nF\nX7R", gap=1.6):
     """Dławik w dół z węzła RF + węzeł A + SSR + R3 + JP1. Zwraca nic."""
     d += elm.Dot().at(node)
     L = elm.Inductor2(loops=3).at(node).down().length(length_l).color(GREEN) \
-        .label("L 390 nH\nLQW18ANR39G80D", loc="bottom", fontsize=9)
+        .label(l_label, loc="bottom", fontsize=9)
     d += L
     d += (nA := elm.Dot().color(GREEN).label("węzeł A", loc="left", fontsize=9))
-    d += elm.Capacitor().at(nA.center).down().length(1.6).color(GREEN).label("100 pF\nC0G", loc="bottom", fontsize=9)
+    d += elm.Capacitor().at(nA.center).down().length(1.6).color(GREEN).label(c1_label, loc="bottom", fontsize=9)
     d += elm.Ground().color(GREEN)
-    d += elm.Line().at(nA.center).right().length(1.6).color(GREEN)
+    d += elm.Line().at(nA.center).right().length(gap).color(GREEN)
     d += (n2 := elm.Dot().color(GREEN))
-    d += elm.Capacitor().at(n2.center).down().length(1.6).color(GREEN).label("100 nF\nX7R", loc="bottom", fontsize=9)
+    d += elm.Capacitor().at(n2.center).down().length(1.6).color(GREEN).label(c2_label, loc="bottom", fontsize=9)
     d += elm.Ground().color(GREEN)
     d += elm.Line().at(n2.center).right().length(2.4).color(GREEN)
     d += elm.Switch().right().length(2.0).color(GREEN).label("U5 SSR\nAB30S", loc="top", fontsize=9)
@@ -182,45 +183,70 @@ with schemdraw.Drawing(show=False) as d:
 
 # ---------------------------------------------------------------- pkt 18
 with schemdraw.Drawing(show=False) as d:
-    title(d, "Pkt 18 – Wariant BEZ RF switcha: pasywny diplekser (wartości startowe – DO SYMULACJI)",
-          "LPF FM fc ≈ 130 MHz, HPF DAB fc ≈ 150 MHz, Butterworth 3. rzędu, 50 Ω")
-    # FAKRA
+    title(d, "Pkt 18 – Wariant BEZ RF switcha: diplekser eliptyczny 3. rzędu + gałąź AM (2026-12-01)",
+          "Elementy dobrane wg symulacji LTspice: LtSpice/3_si4689_dobrane_elementy_do_schematu.asc  "
+          "(oznaczenia jak w si468x.kicad_sch; NOWE: C30–C35, L5–L10, D5, D6)")
+    XC = 21.0                       # x węzła wspólnego (com)
+    # ---- XW1 FAKRA -> LPF FM -> com -> front-end
     d += elm.Coax(length=1.6).at((0, 0)).right().label("XW1 FAKRA\n(AM + FM)", loc="top", fontsize=9)
     d += (nx := elm.Dot())
-    tvs_down(d, nx.center, "PESD5V0X1BT")
+    tvs_down(d, nx.center, "D5\nPESD5V0X1BT")
     d += elm.Line().at(nx.center).right().length(3.2)
-    d += (nb := elm.Dot())
-    # LPF FM
-    d += elm.Inductor2(loops=3).at(nb.center).right().length(2.0).label("56 nH", loc="top", fontsize=9)
+    d += (nb := elm.Dot().label("xw1", loc="top", fontsize=9))
+    d += elm.Inductor2(loops=3).at(nb.center).right().length(2.4).label("L5 56 nH", loc="top", fontsize=9)
     d += (nl := elm.Dot())
-    d += elm.Capacitor().at(nl.center).down().length(1.4).label("47 pF", loc="bottom", fontsize=9)
-    d += elm.Ground()
-    d += elm.Inductor2(loops=3).at(nl.center).right().length(2.0).label("56 nH", loc="top", fontsize=9)
-    d += elm.Line().right().length(0.8)
-    d += (nj := elm.Dot().label("węzeł", loc="top", fontsize=9))
+    d += elm.Capacitor().at(nl.center).down().length(1.4).label("C30 24 pF", loc="bottom", fontsize=9).color(BLUE)
+    d += elm.Inductor2(loops=3).down().length(1.6).label("L10 27 nH\n(zero ~198 MHz)", loc="bottom", fontsize=9).color(BLUE)
+    d += elm.Ground().color(BLUE)
+    d += elm.Inductor2(loops=3).at(nl.center).right().length(2.4).label("L6 100 nH", loc="top", fontsize=9)
+    d += elm.Line().right().tox(XC)
+    d += (nj := elm.Dot().label("com", loc="top", fontsize=9))
     vhfi_chain(d, nj.center)
-    # AM branch (down from nb) - drawn to the left area
-    am_branch(d, (nb.center[0], nb.center[1] - 0.0)) if False else None
-    # DAB arm from below into nj
-    yd = -6.5
+    # ---- gałąź AM z węzła xw1 (przed LPF) -> T1 -> LOOPP/LOOPN
+    d += elm.Inductor2(loops=3).at(nb.center).down().length(5.6).color(BLUE) \
+        .label("L7 390 nH\nLQW18ANR39G80D", loc="bottom", fontsize=9)
+    d += (na := elm.Dot().color(BLUE))
+    d += elm.Capacitor().at(na.center).down().length(1.6).color(BLUE).label("C31\n1 nF C0G", loc="bottom", fontsize=9)
+    d += elm.Ground().color(BLUE)
+    d += elm.Line().at(na.center).right().length(0.8).color(BLUE)
+    d += elm.Capacitor().right().length(2.2).color(BLUE).label("C32 1 µF\nCL10B105KA8NNNC", loc="top", fontsize=9)
+    d += (np_ := elm.Dot().color(BLUE))
+    d += elm.Resistor().at(np_.center).down().length(1.6).color(BLUE).label("R10\n49,9 Ω", loc="bottom", fontsize=9)
+    d += elm.Ground().color(BLUE)
+    d += elm.Line().at(np_.center).right().length(1.4).color(BLUE)
+    d += (T := elm.Transformer(t1=4, t2=4).anchor("p1").color(BLUE).label("T1 1:1", loc="top", fontsize=9))
+    d += elm.Ground().at(T.p2).color(BLUE)
+    d += elm.Line().at(T.s1).right().length(2.0).color(BLUE)
+    d += elm.Dot(open=True).color(BLUE).label("LOOPP (7)", loc="right", fontsize=9)
+    d += elm.Line().at(T.s2).right().length(2.0).color(BLUE)
+    d += elm.Dot(open=True).color(BLUE).label("LOOPN (6)", loc="right", fontsize=9)
+    d += elm.Label().at((T.s2[0] + 0.3, T.s2[1] - 0.9)).label("D2/D3 PESD5V0X1BT na LOOPP/LOOPN\n(odczep wtórnego T1 → GNDA)",
+                                                              fontsize=8, color=RED, halign="left")
+    # ---- X3 SMB (DAB) -> phantom + HPF DAB -> com
+    yd = -11.5
     d += elm.Coax(length=1.6).at((0, yd)).right().label("X3 SMB (DAB)", loc="top", fontsize=9)
     d += (ny := elm.Dot())
-    tvs_down(d, ny.center, "PGB1010603MR")
+    tvs_down(d, ny.center, "D6\nPGB1010603MR")
     d += elm.Line().at(ny.center).right().length(3.2)
     d += (nrf := elm.Dot())
-    d += elm.Capacitor().at(nrf.center).right().length(3.4).label("22 pF\n(blokuje DC)", loc="top", fontsize=9).color(RED)
+    d += elm.Capacitor().at(nrf.center).right().length(3.4).label("C33 20 pF\n(blokuje DC)", loc="top", fontsize=9).color(RED)
     d += (nh := elm.Dot())
-    d += elm.Inductor2(loops=3).at(nh.center).down().length(1.4).label("27 nH\nZA 1. kondensatorem!", loc="bottom", fontsize=9).color(RED)
-    d += elm.Ground().color(RED)
-    d += elm.Capacitor().at(nh.center).right().tox(nj.center[0]).label("22 pF", loc="top", fontsize=9)
+    d += elm.Inductor2(loops=3).at(nh.center).down().length(1.6).label("L9 56 nH", loc="bottom", fontsize=9).color(BLUE)
+    d += elm.Capacitor().down().length(1.4).label("C35 47 pF\n(zero ~98 MHz)", loc="bottom", fontsize=9).color(BLUE)
+    d += elm.Ground().color(BLUE)
+    d += elm.Line().at(nh.center).right().length(1.2)
+    d += elm.Capacitor().right().length(2.0).label("C34 15 pF", loc="top", fontsize=9)
+    d += elm.Line().tox(XC)
     d += elm.Line().toy(nj.center[1])
-    phantom_feed(d, nrf.center, length_l=3.0)
-    note(d, (0, yd - 7.4),
-         "Gałąź AM od węzła FAKRA (przed LPF) – jak w pkt 16: L_AM 390 nH → C_AM 100 pF → 1 µF → T1/R10.\n"
-         "Phantom wpinać TYLKO między X3 a pierwszym 22 pF. Cewka 27 nH do masy MUSI być ZA nim (inaczej zwiera phantom).\n"
-         "Izolacja FM↔DAB ~11 dB (3. rząd). Front-end Si4689 nie ma 50 Ω → przesymulować (QUCS/LTspice)\n"
-         "razem z C27/L1/L2/L3; możliwa korekta C27. Sygnały J4 si468x_switchFM / switchDAB/AM niepotrzebne.")
-    d += elm.Label().at((nb.center[0] + 0.2, nb.center[1] - 0.9)).label("↓ gałąź AM\n(pkt 16)", fontsize=9, color=BLUE, halign="left")
+    phantom_feed(d, nrf.center, length_l=5.6, l_label="L8 390 nH\nLQW18ANR39G80D",
+                 c1_label="C28 2,2 nF\nC29 8,2 pF", c2_label="C1 100 nF\nC2 1 µF", gap=2.6)
+    note(d, (0, yd - 10.4),
+         "ELEMENTY DOBRANE WG SYMULACJI LTspice (LtSpice/1_…50R = strojenie, 3_…dobrane_elementy = wynik). Cewki Murata LQW18AN ±2 %, kondensatory C0G 0603.\n"
+         "Wyniki (50 Ω): strata FM 0,45–0,51 dB, DAB 0,46–0,62 dB; przeciek FM↔DAB −25…−29 dB; S11 FAKRA −19 dB, X3 −20 dB.\n"
+         "Start (Butterworth 56n/47p/22p/27n): strata FM 1,2–1,6 dB, izolacja 13–21 dB, S11 −6…−8 dB. Tolerancje L ±2 %, C ±5 %: przecieki ≤ −22,8 dB, S11 ≤ −13 dB.\n"
+         "Zera transmisji: C30+L10 ≈ 198 MHz (wycina DAB w torze FM), L9+C35 ≈ 98 MHz (wycina FM w torze DAB). Gałąź AM z węzła xw1 PRZED LPF.\n"
+         "Phantom tylko między X3 a C33 (C33 i C35 blokują DC); C1/C2/C28/C29 przeniesione do węzła A (pkt 5).\n"
+         "Modele cewek przybliżone, Rin/Cin VHFI zastępcze – przed zamówieniem: biblioteka Murata + ponowna symulacja. Sygnały J4 switchFM / switchDAB/AM niepotrzebne.")
     pdfs.append(save(d, "pkt18_diplekser"))
 
 w = PdfWriter()

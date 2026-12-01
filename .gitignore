@@ -58,3 +58,10 @@ build/
 # Lokalne ustawienia widoku KiCad (warstwy, zoom - zapisywane przy każdym zamknięciu) i pliki blokady otwartego projektu (KiCad, Eagle)
 *.kicad_prl
 *.lck
+
+# Pliki wynikowe / buforowe LTspice (generowane przy każdej symulacji, duże) – śledzone zostają tylko .asc (+ ewentualnie .plt)
+*.raw
+**/LtSpice/**/*.net
+**/LtSpice/**/*.log
+**/LtSpice/**/*.db
+**/LtSpice/**/*.fft
