@@ -2,7 +2,7 @@
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. To kontekst przeglądu schematów modułu Si4689 – co jest źle, co proponujemy i co zostało do decyzji.
 > Kontekst firmware (ESP32 ↔ STM32, BT, I2C) jest osobno: `KONTEKST_MUSTANG_RADIO.md` – tam obowiązują te same zasady pracy (sekcja 0).
-> Stan na: **2026-11-30**. Prace nad modułem DAB **odłożone** przez użytkownika – nic w schematach jeszcze NIE zostało zmienione.
+> Stan na: **2026-12-01**. Nic w schematach KiCad jeszcze NIE zostało zmienione. 2026-12-01: dobrano w LTspice elementy dipleksera (pkt 18) – patrz pkt 18 i katalog `LtSpice/`.
 
 ---
 
@@ -25,7 +25,9 @@
 | Breakout GaAs | `01 Hardware - developement/05 si468x/05c RF switch/RF_switch.kicad_sch` (2× HMC544A) |
 | Breakout flash | `01 Hardware - developement/05 si468x/05a sst25vf016b breakout/` (nie przeglądany) |
 | Rysunki koncepcji | `01 Hardware - developement/05 si468x/docs/` – `pkt05_…`, `pkt16_…`, `pkt17_…`, `pkt18_…` (PNG + PDF), zbiorczo `Si4689_tor_antenowy_koncepcje.pdf` |
-| Generator rysunków | `docs/rf_figs.py` – `pip install --user schemdraw matplotlib`, potem `python rf_figs.py <katalog_wyjściowy>` (uruchamiać BEZ `python -I`, bo pakiety są w user site). Zbiorczy PDF wychodzi jako `…_koncepcje_v2.pdf` (nazwa w skrypcie) |
+| Generator rysunków | `docs/rf_figs.py` – `pip install --user schemdraw matplotlib pypdf` (zainstalowane 2026-12-01), potem `python rf_figs.py <katalog_wyjściowy>` (uruchamiać BEZ `python -I`, bo pakiety są w user site). Zbiorczy PDF wychodzi jako `…_koncepcje_v2.pdf` (nazwa w skrypcie) – w repo skopiowany jako `Si4689_tor_antenowy_koncepcje.pdf` |
+| Symulacje LTspice | `05 si468x/LtSpice/`: `1_si4689_diplekser_50R.asc` (strojenie filtrów, węzeł wspólny 50 Ω, wartości startowe Butterworth), `2_si4689_diplekser_frontend.asc` (to samo + front-end Si4689, wyniki porównawcze), `3_si4689_dobrane_elementy_do_schematu.asc` (DOBRANE elementy, narysowane do przeniesienia na schemat; ramki „SYM” = tylko symulacja). W plikach opis użycia i czytania wyników. LTspice 26: `C:\Program Files\ADI\LTspice\LTspice.exe -b plik.asc` (log UTF-16, czytać `tr -d '\000'`). W `.meas` używać `mag()`, nie `db()` (db daje podwójne dB) |
+| `.gitignore` | `*.raw` globalnie + `**/LtSpice/**/*.{net,log,db,fft}` – śledzone tylko `.asc` (i ew. `.plt`) |
 | Dokumentacja Si468x | `01 Hardware - developement/000 Datasheets/si468x/` – `Si4689-A10Rev1.1.pdf` (pełny DS, Rev 1.1; istnieje Rev 1.2, niepubliczna), `Si4689-A10-short.pdf` (Skyworks 2023), `…AN851.pdf` (Rev 0.2, Skyworks 2021 – treść = wersja 2014), `…an649.pdf` (programming guide) |
 | KiCad CLI | `C:\Program Files\KiCad\10.0\bin\kicad-cli.exe` – `sch export netlist --format kicadxml -o <out.xml> <plik.kicad_sch>`, `sch export pdf …`. Plik `si468x.xml` w repo to STARY netlist z 2023 – nie używać, eksportować świeży |
 | PDF → tekst | `pdftotext -layout` (Git Bash, `/mingw64/bin`) |
@@ -93,9 +95,21 @@
     DC phantom tylko między X3 a C33. Bez blokady DC: L_AM → T1/R10 → GND (12 V / 50 Ω ≈ 240 mA, spalony R10). W 05b blokadą DC jest C27. Rysunek `docs/pkt17_…`.
 18. **Bez RF switcha – pasywny diplekser** (NIE łączyć XW1 i X3 gołymi ścieżkami – phantom poszedłby na AM i antenę AM/FM, anteny obciążają się nawzajem 3–6 dB):
     LPF FM `56 nH – 47 pF→GNDA – 56 nH` (fc ~130 MHz), HPF DAB `22 pF – 27 nH→GNDA – 22 pF` (fc ~150 MHz), Butterworth 3. rzędu 50 Ω – **wartości startowe, do symulacji** (QUCS/LTspice) razem z C27/L1/L2/L3.
-    Phantom tylko między X3 a pierwszym 22 pF; **27 nH do masy ZA pierwszym 22 pF** (inaczej zwiera phantom). Izolacja FM↔DAB ~11 dB. Rysunek `docs/pkt18_…`.
+    Phantom tylko między X3 a pierwszym 22 pF; **27 nH do masy ZA pierwszym 22 pF** (inaczej zwiera phantom). Izolacja FM↔DAB ~11 dB.
+    **2026-12-01 – DOBRANE w LTspice (wariant eliptyczny 3. rzędu, +2 elementy względem Butterwortha):**
+    - Oznaczenia: istniejące jak w `si468x.kicad_sch`; NOWE = kolejne wolne numery (zajęte były C1–C29, D1–D4, L1–L4): C30–C35, L5–L10, D5, D6.
+    - LPF FM: `xw1 ─ L5 56 nH ─┬─ L6 100 nH ─ com`, gałąź do masy `C30 24 pF + L10 27 nH` szeregowo (zero ~198 MHz).
+    - HPF DAB: `X3 ─ C33 20 pF (blokuje DC) ─┬─ C34 15 pF ─ com`, gałąź do masy `L9 56 nH + C35 47 pF` szeregowo (zero ~98 MHz).
+    - Gałąź AM z węzła xw1 PRZED LPF: `L7 390 nH ─┬─ C32 1 µF ─ R10/T1 → LOOPP/N`, `C31 1 nF → GNDA` (rezonans L7–C31 ~8 MHz).
+    - Phantom: `X3 ─ L8 390 nH ─ węzeł A (C1 C2 C28 C29) ─ U5 ─ R3 ─ JP1`. TVS: D5 PESD5V0X1BT (XW1), D6 PGB1010603MR (X3).
+    - Cewki Murata LQW18AN 0603 ±2 % (L7/L8 = LQW18ANR39G80D), kondensatory C0G 0603 50 V; końcówki PN i dostępność w TME DO SPRAWDZENIA.
+    - Wyniki (LTspice, 50 Ω): strata FM 0,45–0,51 dB, DAB 0,46–0,62 dB, przeciek FM↔DAB −25…−29 dB, S11 FAKRA −19 dB / X3 −20 dB
+      (start Butterworth: FM 1,2–1,6 dB, izolacja 13–21 dB, S11 −6…−8 dB). Tolerancje L ±2 %, C ±5 % (300 losowań): przecieki ≤ −22,8 dB, S11 ≤ −13 dB.
+      Z front-endem: DAB na VHFI bez zmian, FM +1,7 dB, przecieki −37…−43 dB, AM −0,12 dB.
+    - Zastrzeżenia: modele cewek przybliżone (Q~35 @150 MHz), T1 idealny, Rin/Cin VHFI zastępcze → przed zamówieniem biblioteka Murata + ponowna symulacja; filtr eliptyczny czuły na pojemności ścieżek (zwarty layout).
+    - Pliki: `LtSpice/3_si4689_dobrane_elementy_do_schematu.asc`, rysunek `docs/pkt18_diplekser.png/.pdf` (zaktualizowany, z adnotacją „dobrane wg symulacji LTspice”).
 
-**Rekomendacja (nie zaakceptowana):** pkt 16 + pkt 17 – proste, przewidywalne, bez strojenia. Diplekser (pkt 18) tylko jeśli koniecznie bez sterowania z MCU.
+**Rekomendacja (nie zaakceptowana):** pkt 16 + pkt 17 – proste, przewidywalne, bez strojenia. Diplekser (pkt 18) tylko jeśli koniecznie bez sterowania z MCU – po doborze w LTspice (2026-12-01) wyniki dipleksera są dobre, decyzja dalej po stronie użytkownika.
 
 ---
 
@@ -115,3 +129,11 @@
 - Katalog `000 Datasheets/si468x`: AN851 i `Si4689-A10-short.pdf` podmienione na wydania Skyworks (treść bez zmian); duplikaty usunięte. Pliki `dab+ ALTERNATIVES/Q88 Datasheet_20170620.pdf` i `rf q88.pdf` to RÓŻNE dokumenty – zostały oba.
 - Rysunki koncepcji (pkt 5, 16, 17, 18) w `05 si468x/docs/` + skrypt `rf_figs.py`.
 - Notatka „DO POPRAWY” (pkt 1–18) przekazana użytkownikowi do wklejenia na schemat – sprawdzić, czy jest już w `si468x.kicad_sch`.
+
+## ZROBIONE (2026-12-01)
+
+- Pasma do symulacji: AM 520–1710 kHz, FM 87,5–108 MHz, DAB III 174–240 MHz; przemiatanie `.ac dec 1000 100k 1G`.
+- Katalog `LtSpice/` z plikami 1_/2_/3_ (opis w sekcji 1), `.gitignore` dla buforów LTspice.
+- Dobór elementów dipleksera (pkt 18) – optymalizacja po szeregach E24/E12 + Monte Carlo tolerancji, weryfikacja w LTspice; wynik w pkt 18.
+- Rysunek pkt 18 przerysowany (eliptyczny, gałąź AM → T1 → LOOPP/N, phantom z C1/C2/C28/C29, numery elementów, adnotacja o LTspice); `rf_figs.py`: `phantom_feed` dostał parametry opisów i `gap`.
+- DO ZROBIENIA: przeniesienie wariantu na `si468x.kicad_sch` (po decyzji wariantu anten), sprawdzenie PN w TME, model Murata cewek.
