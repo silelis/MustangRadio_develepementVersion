@@ -2,7 +2,7 @@
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. To przypomnienie: co jest do zrobienia, jakie są zasady pracy, a na końcu – co już zrobione (sekcja **ZROBIONE**).
 > Numery linii są orientacyjne – przed każdą zmianą przeczytaj aktualny plik.
-> Stan na: **2026-11-25**. Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
+> Stan na: **2026-12-05** (dopisana sekcja „OBSŁUGA BŁĘDÓW I2C”). Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
 > `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`
 
 ---
@@ -70,6 +70,65 @@ Zasada: najpierw WSZYSTKIE obiekty urządzeń ESP32, potem taski, które z nich 
 - **Na razie (decyzja użytkownika 2026-11-24):** obejście opóźnieniem `vTaskDelay` w `app_main.cpp` przed `bt_audio_sink`; poprawka później.
 - Przy okazji: `testBT` nadal lokalny w `app_main` (nie `static`, patrz 4.2).
 - Potem: pozostałe sprawy z kontekstu (decyzja użytkownika: najpierw LED, potem reszta).
+- **2026-12-05:** obie sprawy (synchronizacja startu i obsługa błędów) weszły do planu w sekcji „OBSŁUGA BŁĘDÓW I2C” niżej (kroki 6, 7, 11).
+
+---
+
+## !!! OBSŁUGA BŁĘDÓW I2C STM32 ↔ ESP32 – analiza i plan (2026-12-05; kolejność względem PRIORYTETU 1 – do ustalenia, pytanie 5)
+
+### Analiza (stan kodu na 2026-12-05, nic nie zmienione)
+Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika WYŁĄCZNIE z liczenia impulsów INT po obu stronach – w danych nie ma nic, co ją identyfikuje → jeden zgubiony/nadmiarowy impuls rozjeżdża obie maszyny stanów na stałe.
+- **A – rozsynchronizowanie faz:**
+  - A1 zgubiony INT #1 (głuche okno STM32, zakłócenie, pełna kolejka adresów) → ESP32 timeout 500 ms → `assert` (`i2c_engine_slave.cpp:640`);
+  - A2 zgubiony INT #2 → STM32 w `lenDataReceived` NA ZAWSZE (brak timeoutu między fazami; `ESP32_I2C_RX_TIMEOUT_MS` z komentarza `comunicationProtocol.h:44` NIE ISTNIEJE);
+  - A3 sam timeout po jednej stronie nie wystarcza – rozjazd się utrwala (dane czytane jako len i odwrotnie → `assert` `comunication_esp32i2cComunicationDriver.cpp:228`);
+  - A4 nadmiarowy INT (restart ESP32 – GPIO0 strapping, zakłócenie) → odczyt pustego FIFO → śmieciowa długość → `assert`;
+  - A5 restart ESP32 w trakcie pracy – STM32 nie wie (ping tylko przy starcie);
+  - A6 zaległe żetony w semaforze zliczającym nikt nie kasuje;
+  - A7 STM32 nie porównuje len z fazy 1 z `header.dataSize`; CRC nie obejmuje fazy len.
+- **B – timeouty:** `I2C_MASTER_STALL_ASSERT_MS` 10 s trzyma mutex szyny (si468x i reszta stoją); brak powiązania timeoutów STM32/ESP32; si4689 ~48 s ładowania.
+- **C – walidacja ramek:** C1 ESP32 sprawdza tylko `dataSize <= 32` (brak `>= sizeof(nagłówek)`; `dataSize` 0/1 → CRC = 0, odczyt poza buforem); C2 nikt nie sprawdza `dataSize == sizeof(ramka grupy)`; C3 ESP32 bierze długość z nagłówka, nie z liczby odebranych bajtów (w `rx_data.data` stare bajty); C4 ramka STM32 → ESP32 dokładnie 32 B przekręca 5-bitowy `rx_fifo_end_addr` → uznana za obcą.
+- **D – szyna STM32:** BUSY/START/STALL/NACK/BERR/ARLO/OVR/DMA → `assert` (`comunication_i2cEngine.cpp:285,293,407,452,460`, driver ESP32 `:181,:304`); `ping()` `:131`; nieznany adres w taskach (`tasksFunctions.cpp:53,73,102`); wynik `setI2cAdressToAdressQueue()` ignorowany (`tasksFunctions.cpp:139`) → zgubiony żeton.
+- **E – ESP32:** TX timeout/błąd → `assert`, TX FIFO nieczyszczony; pełna kolejka w ISR → `assert` (`:185`); parser (`tasksFunctions.cpp:635,651,657`); nadawcy BT (`bt_audio.cpp` ~49/58/67/76); ESP32 jako master MCP23008 (`i2c_engine_master.cpp:83,104,132`).
+- **F – zapis STM32 → ESP32 może przepaść bez śladu** (okno nieuzbrojonego odbioru, STM32 dostał ACK) – osobny, późniejszy temat (potwierdzenia / odświeżanie stanu).
+- Zauważone przy okazji: `tasksFunctions.cpp:77-82` (STM32) sprawdza `pData == nullptr` dopiero PO wysłaniu.
+
+### Ustalenia (decyzje użytkownika 2026-12-05)
+1. **STM32: JEDNA metoda obsługi błędów `i2cMaster::i2cErrorHandler(addr7, i2cErrorType, halError)`: `switch` po adresie I2C, w `case` adresu drugi `switch` po rodzaju błędu** (pod przyszłe slave'y: si468x, TDA741x, 24C16 – nowy `case` adresu). Błędy szyny (NACK/BUSY/STALL/BERR…) w każdym `case` wołają wspólną metodę prywatną (np. `i2cBusRecovery()`) – bez powielania kodu (propozycja, do potwierdzenia przy kroku 2). Log UART + liczniki [adres][błąd] (liczniki pod własnym mutexem – handler wołany z kilku tasków). Błędy szyny zgłasza task trzymający mutex szyny; handler mutexu szyny NIE bierze.
+2. **ESP32: JEDNA metoda `i2cErrorHandler()`** w tym samym stylu; zewnętrzny `switch` po roli: slave dla STM32 (I2C0) / master dla MCP23008 (I2C1). Błędy z ISR – tylko flaga/licznik, zgłasza task `i2cSlaveReceive`.
+3. **Handler ZWRACA akcję (`i2cErrorAction`), wykonuje ją WYWOŁUJĄCY** (właściciel `pData` i stanu – zasada 13).
+4. **Resynchronizacja – wariant 1: ESP32 → STM32 jedna faza, stała ramka 32 B** (dopełniona zerami, jeden impuls INT; STM32 zawsze czyta 32 B, długość z `header.dataSize`). Znika faza len i z nią A2/A3/A7; nadmiarowy INT = odczyt śmieci odrzucony walidacją. Ramka `RESYNC` (pomysł z 2026-11-08) przy wariancie 1 niepotrzebna. Po migracji na IDF 6.x i dłuższych ramkach – wrócić do tematu.
+   Kierunek STM32 → ESP32 zostaje ze zmienną długością, **max 31 B** (C4) + `static_assert`.
+5. **Logi błędów i ich obsługi – na UART** (STM32 `pPrintf`, ESP32 `printf`). Dioda – nie.
+6. **Brak linii resetu ESP32** (użytkownik chce ją dodać w sprzęcie). Na razie akcja ostateczna: wyłączenie radia; w przyszłości w to miejsce reset ESP32 (miejsce oznaczyć komentarzem).
+   **UWAGA:** STM32 NIE ma własnej linii power off (`main.h`: tylko UART, INT PB5, I2C1). Power off idzie ramką `MOTOR_SUBCOMMAND_POWER_OFF` do ESP32 → MCP23008 (`pMotor->radioPowerOff()`, ESP32 `tasksFunctions.cpp:201,:541`) → przy martwym ESP32 nie zadziała (pytanie 1).
+
+### Ustalenia z 2026-11-08 (gałąź `poprawa-synchronizacji`, scalona 2026-11-15, usunięta 2026-12-05)
+- Start: ping I2C (`isDeviceReady`) zamiast impulsu INT – ZROBIONE.
+- **Wariant B (decyzja użytkownika):** w czasie resynchronizacji ramki do ESP32 do śmieci + `printf`.
+- Niezaakceptowane wtedy: S6 (NACK / śmieciowa długość → `esp32I2cInitialised = false`, stan `idle`, `xQueueReset` semafora INT, ponowna pętla pingu w tasku `esp32IntReq`); `RESYNC` STM32 → ESP32 (zbędny przy wariancie 1); keep-alive z identyfikatorem uruchomienia ESP32; długi impuls INT = „ESP32 restart” (odłożone, wymaga EXTI na oba zbocza).
+
+### Plan (każdy krok: diff → akceptacja)
+1. Wspólne (`common/`): `typedef enum : uint8_t i2cErrorType` (szyna: NACK, BUSY, STALL, BERR, ARLO, OVR, DMA, START; protokół: zła długość, długość ≠ grupa, CRC, nieznana komenda, timeout, zły stan, brak pamięci, pełna kolejka, nieznany adres), `i2cErrorAction` (RETRY, DROP_FRAME, RESYNC_DEVICE, BUS_RECOVERED, DEVICE_OFFLINE, FATAL), komendy `I2C_COMMAND_GROUP_SYSTEM`: `ESP32_START`, `STM32_READY` (+ ewent. `KEEPALIVE`), stała ramki ESP32 → STM32 = 32 B.
+2. STM32: szkielet `i2cErrorHandler()` BEZ zmiany zachowania (wszystko FATAL = log + `assert`), zamiana `assert(0)`/`//todo` (lista w D) na wywołania.
+3. ESP32: to samo (`i2c_engine_slave`, parser, `i2c_engine_master`, flagi z ISR).
+4. Protokół ESP32 → STM32 jedna faza 32 B (OBA firmware'y): ESP32 TX `idle` → `inTransmition` → `transmited`/`timeout`; STM32 `masterReceiveData()` bez `lenDataReceived`/`dataSizeToRead`, uproszczony `esp32IntReq`; walidacja na STM32 (`header.dataSize` w zakresie, `== sizeof` ramki grupy, CRC) → DROP_FRAME.
+5. ESP32: walidacja ramek STM32 → ESP32 (`dataSize >= nagłówek`, `== sizeof` grupy, liczba odebranych bajtów z `rx_fifo_end_addr`).
+6. ESP32 akcje TX: timeout → wyczyszczenie TX FIFO + ponowne załadowanie CAŁEJ ramki + impuls (N razy; sam ponowny impuls nie wystarczy – częściowy odczyt mógł zdjąć bajty), potem zwolnienie `pData`, `idle`, „łącze nieaktywne” (ramki aplikacji nie do kolejki do `STM32_READY`). Najpierw sprawdzić `fifo_conf.tx_fifo_rst` vs ring buffer sterownika IDF 5.2.
+7. Synchronizacja startu/restartu (PRIORYTET 2, sprawa 1): `ESP32_START` po starcie ESP32; STM32 (po pingu startowym lub po `ESP32_START` w trakcie pracy) czyści żetony INT, wysyła `STM32_READY`, odświeża stan ESP32 (LED, BT On/Off). ESP32 przed `READY`: klawiatura odrzucana, BT – jedna migawka po `READY`. Przy tym kroku zapytać o usunięcie `vTaskDelay(100)` (`app_main.cpp:144`).
+8. STM32 akcje szyny (wspólne): NACK → ponowienie N razy; BUSY/STALL → `I2C_Master_Abort()` + odzyskanie szyny (9 impulsów SCL + STOP na PB8/PB9 jako GPIO) + `HAL_I2C_DeInit/Init`; `I2C_MASTER_STALL_ASSERT_MS` 10 s → kilkadziesiąt ms.
+9. STM32 eskalacja dla ESP32: błędy protokołu DROP → po N z rzędu RESYNC (krok 7) → po M nieudanych akcja ostateczna (pytanie 1); komentarz „tu przyszły reset ESP32”.
+10. Keep-alive (jeśli zaakceptowany – pytanie 3) – wykrywa ESP32 zawieszony bez restartu („klawiatura nie odpowiada”).
+11. Nadawcy: `bt_audio.cpp` – log i pominięcie ramki stanu zamiast `assert`; wynik `setI2cAdressToAdressQueue()` → handler.
+- Później: F (potwierdzenia zapisów STM32 → ESP32), `case` si468x / TDA741x / 24C16.
+- Liczby prób N, M – propozycje w diffach poszczególnych kroków.
+
+### Pytania otwarte
+1. Akcja ostateczna przy ESP32 całkiem martwym (power off przez ESP32 wtedy nie działa): a) log + ponawianie resync w nieskończoność (radio gra bez klawiatury), b) log + `assert`, c) power off tylko gdy ESP32 daje ACK a protokół się sypie, przy martwym ESP32 – a (rekomendacja: c).
+2. Błędy programu (brak pamięci, za długa ramka, nieznany adres w kodzie) też przez handler z akcją FATAL (log + `assert`)? (rekomendacja: tak).
+3. Keep-alive: tak/nie; propozycja: STM32 co 1 s, 3 braki odpowiedzi = ESP32 martwy.
+4. ESP32 wyłącza radio sam, gdy STM32 długo milczy (ESP32 steruje linią zasilania) – tak, czy tylko log?
+5. Kolejność: najpierw PRIORYTET 1 (dioda statusu BT, krok 2), czy najpierw obsługa błędów I2C?
 
 ---
 
@@ -164,9 +223,9 @@ Zasada: najpierw WSZYSTKIE obiekty urządzeń ESP32, potem taski, które z nich 
 
 ## 5. DO ZROBIENIA – I2C / ogólne (przeniesione z poprzedniego kontekstu)
 
-- **Restart ESP32 w trakcie pracy STM32:** ping jest tylko przy starcie STM32; reset ESP32 później (panic, flashowanie, EN) → zbocza z bootu liczone jako tokeny → śmieci → assert. (dawne 7.5.8)
+- **Restart ESP32 w trakcie pracy STM32:** ping jest tylko przy starcie STM32; reset ESP32 później (panic, flashowanie, EN) → zbocza z bootu liczone jako tokeny → śmieci → assert. (dawne 7.5.8) → plan: sekcja „OBSŁUGA BŁĘDÓW I2C”, kroki 4 i 7.
 - `ESP_I2C_BUS_DELAY` 7 ms – próba zmniejszenia osobnym krokiem, z testem szybkich serii ramek LED.
-- Obsługa błędów zamiast `assert` (`//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32`). Konkretny przypadek i zakres – PRIORYTET 2 („Dwie OSOBNE sprawy”, pkt 2).
+- Obsługa błędów zamiast `assert` (`//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32`). Konkretny przypadek i zakres – PRIORYTET 2 („Dwie OSOBNE sprawy”, pkt 2); całość – sekcja „OBSŁUGA BŁĘDÓW I2C” (2026-12-05).
 - Opcja (niezaakceptowana): mutex szyny I2C → mutex rekurencyjny.
 - si4689: obrazy ~520 kB, I2C1 ~100 kHz → ~48 s ładowania; `HOST_LOAD` porcjami, oddawać mutex szyny po porcji; rozważyć 400 kHz lub SPI flash.
 - ESP32 (znane, niepoprawione): okno między callbackiem a ponownym `i2c_slave_receive()` dla RX; okno INT#1 → odczyt len niechronione.
