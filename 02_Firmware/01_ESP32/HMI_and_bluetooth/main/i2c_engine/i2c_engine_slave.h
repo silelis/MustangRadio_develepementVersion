@@ -49,8 +49,6 @@ private:
 	//const uint8_t esp32InterruptRequestCountingSemaphore_MAX = 25;
 	enum i2cTransmitionState{
 		idle,
-		lenDataInTransmition,
-		lenDataTransmited,
 		packageDataInTransmition,
 		packageDataTransmited,
 		errorInTransmition,

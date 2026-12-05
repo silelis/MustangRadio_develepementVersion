@@ -2,7 +2,7 @@
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. To przypomnienie: co jest do zrobienia, jakie są zasady pracy, a na końcu – co już zrobione (sekcja **ZROBIONE**).
 > Numery linii są orientacyjne – przed każdą zmianą przeczytaj aktualny plik.
-> Stan na: **2026-12-05** (dopisana sekcja „OBSŁUGA BŁĘDÓW I2C”). Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
+> Stan na: **2026-12-05** (dopisana sekcja „OBSŁUGA BŁĘDÓW I2C”; krok 4 – jedna ramka 32 B – zrobiony na gałęzi `poprawa-i2c`, test 2026-12-05: komunikacja działa; do usunięcia linie `TEST kroku 4`; naprawione fałszywe przerwania przycisków GPIO36/39 przy włączonym BT; całość scalona do `main` jako GOLDEN SAMPLE). Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
 > `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`
 
 ---
@@ -112,8 +112,8 @@ Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika
 1. Wspólne (`common/`): `typedef enum : uint8_t i2cErrorType` (szyna: NACK, BUSY, STALL, BERR, ARLO, OVR, DMA, START; protokół: zła długość, długość ≠ grupa, CRC, nieznana komenda, timeout, zły stan, brak pamięci, pełna kolejka, nieznany adres), `i2cErrorAction` (RETRY, DROP_FRAME, RESYNC_DEVICE, BUS_RECOVERED, DEVICE_OFFLINE, FATAL), komendy `I2C_COMMAND_GROUP_SYSTEM`: `ESP32_START`, `STM32_READY` (+ ewent. `KEEPALIVE`), stała ramki ESP32 → STM32 = 32 B.
 2. STM32: szkielet `i2cErrorHandler()` BEZ zmiany zachowania (wszystko FATAL = log + `assert`), zamiana `assert(0)`/`//todo` (lista w D) na wywołania.
 3. ESP32: to samo (`i2c_engine_slave`, parser, `i2c_engine_master`, flagi z ISR).
-4. Protokół ESP32 → STM32 jedna faza 32 B (OBA firmware'y): ESP32 TX `idle` → `inTransmition` → `transmited`/`timeout`; STM32 `masterReceiveData()` bez `lenDataReceived`/`dataSizeToRead`, uproszczony `esp32IntReq`; walidacja na STM32 (`header.dataSize` w zakresie, `== sizeof` ramki grupy, CRC) → DROP_FRAME.
-5. ESP32: walidacja ramek STM32 → ESP32 (`dataSize >= nagłówek`, `== sizeof` grupy, liczba odebranych bajtów z `rx_fifo_end_addr`).
+4. ~~Protokół ESP32 → STM32 jedna faza 32 B~~ – **ZROBIONE 2026-12-05 (kroki 4a–4c), test na sprzęcie: komunikacja działa – opis w ZROBIONE.** Zostaje na krok 2 (handler): sprawdzenie `header.dataSize == sizeof` ramki grupy i akcja DROP_FRAME zamiast `assert`.
+5. ESP32: walidacja ramek STM32 → ESP32 – **zakres długości ZROBIONY (4c)**; zostaje: `== sizeof` grupy, liczba odebranych bajtów z `rx_fifo_end_addr` (C3).
 6. ESP32 akcje TX: timeout → wyczyszczenie TX FIFO + ponowne załadowanie CAŁEJ ramki + impuls (N razy; sam ponowny impuls nie wystarczy – częściowy odczyt mógł zdjąć bajty), potem zwolnienie `pData`, `idle`, „łącze nieaktywne” (ramki aplikacji nie do kolejki do `STM32_READY`). Najpierw sprawdzić `fifo_conf.tx_fifo_rst` vs ring buffer sterownika IDF 5.2.
 7. Synchronizacja startu/restartu (PRIORYTET 2, sprawa 1): `ESP32_START` po starcie ESP32; STM32 (po pingu startowym lub po `ESP32_START` w trakcie pracy) czyści żetony INT, wysyła `STM32_READY`, odświeża stan ESP32 (LED, BT On/Off). ESP32 przed `READY`: klawiatura odrzucana, BT – jedna migawka po `READY`. Przy tym kroku zapytać o usunięcie `vTaskDelay(100)` (`app_main.cpp:144`).
 8. STM32 akcje szyny (wspólne): NACK → ponowienie N razy; BUSY/STALL → `I2C_Master_Abort()` + odzyskanie szyny (9 impulsów SCL + STOP na PB8/PB9 jako GPIO) + `HAL_I2C_DeInit/Init`; `I2C_MASTER_STALL_ASSERT_MS` 10 s → kilkadziesiąt ms.
@@ -176,6 +176,9 @@ Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika
 - **BT odbiór na STM32:** log UART `BT audio device log: ...` przy starcie ESP32 (On), połączeniu telefonu, play/pause, rozłączeniu; podgląd `radioStruct.audioDevices.bluetooth` / `*pBtAudio` w Live Expressions.
 - **BT na ESP32:** On → telefon łączy się → Off: telefon traci radio z listy wyszukiwania, STM32 dostaje DISCONNECTED/STOPPED/piny/OFF;
   On ponownie: telefon łączy się sam (auto-reconnect po Off→On); podwójne On / Off, rozłączenie z telefonu, wyłączenie telefonu; log ramek I2C po stronie ESP32 i kolejność high-Z → OFF.
+- **I2C jedna ramka 32 B (gałąź `poprawa-i2c`, wgrać OBA firmware'y – protokół niezgodny ze starym):** klawiatura, enkodery, LED, silnik, ramki BT działają jak przed zmianą;
+  log ESP32 `TEST TX FIFO after load: 32 B (expected 32)` przy każdej ramce do STM32 (inna wartość = zgłosić); brak `TIMEOUT_IN_TRANSMITION` i `RX/TX frame length out of range`.
+  Po teście: usunąć 2 linie oznaczone `TEST kroku 4` w `i2c_engine_slave.cpp` (`i2cSlaveTransmit`, stan `idle`).
 
 ### 4.2 ESP32 – task / obsługa komend od STM32 (połączenie, granie)
 - **Brakuje całej ścieżki odbioru ramek BT na ESP32** (parser → kolejka → task BT):
@@ -218,6 +221,7 @@ Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika
 - **STM32 – `malloc`/`free` newlib prawdopodobnie NIE są thread-safe:** `configUSE_NEWLIB_REENTRANT 1`, ale brak `newlib_lock_glue.c` / własnych `__malloc_lock`/`__malloc_unlock`; `new`/`delete` `pData` działa równolegle w kilku taskach (odbiór I2C, parser, TX, printf) → ryzyko rzadkiego uszkodzenia sterty. Do sprawdzenia (osobny temat). `new` idzie na stertę newlib (`_sbrk`), NIE na stertę FreeRTOS (`heap_4`, 30 KB).
 - **STM32 – parser może stać do 700 ms:** `keyboardToRadioMeny()` ignoruje wynik `queueRadioMenuKbrdSend()`, które czeka do 700 ms (`menu_radioMenu.cpp:178-179`) – przy zapchanym menu task parsera blokuje też ramki BT i resztę odbioru z ESP32.
 - `device_StepperOptoPowerOFF.cpp:59-74` (STM32): luźne deklaracje funkcji spoza klasy i powtórzone `#define MOTOR_SUBCOMMAND_*`.
+- **SPRZĘT (następna wersja płytki):** BUT_1 = GPIO36, BUT_2 = GPIO39 – errata ESP32: szpilki ~80 ns w dół przy pracy radia BT (fałszywe przerwania). Programowo odfiltrowane (ZROBIONE, 2026-12-05); docelowo przenieść przyciski na inne GPIO albo dodać filtr RC (np. 10 kΩ / 10 nF).
 
 ---
 
@@ -238,6 +242,22 @@ Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika
 ---
 
 ## ZROBIONE (wszystko tylko skompilowane – NIEtestowane na sprzęcie, test w 4.1)
+
+### ESP32 – fałszywe przerwania przycisków GPIO36/39 przy włączonym BT (2026-12-05, PRZETESTOWANE na sprzęcie)
+- Objaw: na STM32 ciągle `b 0 - there is no button in array` przy włączonym BT (bez BT – brak). Przyczyna: errata ESP32 – GPIO36/39 (BUT_1/BUT_2) dostają szpilki ~80 ns w dół przy pracy radia → przerwanie NEGEDGE → `button_isr_handler` zeruje `latchedState`, wyłącza przerwania WSZYSTKICH wejść klawiatury (enkodery też – ryzyko gubienia kroków) i startuje debounce → brak wciśnięcia → ramka `{'b', 0}` do STM32.
+- Naprawa (`keyboard.cpp`, `button_isr_handler`): na wejściu `buttonsGetLevel() == BUTTONS_ALL_RELEASED` (`keyboard.h`, `0b01111111`) → szpilka, wyjście bez timera. Ta sama stała w warunku końca debounce. Test: brak `b 0`, przyciski, kombinacje i enkodery działają.
+- Zadanie sprzętowe – 4.6.
+
+### I2C – jedna ramka ESP32 → STM32 o stałej długości 32 B (2026-12-05, gałąź `poprawa-i2c`, kroki 4a–4c, PRZETESTOWANE na sprzęcie)
+- **Nagłówek** `i2cFrame_commonHeader`: `dataSize` z `size_t` na `uint8_t` → 3 B bez wypełnienia (było 8 B). `dataSize` = długość CAŁEJ ramki. Ramki: klawiatura 5 B, BT 5 B, silnik 12 B, LED 21 B.
+- **Stałe** (`comunicationProtocol.h`, wyliczane z `ESP32_SLAVE_RECEIVE_BUFFER_LEN` = FIFO 32):
+  - `I2C_FRAME_LEN_ESP32_TO_STM32` = 32 – odczyt zawsze całego FIFO; odczyt wykrywany po `tx_fifo_cnt == 0` (rejestr 6-bit, mieści 32);
+  - `I2C_FRAME_MAX_LEN` = 31 – limit każdej struktury ramki; zapis 32 B przekręca 5-bitowy `rx_fifo_end_addr` i ESP32 gubi ramkę (C4).
+- **Kontrola długości:** przy kompilacji `static_assert` pod każdą strukturą `i2cFrame_*` (obowiązkowy dla nowych). W kodzie zakres `[sizeof(nagłówek) .. I2C_FRAME_MAX_LEN]` w 4 miejscach: ESP32 `i2cSendDataToTransisionQueue` / `i2cSlaveReceive`, STM32 `masterTransmitData` / `masterReceiveData`.
+- **ESP32** `i2cSlaveTransmit`: `txFrame[32]` (ramka + zera), jeden `i2c_slave_transmit`, jeden impuls INT; usunięte stany `lenDataInTransmition`/`lenDataTransmited`. Ring buffer 64 B = 2 × 32 → ramka nigdy nie dzielona na końcu bufora (sprawdzone w `i2c_slave.c` IDF 5.2).
+- **STM32** `masterReceiveData`: jeden odczyt 32 B, długość z nagłówka; usunięte `lenDataInReception`/`lenDataReceived`/`dataSizeToRead`/`static_assert(size_t)`.
+- **pData:** przy błędzie odczytu / złej długości bufor zwalniany na miejscu (STM32 `masterReceiveData`, ESP32 `i2cSendDataToTransisionQueue`); ESP32 nie alokuje dla ramki o złej długości. Bez zmian: sukces – zwalnia parser / kolejka przy przepełnieniu.
+- Błędy nadal `printf` + `assert` – zamiana na handler w krokach 2–3.
 
 ### `new` zawsze z `(std::nothrow)` + sprawdzenie wyniku (2026-11-25, STM32 + ESP32)
 Powód: STM32 `-fno-exceptions`, ESP32 `CONFIG_COMPILER_CXX_EXCEPTIONS` wyłączone → zwykłe `new` przy braku pamięci robi `abort()` bez informacji, a `assert`/`configASSERT` za nim są martwe; z `nothrow` jest `nullptr` → assert z plikiem i linią.
