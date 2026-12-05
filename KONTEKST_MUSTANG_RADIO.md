@@ -2,7 +2,7 @@
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. To przypomnienie: co jest do zrobienia, jakie są zasady pracy, a na końcu – co już zrobione (sekcja **ZROBIONE**).
 > Numery linii są orientacyjne – przed każdą zmianą przeczytaj aktualny plik.
-> Stan na: **2026-12-05** (dopisana sekcja „OBSŁUGA BŁĘDÓW I2C”; krok 4 – jedna ramka 32 B – zrobiony na gałęzi `poprawa-i2c`, test 2026-12-05: komunikacja działa; do usunięcia linie `TEST kroku 4`). Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
+> Stan na: **2026-12-05** (dopisana sekcja „OBSŁUGA BŁĘDÓW I2C”; krok 4 – jedna ramka 32 B – zrobiony na gałęzi `poprawa-i2c`, test 2026-12-05: komunikacja działa; do usunięcia linie `TEST kroku 4`; naprawione fałszywe przerwania przycisków GPIO36/39 przy włączonym BT; całość scalona do `main` jako GOLDEN SAMPLE). Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
 > `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`
 
 ---
@@ -221,6 +221,7 @@ Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika
 - **STM32 – `malloc`/`free` newlib prawdopodobnie NIE są thread-safe:** `configUSE_NEWLIB_REENTRANT 1`, ale brak `newlib_lock_glue.c` / własnych `__malloc_lock`/`__malloc_unlock`; `new`/`delete` `pData` działa równolegle w kilku taskach (odbiór I2C, parser, TX, printf) → ryzyko rzadkiego uszkodzenia sterty. Do sprawdzenia (osobny temat). `new` idzie na stertę newlib (`_sbrk`), NIE na stertę FreeRTOS (`heap_4`, 30 KB).
 - **STM32 – parser może stać do 700 ms:** `keyboardToRadioMeny()` ignoruje wynik `queueRadioMenuKbrdSend()`, które czeka do 700 ms (`menu_radioMenu.cpp:178-179`) – przy zapchanym menu task parsera blokuje też ramki BT i resztę odbioru z ESP32.
 - `device_StepperOptoPowerOFF.cpp:59-74` (STM32): luźne deklaracje funkcji spoza klasy i powtórzone `#define MOTOR_SUBCOMMAND_*`.
+- **SPRZĘT (następna wersja płytki):** BUT_1 = GPIO36, BUT_2 = GPIO39 – errata ESP32: szpilki ~80 ns w dół przy pracy radia BT (fałszywe przerwania). Programowo odfiltrowane (ZROBIONE, 2026-12-05); docelowo przenieść przyciski na inne GPIO albo dodać filtr RC (np. 10 kΩ / 10 nF).
 
 ---
 
@@ -242,7 +243,12 @@ Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika
 
 ## ZROBIONE (wszystko tylko skompilowane – NIEtestowane na sprzęcie, test w 4.1)
 
-### I2C – jedna ramka ESP32 → STM32 o stałej długości 32 B (2026-12-05, gałąź `poprawa-i2c`, kroki 4a–4c)
+### ESP32 – fałszywe przerwania przycisków GPIO36/39 przy włączonym BT (2026-12-05, PRZETESTOWANE na sprzęcie)
+- Objaw: na STM32 ciągle `b 0 - there is no button in array` przy włączonym BT (bez BT – brak). Przyczyna: errata ESP32 – GPIO36/39 (BUT_1/BUT_2) dostają szpilki ~80 ns w dół przy pracy radia → przerwanie NEGEDGE → `button_isr_handler` zeruje `latchedState`, wyłącza przerwania WSZYSTKICH wejść klawiatury (enkodery też – ryzyko gubienia kroków) i startuje debounce → brak wciśnięcia → ramka `{'b', 0}` do STM32.
+- Naprawa (`keyboard.cpp`, `button_isr_handler`): na wejściu `buttonsGetLevel() == BUTTONS_ALL_RELEASED` (`keyboard.h`, `0b01111111`) → szpilka, wyjście bez timera. Ta sama stała w warunku końca debounce. Test: brak `b 0`, przyciski, kombinacje i enkodery działają.
+- Zadanie sprzętowe – 4.6.
+
+### I2C – jedna ramka ESP32 → STM32 o stałej długości 32 B (2026-12-05, gałąź `poprawa-i2c`, kroki 4a–4c, PRZETESTOWANE na sprzęcie)
 - **Nagłówek** `i2cFrame_commonHeader`: `dataSize` z `size_t` na `uint8_t` → 3 B bez wypełnienia (było 8 B). `dataSize` = długość CAŁEJ ramki. Ramki: klawiatura 5 B, BT 5 B, silnik 12 B, LED 21 B.
 - **Stałe** (`comunicationProtocol.h`, wyliczane z `ESP32_SLAVE_RECEIVE_BUFFER_LEN` = FIFO 32):
   - `I2C_FRAME_LEN_ESP32_TO_STM32` = 32 – odczyt zawsze całego FIFO; odczyt wykrywany po `tx_fifo_cnt == 0` (rejestr 6-bit, mieści 32);
