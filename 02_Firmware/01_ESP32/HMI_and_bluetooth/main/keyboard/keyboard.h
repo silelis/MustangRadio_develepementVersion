@@ -18,6 +18,7 @@
 
 //#define LONG_PRESS_BIT_MASK					0b10000000
 #define ON_PRESS_QUEUE_FEEDER_DELEY_TIME_MS	750
+#define BUTTONS_ALL_RELEASED				0b01111111	//stan buttonsGetLevel() przy wszystkich przyciskach puszczonych (pull-up zewnętrzny - wciśnięty przycisk = 0)
 
 
 struct kbrdState

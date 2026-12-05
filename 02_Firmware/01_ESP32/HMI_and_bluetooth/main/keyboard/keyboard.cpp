@@ -52,6 +52,13 @@ static TaskHandle_t handlerTask_keyboardLongPressOnPressQueueFeeder; //uchwyt do
  *---------------------------------------------------------------*/
 static void IRAM_ATTR button_isr_handler(void* arg1)
 {
+	// [FIX] errata ESP32 (GPIO36/39 = BUT_1/BUT_2): przy pracy radia (BT) piny dostają szpilki ~80 ns w dół -> fałszywe przerwanie NEGEDGE.
+	// Po szpilce pin jest już wysoko - wszystkie przyciski puszczone = brak wciśnięcia: wyjście BEZ timera debounce (przerwania enkoderów nie są
+	// wyłączane, brak ramki {'b', 0} do STM32). Prawdziwe wciśnięcie: pin nadal nisko w chwili przerwania (odbicie styku w górę = kolejne zbocze opadające).
+	if (KEYBOARD::buttonsGetLevel() == BUTTONS_ALL_RELEASED)
+	{
+		return;
+	}
 	KEYBOARD::gpio_intr_disableAll(); //disable GPIOs interrupts to avoid GPIO interrupt nesting
 
 	//new input interrupt starts reset buttonsState VolEncState EquEncState debounce time
@@ -246,7 +253,7 @@ static bool debounceAndGpiosCheckCallback(gptimer_handle_t timer, const gptimer_
 		//2.1.1 button(s) stop condition - BEGGINING
 		//------------------------------------
 		//Thise condition are: all buttons released and in idle (debounced) state 	
-		if ((_gpioInterruptCallback->debounceTime >= GPIO_DEBOUNCE_EQUAL) && (_gpioInterruptCallback->pbuttonsState->newState == 0b01111111))
+		if ((_gpioInterruptCallback->debounceTime >= GPIO_DEBOUNCE_EQUAL) && (_gpioInterruptCallback->pbuttonsState->newState == BUTTONS_ALL_RELEASED))
 		{
 			_gpioInterruptCallback->exitTimerInterrupt = pdTRUE;
 		}

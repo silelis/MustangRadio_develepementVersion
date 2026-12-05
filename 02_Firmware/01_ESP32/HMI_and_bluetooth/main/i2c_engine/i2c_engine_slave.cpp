@@ -30,10 +30,7 @@ static portMUX_TYPE s_i2cTxStateMux = portMUX_INITIALIZER_UNLOCKED;
 // I2C_SLAVE_DRIVER_RECEIVE_LEN i ESP32_SLAVE_RECEIVE_BUFFER_LEN - w comunicationProtocol.h (wspólny ze STM32, tam liczba 32)
 static_assert(ESP32_SLAVE_RECEIVE_BUFFER_LEN == SOC_I2C_FIFO_LEN, "ESP32_SLAVE_RECEIVE_BUFFER_LEN (comunicationProtocol.h) musi być równe SOC_I2C_FIFO_LEN - obejście błędu sterownika IDF 5.2");
 static_assert(I2C_SLAVE_DRIVER_RECEIVE_LEN <= SOC_I2C_FIFO_LEN, "odbiór I2C slave dłuższy niż FIFO - przepełnienie data_buf w sterowniku IDF 5.2");
-// ramki STM32 -> ESP32 muszą zmieścić się w jednym odbiorze
-static_assert(sizeof(i2cFrame_hmiLeds) <= I2C_SLAVE_DRIVER_RECEIVE_LEN, "ramka LED dłuższa niż odbiór I2C slave");
-static_assert(sizeof(i2cFrame_stepper) <= I2C_SLAVE_DRIVER_RECEIVE_LEN, "ramka silnika dłuższa niż odbiór I2C slave");
-static_assert(sizeof(i2cFrame_btAudio) <= I2C_SLAVE_DRIVER_RECEIVE_LEN, "ramka BT dłuższa niż odbiór I2C slave");
+// limity długości ramek (static_assert przy każdej strukturze i2cFrame_*) - w comunicationProtocol.h
 //----------------------------------------------
 // Enumy i zmienne globalne (z volatile dla ISR)
 //----------------------------------------------
@@ -97,8 +94,7 @@ static i2cSlaveRxEvent rxEvent = {{recpeptionNotToMe, 0, 0, 0, 0, 0, 0, 0, 0, 0}
  * STM32), więc nie nadaje się do wykrywania odczytu.
  * Odczyt z ESP32 = spełnione JEDNOCZEŚNIE (i2cTxStateNextFromISR):
  *  1. slave_rw == 1                   - ostatnia transakcja to odczyt,
- *  2. i2cTxSlaveState == lenDataInTransmition lub
- *     packageDataInTransmition         - ESP32 czeka na odczyt,
+ *  2. i2cTxSlaveState == packageDataInTransmition - ESP32 czeka na odczyt,
  *  3. status_reg.tx_fifo_cnt == 0     - master opróżnił TX FIFO ESP32.
  * Warunek 3 jest właściwym dowodem: TX FIFO ESP32 opróżnia się TYLKO,
  * gdy master zaadresuje ESP32 i odczyta bajty. Aby był wiarygodny,
@@ -108,13 +104,13 @@ static i2cSlaveRxEvent rxEvent = {{recpeptionNotToMe, 0, 0, 0, 0, 0, 0, 0, 0, 0}
  * "odczytane", a stan to nie ...InTransmition, więc STOP jest ignorowany.
  *
  * OBCE TRANSAKCJE STM32 (z innym układem na tej samej magistrali):
- *  - ESP32 w idle / lenDataTransmited / packageDataTransmited:
+ *  - ESP32 w idle / packageDataTransmited:
  *    warunek 2 niespełniony -> ignorowane,
- *  - ESP32 w ...InTransmition (np. STM32 odczytał len, potem
- *    rozmawia z innym układem, a dopiero potem czyta ramkę):
+ *  - ESP32 w packageDataInTransmition (np. STM32 po impulsie INT
+ *    najpierw rozmawia z innym układem, a dopiero potem czyta ramkę):
  *    FIFO ESP32 pełne (tx_fifo_cnt > 0) - warunek 3 niespełniony
  *    -> ignorowane, dane czekają w FIFO na odczyt przez STM32.
- * Jedyne ograniczenie: STM32 musi odczytać każdą fazę w czasie
+ * Jedyne ograniczenie: STM32 musi odczytać ramkę w czasie
  * tx_timeout_ms (ESP32_I2C_TX_TIMEOUT_MS), inaczej timeout.
  *
  * ZABEZPIECZENIE (callback przepadł):
@@ -215,10 +211,6 @@ IRAM_ATTR bool i2cEngin_slave::i2cTxStateNextFromISR(void)
 	{
 		switch (this->i2cTxSlaveState)
 		{
-		case i2cTransmitionState::lenDataInTransmition:
-			this->i2cTxSlaveState = i2cTransmitionState::lenDataTransmited;
-			readDone = true;
-			break;
 		case i2cTransmitionState::packageDataInTransmition:
 			this->i2cTxSlaveState = i2cTransmitionState::packageDataTransmited;
 			readDone = true;
@@ -236,9 +228,9 @@ IRAM_ATTR bool i2cEngin_slave::i2cTxStateNextFromISR(void)
  * (przerwanie trans_complete wyłączone przez sterownik do czasu
  * i2c_slave_receive() w tasku i2cSlaveReceive). Wywoływana co tick
  * z tasku i2cSlaveTransmit w stanach ...InTransmition. Warunki jak
- * w i2cTxStateNextFromISR, dodatkowo bus_busy == 0 (master skończył
- * transakcję - przy ramkach > 32 B FIFO może chwilowo być puste
- * w trakcie odczytu, zanim ISR sterownika je uzupełni).
+ * w i2cTxStateNextFromISR, dodatkowo bus_busy == 0 (master zakończył
+ * transakcję warunkiem STOP - stan przesuwany dopiero po zakończonym
+ * odczycie).
  * Parameters:
  * NONE
  * Returns:
@@ -252,10 +244,6 @@ bool i2cEngin_slave::i2cTxStateNextIfReadDone(void)
 	{
 		switch (this->i2cTxSlaveState)
 		{
-		case i2cTransmitionState::lenDataInTransmition:
-			this->i2cTxSlaveState = i2cTransmitionState::lenDataTransmited;
-			readDone = true;
-			break;
 		case i2cTransmitionState::packageDataInTransmition:
 			this->i2cTxSlaveState = i2cTransmitionState::packageDataTransmited;
 			readDone = true;
@@ -411,8 +399,18 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 			ESP_ERROR_CHECK(i2c_slave_receive(handler_i2c_dev_slave, data_rd, I2C_SLAVE_DRIVER_RECEIVE_LEN));	// max 32 B - błąd sterownika IDF 5.2 (opis przy I2C_SLAVE_DRIVER_RECEIVE_LEN)
 			if (rx_data.cbData.rxToEsp32 == recpeptionToMe)
 			{
-				assert(fakeCommHeader->dataSize <= ESP32_SLAVE_RECEIVE_BUFFER_LEN);	// długość spoza bufora = uszkodzona ramka; new/memcpy wyszłyby poza rx_data.data
-				void *tempData = static_cast<void *>(new (std::nothrow) char[fakeCommHeader->dataSize]);	// nothrow: przy braku pamięci nullptr -> assert niżej (zwykłe new w IDF bez wyjątków C++ robi abort())
+				void *tempData = nullptr;	// bufor ramki dla parsera - alokowany tylko dla ramki o poprawnej długości
+				if ((fakeCommHeader->dataSize < sizeof(i2cFrame_commonHeader)) || (fakeCommHeader->dataSize > I2C_FRAME_MAX_LEN))	// długość spoza zakresu = uszkodzona ramka (krótsza niż nagłówek - CRC/parser czytałyby poza danymi; dłuższa niż limit - memcpy poza rx_data.data)
+				{
+					printf("%s RX frame length out of range: %u (allowed %u..%u)\n", this->TAG, (unsigned int)fakeCommHeader->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
+					//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
+					assert(0);	// gdy assert wyłączony (NDEBUG): ramka odrzucona, nic nie alokowano - brak wycieku
+				}
+				else
+				{
+					tempData = static_cast<void *>(new (std::nothrow) char[fakeCommHeader->dataSize]);	// nothrow: przy braku pamięci nullptr (zwykłe new w IDF bez wyjątków C++ robi abort())
+					assert(tempData);
+				}
 				if (tempData != nullptr)
 				{
 
@@ -423,10 +421,6 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 					tempFrameToParserQueue.pData = tempData;
 
 					this->i2cSlaveReceiveDataToDataParserQueue->QueueSend(&tempFrameToParserQueue, pdMS_TO_TICKS(10)); // kontekst taska (nie ISR); przy pełnej kolejce po 10 ms sama usuwa zmienną zadeklarowaną dynamicznie
-				}
-				else
-				{
-					assert(0);
 				}
 				// printf("Data len is%s\n", data_rd);
 				// printf("I2C rec. len:%d\n", fakeCommHeader->dataSize);
@@ -480,11 +474,14 @@ esp_err_t i2cEngin_slave::interruptRequestReset(void)
 
 BaseType_t i2cEngin_slave::i2cSendDataToTransisionQueue(i2cFrame_transmitQueue *tempFrameToParserQueue)
 {
-	if (tempFrameToParserQueue->dataSize > ESP32_SLAVE_RECEIVE_BUFFER_LEN)	// limit długości ramki (comunicationProtocol.h) - jak w STM32 masterTransmitData()
+	if ((tempFrameToParserQueue->dataSize < sizeof(i2cFrame_commonHeader)) || (tempFrameToParserQueue->dataSize > I2C_FRAME_MAX_LEN))	// zakres długości ramki (comunicationProtocol.h) - jak w STM32 masterTransmitData(); gwarantuje też, że ramka zmieści się w txFrame w i2cSlaveTransmit()
 	{
-		printf("%s TX frame too long: %u > %u\n", this->TAG, (unsigned int)tempFrameToParserQueue->dataSize, (unsigned int)ESP32_SLAVE_RECEIVE_BUFFER_LEN);
+		printf("%s TX frame length out of range: %u (allowed %u..%u)\n", this->TAG, (unsigned int)tempFrameToParserQueue->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
 		//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
 		assert(0);
+		delete[] static_cast<char *>(tempFrameToParserQueue->pData);	// gdy assert wyłączony (NDEBUG): ramka odrzucona - zwolnienie pData (inaczej wyciek) i bez wstawiania do kolejki (memcpy do txFrame wyszłoby poza bufor)
+		tempFrameToParserQueue->pData = nullptr;
+		return pdFALSE;
 	}
 	return this->i2cSlaveTransmitDataQueue->QueueSend(tempFrameToParserQueue, pdMS_TO_TICKS(10));	//kontekst taska (klawiatura, callbacki BT) - nie ISR; max 10 ms czekania
 }
@@ -510,6 +507,7 @@ i2cEngin_slave::~i2cEngin_slave()
 void i2cEngin_slave::i2cSlaveTransmit(void)
 {
 	i2cFrame_transmitQueue dataToTransmit;
+	uint8_t txFrame[I2C_FRAME_LEN_ESP32_TO_STM32];	// ramka stałej długości wysyłana do STM32: dane z dataToTransmit.pData + zera do końca (opis długości w comunicationProtocol.h)
 	esp_err_t retVal = ESP_FAIL;
 
 	// zmienne do cyklicznego (co txStatePrintPeriod_ms) wyświetlania stanu transmisji
@@ -541,60 +539,28 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 				if (this->i2cSlaveTransmitDataQueue->QueueReceive(&dataToTransmit, portMAX_DELAY) == pdTRUE)
 				{
 					printf("%s i2c slave transmit IDLE\n", this->TAG);
-					retVal = i2c_slave_transmit(handler_i2c_dev_slave, (const uint8_t *)&dataToTransmit.dataSize, sizeof(dataToTransmit.dataSize), this->tx_timeout_ms);	// rozmiar danych → bufor TX
+					memset(txFrame, 0, sizeof(txFrame));	// bajty za ramką = 0 (STM32 bierze długość z nagłówka, CRC ich nie obejmuje)
+					memcpy(txFrame, dataToTransmit.pData, dataToTransmit.dataSize);	// dataSize <= I2C_FRAME_MAX_LEN - sprawdzone w i2cSendDataToTransisionQueue()
+					retVal = i2c_slave_transmit(handler_i2c_dev_slave, txFrame, sizeof(txFrame), this->tx_timeout_ms);	// cała ramka stałej długości → ring buffer sterownika (kopia - txFrame można potem nadpisać)
 					if (ESP_OK == retVal)
 					{
 						retVal = this->i2cTxWaitForFifoLoaded();	// FIFO załadowane PRZED stanem ...InTransmition (opis nad callbackiem)
 					}
 					if (ESP_OK == retVal)
 					{
-						this->i2cTxSlaveState=i2cTransmitionState::lenDataInTransmition;
+						const uint32_t txFifoCntAfterLoad = I2C0.status_reg.tx_fifo_cnt;	// TEST kroku 4 (pełne 32 B w TX FIFO) - usunąć po teście na sprzęcie
+						this->i2cTxSlaveState=i2cTransmitionState::packageDataInTransmition;
 						this->interruptRequestSet();	// GPIO LOW: sygnał do STM32 "mam dane, czytaj"
 						esp_rom_delay_us(20);			// minimalna szerokość impulsu dla EXTI STM32
 						this->interruptRequestReset();
 						txStateEntryTick = xTaskGetTickCount();
+						printf("%s TEST TX FIFO after load: %u B (expected %u)\n", this->TAG, (unsigned int)txFifoCntAfterLoad, (unsigned int)I2C_FRAME_LEN_ESP32_TO_STM32);	// TEST kroku 4 - usunąć po teście na sprzęcie
 					}
 					else
 					{
 						txStateBeforeError = i2cTransmitionState::idle;	// DIAGNOSTYKA
 						this->i2cTxSlaveState=i2cTransmitionState::errorInTransmition;
 					}
-				}
-				break;
-			case i2cTransmitionState::lenDataInTransmition:
-				if (isTimeToPrintTxState(i2cTransmitionState::lenDataInTransmition)){
-					printf("%s i2c slave transmit LEN_DATA_IN_TRANSMITION\n", this->TAG);
-				}
-				// zabezpieczenie: wykrycie odczytu z tasku, gdy callback przepadł (opis nad callbackiem)
-				if ((this->i2cTxStateNextIfReadDone() == false) && ((xTaskGetTickCount() - txStateEntryTick) >= pdMS_TO_TICKS(this->tx_timeout_ms))){
-					portENTER_CRITICAL(&s_i2cTxStateMux);	// ISR mógł właśnie przesunąć stan - nie nadpisywać go timeoutem
-					if (this->i2cTxSlaveState == i2cTransmitionState::lenDataInTransmition){
-						txStateBeforeError = i2cTransmitionState::lenDataInTransmition;	// DIAGNOSTYKA
-						this->i2cTxSlaveState = i2cTransmitionState::timeoutInTransmition;	// STM32 nie odczytał len w czasie tx_timeout_ms
-					}
-					portEXIT_CRITICAL(&s_i2cTxStateMux);
-				}
-				vTaskDelay(1);
-				break;
-			case i2cTransmitionState::lenDataTransmited:
-				printf("%s i2c slave transmit LEN_DATA_TRANSMITED\n", this->TAG);
-				retVal = i2c_slave_transmit(handler_i2c_dev_slave, (const uint8_t *)dataToTransmit.pData, dataToTransmit.dataSize, this->tx_timeout_ms);	// dane → bufor TX
-				if (ESP_OK == retVal)
-				{
-					retVal = this->i2cTxWaitForFifoLoaded();	// FIFO załadowane PRZED stanem ...InTransmition (opis nad callbackiem)
-				}
-				if (ESP_OK == retVal)
-				{
-					this->i2cTxSlaveState=i2cTransmitionState::packageDataInTransmition;
-					this->interruptRequestSet();	// GPIO LOW: sygnał do STM32 "mam dane, czytaj"
-					esp_rom_delay_us(20);			// minimalna szerokość impulsu dla EXTI STM32
-					this->interruptRequestReset();
-					txStateEntryTick = xTaskGetTickCount();
-				}
-				else
-				{
-					txStateBeforeError = i2cTransmitionState::lenDataTransmited;	// DIAGNOSTYKA
-					this->i2cTxSlaveState=i2cTransmitionState::errorInTransmition;
 				}
 				break;
 			case i2cTransmitionState::packageDataInTransmition:

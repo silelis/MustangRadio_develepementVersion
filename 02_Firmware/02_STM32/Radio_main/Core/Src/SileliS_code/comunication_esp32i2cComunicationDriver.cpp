@@ -164,13 +164,14 @@ BaseType_t esp32_i2cComunicationDriver::semaphoreTake__CountingSemaphore(void) {
  *
  * @note   Wywoływać z tasku, przy wziętym semaforze szyny. Po powrocie
  * 			transmisja jest zakończona - bufor pData można zwolnić.
- * @warning Błąd transmisji i za długa ramka kończą się printf +
+ * @warning Błąd transmisji i długość ramki spoza zakresu kończą się printf +
  * 			assert(0) (brak obsługi błędów - patrz //todo).
  *******************************************************************/
 HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
 		i2cFrame_transmitQueue *dataFrame) {
 	HAL_StatusTypeDef retVal = HAL_ERROR;
-	if (dataFrame->dataSize <= ESP32_SLAVE_RECEIVE_BUFFER_LEN) {
+	if ((dataFrame->dataSize >= sizeof(i2cFrame_commonHeader))
+			&& (dataFrame->dataSize <= I2C_FRAME_MAX_LEN)) {	//zakres długości ramki (comunicationProtocol.h) - jak w ESP32 i2cSendDataToTransisionQueue()
 		retVal = this->pi2cMaster->I2C_Master_Transmite_DMA(
 				this->esp32i2cSlaveAdress_7bit, (uint8_t*) dataFrame->pData,
 				dataFrame->dataSize);	//wraca po zakończeniu wysyłki (szyna zajęta / błąd startu / zawieszenie -> assert w i2cMaster)
@@ -182,8 +183,9 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
 		}
 		this->giveESP32I2CInterfaceTimeForDataProcessing();	//przerwa dla esp32 PO zakończeniu wysyłki (waitForTransferEnd czeka na STM32, ta funkcja - na esp32); opis przy giveESP32I2CInterfaceTimeForDataProcessing()
 	} else {
-		pPrintf->feedPrintf("%s TX frame too long: %u > %u", this->TAG,
-				(unsigned int) dataFrame->dataSize, (unsigned int) ESP32_SLAVE_RECEIVE_BUFFER_LEN);
+		pPrintf->feedPrintf("%s TX frame length out of range: %u (allowed %u..%u)", this->TAG,
+				(unsigned int) dataFrame->dataSize, (unsigned int) sizeof(i2cFrame_commonHeader),
+				(unsigned int) I2C_FRAME_MAX_LEN);	//pData zwalnia wywołujący (i2cMasterTransmitToSlaveDataTask) - bez zmian
 		//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
 		assert(0);
 	}
@@ -191,22 +193,27 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
 }
 
 /********************************************************************
- * @brief  Odczytuje z esp32 jedną fazę ramki (len lub dane)
+ * @brief  Odczytuje z esp32 jedną ramkę
  *
- * Jedno wywołanie = jeden impuls INT z esp32 = jedna faza:
- * - stan idle (token #1): odczyt długości ramki (4 B) do
- *   i2cRxMaster.dataSizeToRead, stan -> lenDataReceived,
- * - stan lenDataReceived (token #2): alokacja bufora i odczyt całej
- *   ramki do dataFrame->pData, stan -> idle.
+ * Jedno wywołanie = jeden impuls INT z esp32 = jeden odczyt ramki
+ * o stałej długości I2C_FRAME_LEN_ESP32_TO_STM32 (ramka + zera do
+ * końca - opis w comunicationProtocol.h). Prawdziwą długość ramki
+ * podaje nagłówek (i2cFrame_commonHeader.dataSize) - sprawdzana tu
+ * zakresem [sizeof(i2cFrame_commonHeader) .. I2C_FRAME_MAX_LEN];
+ * CRC sprawdza parser (parseReceivedData).
  *
- * @param  [dataFrame] [i2cFrame_transmitQueue*] ramka, do której po
- * 			fazie danych trafia wskaźnik i długość odebranej ramki
+ * @param  [dataFrame] [i2cFrame_transmitQueue*] ramka, do której
+ * 			trafia wskaźnik i długość odebranej ramki
  *
  * @return [HAL_StatusTypeDef] wartość z masterReceiveFromESP32_DMA
  *
- * @note   Po fazie len dataFrame->pData zostaje nullptr (nic do
- * 			parsera). Po fazie danych dataFrame->pData wskazuje
- * 			bufor alokowany jako char[] (zwalnia parser).
+ * @note   pData: sukces - dataFrame->pData wskazuje bufor
+ * 			char[I2C_FRAME_LEN_ESP32_TO_STM32], dataFrame->dataSize =
+ * 			długość z nagłówka; bufor zwalnia task parsera
+ * 			(deleteAlocatedDataAfterParsing) albo kolejka parsera przy
+ * 			jej przepełnieniu (QueueSend). Błąd odczytu / zła długość -
+ * 			bufor zwalniany tutaj, dataFrame->pData == nullptr (nic do
+ * 			parsera).
  * @warning Błędy kończą się printf + assert(0) (brak obsługi błędów -
  * 			patrz //todo).
  *******************************************************************/
@@ -214,38 +221,39 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 		i2cFrame_transmitQueue *dataFrame) {
 	HAL_StatusTypeDef retVal = HAL_ERROR;
 	switch (this->i2cRxMaster.state) {
-	case i2cReceiveStates::idle:	//token #1 - faza len: odczyt długości ramki
-		this->i2cRxMaster.dataSizeToRead = 0;	//zerowanie przed odczytem nowej długości
-		this->i2cRxMaster.state = i2cReceiveStates::lenDataInReception;	//PRZED startem DMA
-		retVal = this->masterReceiveFromESP32_DMA(
-				(uint8_t*) &this->i2cRxMaster.dataSizeToRead, sizeof(size_t));	//błąd/timeout -> assert w środku
-		if ((this->i2cRxMaster.dataSizeToRead < sizeof(i2cFrame_commonHeader))
-				|| (this->i2cRxMaster.dataSizeToRead > ESP32_SLAVE_RECEIVE_BUFFER_LEN)) {
-			this->i2cRxMaster.state = i2cReceiveStates::errorpackageDataInReception;
-			pPrintf->feedPrintf("%s RX frame length out of range: %u", this->TAG,
-					(unsigned int) this->i2cRxMaster.dataSizeToRead);
-			//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-			assert(0);
-			break;	//bez dalszego odczytu, gdy assert wyłączony (NDEBUG)
-		}
-		break;	//stan lenDataReceived - dane czytane po kolejnym impulsie INT (token #2)
-	case i2cReceiveStates::lenDataReceived:	//token #2 - faza danych: odczyt całej ramki
-		dataFrame->pData = new (std::nothrow) char[this->i2cRxMaster.dataSizeToRead];	//char[] - zasada alokacji pData (comunicationProtocol.h)
+	case i2cReceiveStates::idle:	//jeden impuls INT = jedna ramka
+		dataFrame->pData = new (std::nothrow) char[I2C_FRAME_LEN_ESP32_TO_STM32];	//char[] - zasada alokacji pData (comunicationProtocol.h)
 		if (dataFrame->pData == nullptr) {
 			this->i2cRxMaster.state = i2cReceiveStates::errorpackageDataInReception;
 			pPrintf->feedPrintf("%s error with memory allocation.", this->TAG);
 			//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
 			assert(0);
-			break;	//bez dalszego odczytu, gdy assert wyłączony (NDEBUG)
+			break;	//bez odczytu, gdy assert wyłączony (NDEBUG); pData == nullptr - nic do zwolnienia
 		}
 		this->i2cRxMaster.state = i2cReceiveStates::packageDataInReception;	//PRZED startem DMA
 		retVal = this->masterReceiveFromESP32_DMA((uint8_t*) dataFrame->pData,
-				(uint16_t) this->i2cRxMaster.dataSizeToRead);	//błąd/timeout -> assert w środku
-		dataFrame->dataSize = this->i2cRxMaster.dataSizeToRead;
-		this->i2cRxMaster.dataSizeToRead = 0;	//ramka kompletna - długość już niepotrzebna
+				I2C_FRAME_LEN_ESP32_TO_STM32);	//błąd/timeout -> printf + assert w środku
+		if (retVal != HAL_OK) {	//gdy assert wyłączony (NDEBUG): bufor z niepełnymi danymi - zwolnienie, nic do parsera
+			delete[] static_cast<char*>(dataFrame->pData);
+			dataFrame->pData = nullptr;
+			break;
+		}
+		dataFrame->dataSize = ((i2cFrame_commonHeader*) dataFrame->pData)->dataSize;	//prawdziwa długość ramki - z nagłówka
+		if ((dataFrame->dataSize < sizeof(i2cFrame_commonHeader))
+				|| (dataFrame->dataSize > I2C_FRAME_MAX_LEN)) {	//zakres długości ramki (comunicationProtocol.h)
+			this->i2cRxMaster.state = i2cReceiveStates::errorpackageDataInReception;
+			pPrintf->feedPrintf("%s RX frame length out of range: %u (allowed %u..%u)", this->TAG,
+					(unsigned int) dataFrame->dataSize, (unsigned int) sizeof(i2cFrame_commonHeader),
+					(unsigned int) I2C_FRAME_MAX_LEN);
+			delete[] static_cast<char*>(dataFrame->pData);	//uszkodzona ramka - zwolnienie bufora, nic do parsera
+			dataFrame->pData = nullptr;
+			//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
+			assert(0);
+			break;
+		}
 		this->i2cRxMaster.state = i2cReceiveStates::idle;	//gotowość na kolejną ramkę
 		break;
-	default:	//...InReception, packageDataReceived, error, timeout - nie powinno wystąpić (esp32I2cIntrrruptRequest czeka na idle / lenDataReceived)
+	default:	//...InReception, packageDataReceived, error, timeout - nie powinno wystąpić (esp32I2cIntrrruptRequest czeka na idle); pData nie alokowany
 		pPrintf->feedPrintf("%s masterReceiveData() in unexpected state: %d", this->TAG,
 				(int) this->i2cRxMaster.state);
 		//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
@@ -256,13 +264,12 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 }
 
 /********************************************************************
- * @brief  Odczytuje z esp32 (i2c slave) jedną fazę ramki (len lub dane)
+ * @brief  Odczytuje z esp32 (i2c slave) jedną ramkę
  *
  * Odczyt przez i2cMaster::I2C_Master_Receive_DMA(), która wraca
  * dopiero po zakończeniu transmisji. Na podstawie wyniku przesuwa stan
- * odbioru: lenDataInReception -> lenDataReceived,
- * packageDataInReception -> packageDataReceived (sukces) albo
- * -> errorpackageDataInReception (błąd).
+ * odbioru: packageDataInReception -> packageDataReceived (sukces)
+ * albo -> errorpackageDataInReception (błąd).
  *
  * @param  [*pData] [uint8_t] Wskaźnik do adresu pamięci pod jakim mają
  * 			być zapisane otrzymane dane
@@ -283,9 +290,6 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveFromESP32_DMA(
 			this->esp32i2cSlaveAdress_7bit, pData, Size);	//wraca po zakończeniu odczytu (szyna zajęta / błąd startu / zawieszenie -> assert w i2cMaster)
 	if (retVal == HAL_OK) {
 		switch (this->i2cRxMaster.state) {
-		case i2cReceiveStates::lenDataInReception:
-			this->i2cRxMaster.state = i2cReceiveStates::lenDataReceived;
-			break;
 		case i2cReceiveStates::packageDataInReception:
 			this->i2cRxMaster.state = i2cReceiveStates::packageDataReceived;
 			break;
@@ -297,8 +301,8 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveFromESP32_DMA(
 		}
 	} else {
 		this->i2cRxMaster.state = i2cReceiveStates::errorpackageDataInReception;
-		pPrintf->feedPrintf("%s RX ERROR, Size: %u, dataSizeToRead: %u, HAL status: %d, err: 0x%02lx (0x04 = NACK)", this->TAG,
-				(unsigned int) Size, (unsigned int) this->i2cRxMaster.dataSizeToRead, (int) retVal,
+		pPrintf->feedPrintf("%s RX ERROR, Size: %u, HAL status: %d, err: 0x%02lx (0x04 = NACK)", this->TAG,
+				(unsigned int) Size, (int) retVal,
 				(unsigned long) this->pi2cMaster->getI2cError());
 		//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
 		assert(0);
