@@ -2,7 +2,7 @@
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. To przypomnienie: co jest do zrobienia, jakie są zasady pracy, a na końcu – co już zrobione (sekcja **ZROBIONE**).
 > Numery linii są orientacyjne – przed każdą zmianą przeczytaj aktualny plik.
-> Stan na: **2026-12-05** (dopisana sekcja „OBSŁUGA BŁĘDÓW I2C”; krok 4 – jedna ramka 32 B – zrobiony na gałęzi `poprawa-i2c`, test 2026-12-05: komunikacja działa; do usunięcia linie `TEST kroku 4`; naprawione fałszywe przerwania przycisków GPIO36/39 przy włączonym BT; całość scalona do `main` jako GOLDEN SAMPLE). Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
+> Stan na: **2026-12-05** (dopisana sekcja „OBSŁUGA BŁĘDÓW I2C”; krok 4 – jedna ramka 32 B – zrobiony na gałęzi `poprawa-i2c`, test 2026-12-05: komunikacja działa; linie `TEST kroku 4` usunięte; naprawione fałszywe przerwania przycisków GPIO36/39 przy włączonym BT; całość scalona do `main` jako GOLDEN SAMPLE). Poprzedni kontekst (`KONTEKST_I2C_ESP32_STM32.md`, szczegóły I2C, analizy, testy) jest w historii gita:
 > `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`
 
 ---
@@ -176,9 +176,8 @@ Dziś ESP32 → STM32 to 2 fazy (len 4 B po INT #1, dane po INT #2). Faza wynika
 - **BT odbiór na STM32:** log UART `BT audio device log: ...` przy starcie ESP32 (On), połączeniu telefonu, play/pause, rozłączeniu; podgląd `radioStruct.audioDevices.bluetooth` / `*pBtAudio` w Live Expressions.
 - **BT na ESP32:** On → telefon łączy się → Off: telefon traci radio z listy wyszukiwania, STM32 dostaje DISCONNECTED/STOPPED/piny/OFF;
   On ponownie: telefon łączy się sam (auto-reconnect po Off→On); podwójne On / Off, rozłączenie z telefonu, wyłączenie telefonu; log ramek I2C po stronie ESP32 i kolejność high-Z → OFF.
-- **I2C jedna ramka 32 B (gałąź `poprawa-i2c`, wgrać OBA firmware'y – protokół niezgodny ze starym):** klawiatura, enkodery, LED, silnik, ramki BT działają jak przed zmianą;
-  log ESP32 `TEST TX FIFO after load: 32 B (expected 32)` przy każdej ramce do STM32 (inna wartość = zgłosić); brak `TIMEOUT_IN_TRANSMITION` i `RX/TX frame length out of range`.
-  Po teście: usunąć 2 linie oznaczone `TEST kroku 4` w `i2c_engine_slave.cpp` (`i2cSlaveTransmit`, stan `idle`).
+- ~~**I2C jedna ramka 32 B**~~ – **ZALICZONE 2026-12-05** (komunikacja działa, GOLDEN SAMPLE na `main`); linie testowe `TEST kroku 4` usunięte.
+  Przy kolejnych testach nadal sprawdzać: brak `TIMEOUT_IN_TRANSMITION` i `RX/TX frame length out of range` w logach.
 
 ### 4.2 ESP32 – task / obsługa komend od STM32 (połączenie, granie)
 - **Brakuje całej ścieżki odbioru ramek BT na ESP32** (parser → kolejka → task BT):
