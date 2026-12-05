@@ -102,7 +102,7 @@ static void i2cMasterReceiveFromSlaveDataTask(void *pNothing) {
 				assert(0);
 			}
 			pi2cMaster->i2cMasterMutexGive();
-			if (I2CFrameToReadFromSlave.pData != nullptr) {	//po fazie len (esp32) pData == nullptr - nic do parsera; kontrola alokacji w esp32_i2cComunicationDriver::masterReceiveData()
+			if (I2CFrameToReadFromSlave.pData != nullptr) {	//pData == nullptr - błąd odczytu, bufor już zwolniony w esp32_i2cComunicationDriver::masterReceiveData(); nic do parsera. Kolejka parsera przy przepełnieniu sama zwalnia pData (QueueSend)
 				pi2cMaster->passReceivedI2cDataToParsingQueue(
 						&I2CFrameToReadFromSlave);
 			}
@@ -123,8 +123,7 @@ static void esp32I2cIntrrruptRequest(void *pNothing) {
 			do{
 				pESP32_I2cRxMasaterState=pESP32->getI2cRxMasaterState();
 
-				if((pESP32_I2cRxMasaterState==esp32_i2cComunicationDriver::i2cReceiveStates::lenDataInReception)||
-						(pESP32_I2cRxMasaterState==esp32_i2cComunicationDriver::i2cReceiveStates::packageDataInReception)||
+				if((pESP32_I2cRxMasaterState==esp32_i2cComunicationDriver::i2cReceiveStates::packageDataInReception)||
 						(pESP32_I2cRxMasaterState==esp32_i2cComunicationDriver::i2cReceiveStates::packageDataReceived)){
 					vTaskDelay(1);
 				}
@@ -135,7 +134,6 @@ static void esp32I2cIntrrruptRequest(void *pNothing) {
 
 			switch(pESP32_I2cRxMasaterState){
 			case esp32_i2cComunicationDriver::i2cReceiveStates::idle:
-			case esp32_i2cComunicationDriver::i2cReceiveStates::lenDataReceived:
 				pi2cMaster->setI2cAdressToAdressQueue(pESP32->esp32i2cSlaveAdress_7bit);
 				break;
 			default:	//error/timeout zgłasza (printf + assert) task odbioru w miejscu wykrycia - tu tylko zabezpieczenie

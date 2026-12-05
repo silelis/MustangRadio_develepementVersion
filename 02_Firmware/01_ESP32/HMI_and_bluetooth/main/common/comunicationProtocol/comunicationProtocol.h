@@ -33,15 +33,26 @@ struct i2cFrame_transmitQueue {
 #endif
 
 typedef struct {
-	uint8_t crcSum;		//checksum for i2c farame (commandGroup+dataSize+data)
+	uint8_t crcSum;		//suma kontrolna ramki (commandGroup + dataSize + dane); MUSI być pierwszym bajtem - calculate_checksum() pomija bajt 0
 	uint8_t commandGroup;	//aka I2C_COMMAND_GROUP
-	size_t dataSize;		//sizeof(data to send)
-} i2cFrame_commonHeader;//nagłówek każdej ramki komunikacyjnej i2c zpomiędzy stm32 i ESP32
+	uint8_t dataSize;		//długość CAŁEJ ramki (nagłówek + dane) = sizeof(i2cFrame_xxx); uint8_t dla oszczędności miejsca wystarcza (ramka <= I2C_FRAME_MAX_LEN)
+} i2cFrame_commonHeader;//nagłówek każdej ramki komunikacyjnej i2c pomiędzy stm32 i ESP32; same pola uint8_t - 3 B bez wypełnienia (przy size_t było 8 B), ten sam układ na STM32 i ESP32
+static_assert(sizeof(i2cFrame_commonHeader) == 3, "nagłówek ramki I2C musi mieć 3 B (same pola uint8_t, bez wypełnienia)");
 
 #define I2C_SLAVE_ADDRESS_ESP32					0x3C	//si468x 0b11001xx, TDA741x	 0b1000100, 24C16 0b1010xxx, TEA5767 0b1100000, MCP23008 0b0100xxx
-#define ESP32_SLAVE_RECEIVE_BUFFER_LEN			32		//max długość ramki I2C w OBU kierunkach (STM32 <-> ESP32) = SOC_I2C_FIFO_LEN ESP32; obejście błędu sterownika I2C slave ESP-IDF 5.2 (opis w i2c_engine_slave.cpp); plik wspólny ze STM32 - dlatego liczba, a nie SOC_I2C_FIFO_LEN (zgodność sprawdza static_assert w i2c_engine_slave.cpp)
+#define ESP32_SLAVE_RECEIVE_BUFFER_LEN			32		//= SOC_I2C_FIFO_LEN ESP32: najdłuższa pojedyncza transmisja I2C w OBU kierunkach (STM32 <-> ESP32); obejście błędu sterownika I2C slave ESP-IDF 5.2 (opis w i2c_engine_slave.cpp); plik wspólny ze STM32 - dlatego liczba, a nie SOC_I2C_FIFO_LEN (zgodność sprawdza static_assert w i2c_engine_slave.cpp). Wartość bazowa: po zmianie IDF / FIFO zmieniać TYLKO ją
 #define I2C_SLAVE_DRIVER_RECEIVE_LEN			ESP32_SLAVE_RECEIVE_BUFFER_LEN	//długość, na jaką ESP32 uzbraja odbiór w i2c_slave_receive() - nie więcej niż SOC_I2C_FIFO_LEN (opis w i2c_engine_slave.cpp)
-#define ESP32_I2C_TX_TIMEOUT_MS					500		//czas [ms], przez jaki ESP32 czeka, aż STM32 odczyta każdą fazę ramki (len, dane); STM32 czeka dłużej (ESP32_I2C_RX_TIMEOUT_MS)
+// Długości ramek I2C STM32 <-> ESP32 - dlaczego 32 i 31:
+// - odczyt ESP32 -> STM32: zawsze całe FIFO (32 B) - ramka + zera do końca. Stała długość = jeden odczyt na jeden impuls INT, bez osobnej fazy "długość",
+//   więc nie ma czego rozsynchronizować. ESP32 wykrywa odczyt po tx_fifo_cnt == 0 (rejestr 6-bitowy, mieści 32) - pełne 32 B są rozpoznawane poprawnie,
+// - zapis STM32 -> ESP32: zmienna długość, max 31 B. ESP32 rozpoznaje zapis do siebie po zmianie wskaźnika rx_fifo_end_addr (rejestr 5-bitowy, 0..31) -
+//   zapis dokładnie 32 B przekręca wskaźnik o pełne koło, wskaźnik się "nie zmienia" i ramka jest uznana za obcą (zgubiona),
+// - jeden wspólny limit 31 B dla KAŻDEJ struktury ramki: ta sama struktura może iść w obu kierunkach (np. BT), a 1 B mniej dziś niczego nie ogranicza.
+//   Każda nowa struktura i2cFrame_* MUSI mieć pod definicją static_assert(sizeof(...) <= I2C_FRAME_MAX_LEN).
+#define I2C_FRAME_LEN_ESP32_TO_STM32			ESP32_SLAVE_RECEIVE_BUFFER_LEN		//stała długość odczytu ESP32 -> STM32 [B] (opis wyżej)
+#define I2C_FRAME_MAX_LEN						(ESP32_SLAVE_RECEIVE_BUFFER_LEN - 1)	//max długość struktury ramki i2cFrame_* w obu kierunkach [B] (opis wyżej)
+static_assert(I2C_FRAME_MAX_LEN <= UINT8_MAX, "dataSize w i2cFrame_commonHeader (uint8_t) nie pomieści długości ramki");
+#define ESP32_I2C_TX_TIMEOUT_MS					500		//czas [ms], przez jaki ESP32 czeka, aż STM32 odczyta ramkę (jeden odczyt I2C_FRAME_LEN_ESP32_TO_STM32 B po impulsie INT); po tym czasie ESP32 zgłasza timeout
 
 //DEFINICJE I STRUKTURY KOMUNIKACYJNE POMIĘDZY STM32 i ESP32
 #define I2C_COMMAND_GROUP_SYSTEM			0x00
@@ -63,6 +74,7 @@ typedef struct {
 	i2cFrame_commonHeader i2cframeCommandHeader;
 	union keyboardUnion keyboardData;
 } i2cFrame_keyboardFrame;
+static_assert(sizeof(i2cFrame_keyboardFrame) <= I2C_FRAME_MAX_LEN, "ramka klawiatury dłuższa niż I2C_FRAME_MAX_LEN");
 #define HMI_INPUT_BUTTON					'b'		//oznacza, że przycisk został zwolniony (po osiagnięciu czasu long press lub przed tym czasem)
 #define HMI_INPUT_BUTTON_LONG_AND_PRESSED	'B'		//oznacza, że przycisk jest nadal wciśnięty po osiagnięciu czasu long press 
 #define HMI_INPUT_VOLUME					'v'		//oznacza, że poruszany jest encoder głośności
@@ -89,6 +101,7 @@ typedef struct {
 	i2cFrame_commonHeader i2cframeCommandHeader;
 	struct hmiLeds ledsData;
 } i2cFrame_hmiLeds;
+static_assert(sizeof(i2cFrame_hmiLeds) <= I2C_FRAME_MAX_LEN, "ramka LED dłuższa niż I2C_FRAME_MAX_LEN");
 
 
 //I2C_COMMAND_GROUP_STEPPER			0x04
@@ -96,6 +109,7 @@ typedef struct {
 	i2cFrame_commonHeader i2cframeCommandHeader;
 	struct stepperMotorStruct stepperData;
 } i2cFrame_stepper;
+static_assert(sizeof(i2cFrame_stepper) <= I2C_FRAME_MAX_LEN, "ramka silnika dłuższa niż I2C_FRAME_MAX_LEN");
 #define MOTOR_SUBCOMMAND_CALIBRATION			0x00
 #define MOTOR_SUBCOMMAND_GOTO_ABSOLUT			0x01
 #define MOTOR_SUBCOMMAND_GOTO_IN_BOARDERS		0x02
@@ -114,6 +128,7 @@ typedef struct {
 	i2cFrame_commonHeader i2cframeCommandHeader;
 	struct btAudioStruct btAudioData;
 } i2cFrame_btAudio;
+static_assert(sizeof(i2cFrame_btAudio) <= I2C_FRAME_MAX_LEN, "ramka BT dłuższa niż I2C_FRAME_MAX_LEN");
 //informacje o STANIE BT wysyłane przez ESP32 do STM32 (_STATE_)
 #define BT_SUBCOMMAND_STATE_DEVICE_ON_OFF		0x00	//btAudioDeviceOn_Off
 #define BT_SUBCOMMAND_STATE_CONNECTION			0x01	//onConnCallbackStates
