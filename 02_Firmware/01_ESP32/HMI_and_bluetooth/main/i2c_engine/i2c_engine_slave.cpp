@@ -548,13 +548,11 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 					}
 					if (ESP_OK == retVal)
 					{
-						const uint32_t txFifoCntAfterLoad = I2C0.status_reg.tx_fifo_cnt;	// TEST kroku 4 (pełne 32 B w TX FIFO) - usunąć po teście na sprzęcie
 						this->i2cTxSlaveState=i2cTransmitionState::packageDataInTransmition;
 						this->interruptRequestSet();	// GPIO LOW: sygnał do STM32 "mam dane, czytaj"
 						esp_rom_delay_us(20);			// minimalna szerokość impulsu dla EXTI STM32
 						this->interruptRequestReset();
 						txStateEntryTick = xTaskGetTickCount();
-						printf("%s TEST TX FIFO after load: %u B (expected %u)\n", this->TAG, (unsigned int)txFifoCntAfterLoad, (unsigned int)I2C_FRAME_LEN_ESP32_TO_STM32);	// TEST kroku 4 - usunąć po teście na sprzęcie
 					}
 					else
 					{
