@@ -28,6 +28,11 @@ public:
 	struct i2cRxMasterControl {
 		volatile i2cReceiveStates state = i2cReceiveStates::idle;	//stan odbioru - ...InReception przed odczytem, ...Received / errorpackageDataInReception po odczycie; volatile - czytany przez task esp32I2cIntrrruptRequest
 	};
+	//stan łącza z esp32 (S1: boot ID obu stron; w krokach S3-S4 także DOWN/UP i keep-alive) - opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*), plan: KONTEKST "SYNCHRONIZACJA ŁĄCZA"
+	struct i2cLinkControl {
+		uint16_t ownBootId = 0;				//boot ID STM32 - z RNG w konstruktorze (linkGenerateBootId), stały do restartu
+		volatile uint16_t peerBootId = 0;	//boot ID ESP32 z ostatniego poprawnego SYNC_ACK (0 = jeszcze nieznany); volatile - pisany przez task parsera, czytany przez task i2cLink
+	};
 	static const uint8_t esp32i2cSlaveAdress_7bit = I2C_SLAVE_ADDRESS_ESP32; //7bit address
 	esp32_i2cComunicationDriver(i2cMaster *pointer_to_i2cMasterObject);
 	virtual ~esp32_i2cComunicationDriver();
@@ -45,10 +50,16 @@ public:
 
 	void parseReceivedData(i2cFrame_transmitQueue I2CReceivedFrame);
 	enum i2cReceiveStates getI2cRxMasaterState(void);
+	void linkSupervise(void);	//nadzór łącza z esp32 - wywoływany cyklicznie przez task i2cLink (S1: SYNC do pierwszego SYNC_ACK)
 protected:
 
 private:
 	i2cRxMasterControl i2cRxMaster;	//stan odbioru ramki z esp32
+	i2cLinkControl i2cLink;			//stan łącza z esp32 (boot ID obu stron)
+	uint16_t linkGenerateBootId(void);	//boot ID STM32 z RNG (przy błędzie RNG - z SysTick)
+	BaseType_t linkSendSync(void);		//wysyła do esp32 ramkę SYNC (przez kolejkę TX)
+	void SystemFrameParser(i2cFrame_transmitQueue receivedFrame);	//ramki I2C_COMMAND_GROUP_SYSTEM z esp32 - switch po podkomendzie
+	void linkHandleSyncAck(i2cFrame_system *systemFrame);			//SYSTEM_I2C_SYNC_ACK - zapamiętanie boot ID esp32
 	HAL_StatusTypeDef masterReceiveFromESP32_DMA(uint8_t *pData, uint16_t Size);
 
 	const char *TAG = "ESP32 communication driver log:";

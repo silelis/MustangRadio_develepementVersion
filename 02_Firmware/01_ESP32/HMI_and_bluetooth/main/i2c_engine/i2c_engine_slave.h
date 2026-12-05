@@ -29,6 +29,7 @@ public:
 	BaseType_t i2cMasterCrcSumCounterErrorIncrement(void);
 	void i2cMasterCrcSumCounterErrorReset(void);
 	BaseType_t i2cSendDataToTransisionQueue(i2cFrame_transmitQueue* tempFrameToParserQueue);
+	void linkHandleSync(i2cFrame_system *systemFrame);	// SYSTEM_I2C_SYNC od STM32 - boot ID STM32 + odpowiedź SYNC_ACK (wywołuje SystemFrameParser, tasksFunctions.cpp)
 	
 	
 protected:
@@ -57,4 +58,11 @@ private:
 	volatile i2cTransmitionState i2cTxSlaveState = i2cTransmitionState::idle;	// volatile: zmieniane w ISR, czytane w tasku
 	bool i2cTxStateNextIfReadDone(void);	// to samo co i2cTxStateNextFromISR, ale z tasku i2cSlaveTransmit (zabezpieczenie, gdy callback przepadł)
 	esp_err_t i2cTxWaitForFifoLoaded(void);	// czeka, aż ISR sterownika przeniesie dane z ring buffera do TX FIFO (przed ustawieniem ...InTransmition)
+	// stan łącza ze STM32 (S1: boot ID obu stron; w krokach S2-S4 także DOWN/UP i keep-alive) - opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*), plan: KONTEKST "SYNCHRONIZACJA ŁĄCZA"
+	struct i2cLinkControl {
+		uint16_t ownBootId = 0;		// boot ID ESP32 - esp_random() w konstruktorze, stały do restartu
+		uint16_t peerBootId = 0;	// boot ID STM32 z ostatniego SYNC (0 = jeszcze nieznany)
+	};
+	i2cLinkControl i2cLink;
+	BaseType_t linkSendSystemFrame(uint8_t systemSubcommand, uint16_t echoBootId);	// wysyła do STM32 ramkę SYSTEM z danymi łącza (SYNC_ACK, w S4 KEEPALIVE_ACK)
 };

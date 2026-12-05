@@ -10,6 +10,8 @@ extern i2c_dev_t I2C0;
 #include "driver/i2c.h"
 #include "esp_rom_sys.h"
 #include <new>	// std::nothrow
+#include "esp_random.h"	// esp_random() - boot ID łącza ze STM32
+#include "common/comunication_calculate_checksum/comunication_calculate_checksum.h"	// calculate_checksum() - CRC ramek SYSTEM (linkSendSystemFrame)
 
 // Callback i maszyna stanów TX czytają rejestry I2C0 bezpośrednio - działa tylko, gdy slave jest na porcie 0
 static_assert(I2C_SLAVE_PORT == 0, "i2c_engine_slave.cpp czyta rejestry I2C0 - przy zmianie I2C_SLAVE_PORT trzeba zmienić I2C0 na I2C1");
@@ -350,6 +352,9 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	printf("%s bus has been initialised on port %d with address %lx.\n", this->TAG, i2c_port, slave_addr);
 
 	this->i2cMasterCrcSumCounterErrorReset();
+	this->i2cLink.ownBootId = (uint16_t)esp_random();	// boot ID ESP32 - losowany przy każdym starcie (zmiana = ESP32 się zrestartował)
+	if (this->i2cLink.ownBootId == 0) { this->i2cLink.ownBootId = 1; }	// 0 zarezerwowane jako "nieznany"
+	printf("%s link boot ID: 0x%04x\n", this->TAG, (unsigned int)this->i2cLink.ownBootId);
 }
 
 BaseType_t i2cEngin_slave::i2cMasterCrcSumCounterErrorIncrement(void)
@@ -484,6 +489,73 @@ BaseType_t i2cEngin_slave::i2cSendDataToTransisionQueue(i2cFrame_transmitQueue *
 		return pdFALSE;
 	}
 	return this->i2cSlaveTransmitDataQueue->QueueSend(tempFrameToParserQueue, pdMS_TO_TICKS(10));	//kontekst taska (klawiatura, callbacki BT) - nie ISR; max 10 ms czekania
+}
+
+/*---------------------------------------------------------------
+ * Obsługa SYSTEM_I2C_SYNC od STM32 (synchronizacja łącza).
+ * Wywoływana przez SystemFrameParser (tasksFunctions.cpp) w tasku
+ * parsera - długość ramki już sprawdzona. Kroki:
+ *  1. log boot ID STM32,
+ *  2. zmiana boot ID STM32 (przy znanym poprzednim) = STM32 się
+ *     zrestartował (S1: tylko log; S4: migawka stanu BT),
+ *  3. zapamiętanie boot ID STM32,
+ *  4. odpowiedź SYNC_ACK (echoBootId = boot ID z SYNC).
+ * Opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*).
+ * Parameters:
+ * i2cFrame_system *systemFrame - ramka SYNC; pData zwalnia parser
+ *		(i2cReceivedDataParser) po powrocie
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void i2cEngin_slave::linkHandleSync(i2cFrame_system *systemFrame)
+{
+	uint16_t senderBootId = systemFrame->systemData.systemUnion.linkData.senderBootId;
+	printf("%s SYNC received, STM32 bootId: 0x%04x (own: 0x%04x)\n", this->TAG, (unsigned int)senderBootId, (unsigned int)this->i2cLink.ownBootId);
+	if ((this->i2cLink.peerBootId != 0) && (this->i2cLink.peerBootId != senderBootId))
+	{
+		printf("%s STM32 restarted (bootId changed).\n", this->TAG);
+	}
+	this->i2cLink.peerBootId = senderBootId;
+	this->linkSendSystemFrame(SYSTEM_I2C_SYNC_ACK, senderBootId);
+}
+
+/*---------------------------------------------------------------
+ * Wysyła do STM32 ramkę I2C_COMMAND_GROUP_SYSTEM z danymi łącza
+ * (systemUnion.linkData) przez kolejkę TX
+ * (i2cSendDataToTransisionQueue). senderBootId = boot ID ESP32.
+ * Używana dla SYNC_ACK (S1) i KEEPALIVE_ACK (S4).
+ * Parameters:
+ * uint8_t systemSubcommand - SYSTEM_I2C_* (comunicationProtocol.h)
+ * uint16_t echoBootId - senderBootId z ramki, na którą to odpowiedź
+ * Returns:
+ * BaseType_t - pdTRUE: ramka w kolejce TX; pdFALSE: brak pamięci,
+ *		pełna kolejka albo ramka odrzucona
+ * pData: alokowane tutaj (char[]), zwalnia i2cSlaveTransmit po
+ * wysłaniu; przy pełnej kolejce / odrzuceniu zwalnia
+ * i2cSendDataToTransisionQueue (brak wycieku).
+ *---------------------------------------------------------------*/
+BaseType_t i2cEngin_slave::linkSendSystemFrame(uint8_t systemSubcommand, uint16_t echoBootId)
+{
+	i2cFrame_system systemFrame = {};	// zerowanie - bajty wypełnienia też wchodzą do CRC
+	systemFrame.i2cframeCommandHeader.commandGroup = I2C_COMMAND_GROUP_SYSTEM;
+	systemFrame.i2cframeCommandHeader.dataSize = sizeof(i2cFrame_system);
+	systemFrame.systemData.systemSubcommand = systemSubcommand;
+	systemFrame.systemData.systemUnion.linkData.senderBootId = this->i2cLink.ownBootId;
+	systemFrame.systemData.systemUnion.linkData.echoBootId = echoBootId;
+	systemFrame.i2cframeCommandHeader.crcSum = calculate_checksum(&systemFrame, sizeof(i2cFrame_system));
+
+	i2cFrame_transmitQueue dataToTransmitQueue;
+	dataToTransmitQueue.pData = new (std::nothrow) char[sizeof(i2cFrame_system)];	// char[] - zasada alokacji pData (comunicationProtocol.h)
+	assert(dataToTransmitQueue.pData);
+	if (dataToTransmitQueue.pData == nullptr)
+	{
+		return pdFALSE;
+	}
+	memcpy(dataToTransmitQueue.pData, &systemFrame, sizeof(i2cFrame_system));
+	dataToTransmitQueue.dataSize = sizeof(i2cFrame_system);
+	BaseType_t frameQueued = this->i2cSendDataToTransisionQueue(&dataToTransmitQueue);
+	printf("%s SYSTEM 0x%02x %s, echo: 0x%04x\n", this->TAG, (unsigned int)systemSubcommand, (frameQueued == pdTRUE) ? "queued" : "NOT queued", (unsigned int)echoBootId);
+	return frameQueued;
 }
 
 /*---------------------------------------------------------------

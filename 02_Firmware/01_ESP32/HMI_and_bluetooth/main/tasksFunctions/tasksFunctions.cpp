@@ -598,6 +598,42 @@ void i2cSlaveTransmit(void *nothing)
 	p_i2cSlave->i2cSlaveTransmit();
 }
 
+/*---------------------------------------------------------------
+ * Parser ramek I2C_COMMAND_GROUP_SYSTEM od STM32 (nadzór łącza
+ * i kolejne komendy systemowe, np. power off). Wywoływany przez
+ * i2cReceivedDataParser po sprawdzeniu CRC.
+ * Wszystkie ramki SYSTEM mają tę samą długość (unia systemUnion,
+ * comunicationStructures.h) - długość sprawdzana raz, przed switch
+ * po podkomendzie; każda podkomenda woła właściwy obiekt
+ * (dziś: SYNC -> p_i2cSlave->linkHandleSync). Kolejne komendy
+ * systemowe - kolejne case.
+ * Zła długość / nieznana podkomenda - log i odrzucenie (bez assert).
+ * Opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*).
+ * Parameters:
+ * i2cFrame_transmitQueue *systemFrameData - odebrana ramka; pData
+ *		zwalnia i2cReceivedDataParser po powrocie
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+static void SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
+{
+	if (systemFrameData->dataSize != sizeof(i2cFrame_system))
+	{
+		printf("I2C SYSTEM parser: wrong frame length: %u (expected %u)\n", (unsigned int)systemFrameData->dataSize, (unsigned int)sizeof(i2cFrame_system));
+		return;
+	}
+	i2cFrame_system *systemFrame = (i2cFrame_system *)systemFrameData->pData;
+	switch (systemFrame->systemData.systemSubcommand)
+	{
+	case SYSTEM_I2C_SYNC:		// STM32 synchronizuje łącze
+		p_i2cSlave->linkHandleSync(systemFrame);
+		break;
+	default:
+		printf("I2C SYSTEM parser: unexpected subcommand: 0x%02x\n", (unsigned int)systemFrame->systemData.systemSubcommand);
+		break;
+	}
+}
+
 //Funkcja tasku zajmującego się odbieraniem otrzymanych przez i2c slave danych i przesyłaniem do kolejki danych.
 // Dane trafiają do funkcji parsera i2c.
 void i2cSlaveReceive(void *nothing)
@@ -631,6 +667,10 @@ void i2cReceivedDataParser(void *nothing)
 				{
 					//case I2C_COMMAND_GROUP_KEYBOARD:	0x01
 					//	break;
+					case I2C_COMMAND_GROUP_SYSTEM:	//0x00
+						SystemFrameParser(&parsingData);	// przetwarzanie w locie (switch po podkomendzie)
+						p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);	// ramka przetworzona w locie - pData zwalniany tutaj
+						break;
 					case I2C_COMMAND_GROUP_NVS: //0x02
 						assert(0);
 						break;

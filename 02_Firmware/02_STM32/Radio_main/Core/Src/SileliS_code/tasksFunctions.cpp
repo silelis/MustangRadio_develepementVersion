@@ -24,6 +24,7 @@ static TaskHandle_t taskHandle_esp32I2cIntrrruptRequest = nullptr;//uchwyt taska
 static TaskHandle_t taskHandle_i2cMasterParseReceivedData = nullptr;//uchwyt taska obsługującego parsowanie kolejki odbiorczej pi2cMaster->pReceiveQueueObject
 static TaskHandle_t taskHandle_manageTheRadioManue = nullptr;//uchwyt do taska przetwarzajacego dane z klawiatury i przekazującego go go radioMenu
 static TaskHandle_t taskHandle_PrintfTask = nullptr;//uchwyt do taska kontrolujący wyświetlaniekomunikatów na uart
+static TaskHandle_t taskHandle_i2cLinkSupervisor = nullptr;	//uchwyt taska nadzoru łącza z ESP32 (SYNC, w krokach S3-S4 DOWN/UP i keep-alive)
 
 i2cMaster *pi2cMaster = nullptr; //wsyaźnik do obiektu służącego do komunikacji stm32 po i2c jako master
 static esp32_i2cComunicationDriver *pESP32 = nullptr; //wsyaźnik do obiektu obsługującego komunikację z ESP32
@@ -182,6 +183,30 @@ static void manageRadioButtonsAndMenu(void *thing) {
 	}
 }
 
+/********************************************************************
+ * @brief  Task nadzoru łącza z ESP32 ("i2cLink")
+ *
+ * Tylko cyklicznie (co I2C_LINK_SYNC_PERIOD_MS) wywołuje metodę obiektu
+ * esp32_i2cComunicationDriver::linkSupervise() - wszystkie dane łącza
+ * (boot ID, w kolejnych krokach stan DOWN/UP, liczniki keep-alive) są
+ * w obiekcie (i2cLink), task nie przechowuje żadnego stanu.
+ * Krok S1: SYNC do pierwszego SYNC_ACK; S3: DOWN/UP; S4: keep-alive.
+ *
+ * @param  [pNothing] [void*] nieużywany
+ *
+ * @return NONE (task nie kończy się)
+ *
+ * @note   Tworzony w initTaskFunctions() PO taskach TX/RX/parsera
+ * 			(SYNC idzie przez kolejkę TX, SYNC_ACK przez parser).
+ * 			Opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*).
+ *******************************************************************/
+static void i2cLinkSupervisor(void *pNothing) {
+	while (1) {
+		pESP32->linkSupervise();
+		vTaskDelay(pdMS_TO_TICKS(I2C_LINK_SYNC_PERIOD_MS));
+	}
+}
+
 static void initTaskFunctions(void) {
 
 	//pi2cMaster tworzony wcześniej - w startUpTask_initTaskFunctions() (potrzebny do pingu ESP32 przed startem)
@@ -207,6 +232,9 @@ static void initTaskFunctions(void) {
 	configASSERT(taskCreated == pdPASS);
 	//tworzy task przetwarzający dane (parsujący) z kolejki odbiorczej i2c Mastera
 	taskCreated = xTaskCreate(i2cMasterParseReceivedData, "i2cMastRecQue, Pars", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_i2cMasterParseReceivedData);	//+1: parsowanie odebranych ramek przed menu/printf
+	configASSERT(taskCreated == pdPASS);
+	//tworzy task nadzoru łącza z ESP32 - PO taskach TX/RX/parsera (SYNC idzie przez kolejkę TX, SYNC_ACK przez parser)
+	taskCreated = xTaskCreate(i2cLinkSupervisor, "i2cLink", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_i2cLinkSupervisor);	//+1: jak parser - nadzór łącza nie może czekać za menu/printf
 	configASSERT(taskCreated == pdPASS);
 
 	//tutaj inicjoać wszytkie menu.
