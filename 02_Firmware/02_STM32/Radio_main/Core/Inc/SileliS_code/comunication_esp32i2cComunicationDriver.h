@@ -19,19 +19,15 @@ class esp32_i2cComunicationDriver {
 public:
 	enum i2cReceiveStates{
 		idle,
-		lenDataInReception,
-		lenDataReceived,
 		packageDataInReception,
 		packageDataReceived,
 		errorpackageDataInReception,
 		timeoutpackageDataInReception
 	};
-	//struktura kontrolująca odbiór danych z esp32 (2 fazy: len, dane). Zmieniana przez task odbioru (masterReceiveData / masterReceiveFromESP32_DMA)
+	//struktura kontrolująca odbiór danych z esp32 (jeden odczyt ramki I2C_FRAME_LEN_ESP32_TO_STM32 B na jeden impuls INT). Zmieniana przez task odbioru (masterReceiveData / masterReceiveFromESP32_DMA)
 	struct i2cRxMasterControl {
 		volatile i2cReceiveStates state = i2cReceiveStates::idle;	//stan odbioru - ...InReception przed odczytem, ...Received / errorpackageDataInReception po odczycie; volatile - czytany przez task esp32I2cIntrrruptRequest
-		size_t dataSizeToRead = 0;	//długość ramki odczytana w fazie len (token #1), używana w fazie danych (token #2)
 	};
-	static_assert(sizeof(size_t) == 4, "ESP32 wysyła długość ramki jako size_t (4 B) - size_t na STM32 musi mieć ten sam rozmiar");
 	static const uint8_t esp32i2cSlaveAdress_7bit = I2C_SLAVE_ADDRESS_ESP32; //7bit address
 	esp32_i2cComunicationDriver(i2cMaster *pointer_to_i2cMasterObject);
 	virtual ~esp32_i2cComunicationDriver();
@@ -52,7 +48,7 @@ public:
 protected:
 
 private:
-	i2cRxMasterControl i2cRxMaster;	//stan odbioru i długość ramki z esp32
+	i2cRxMasterControl i2cRxMaster;	//stan odbioru ramki z esp32
 	HAL_StatusTypeDef masterReceiveFromESP32_DMA(uint8_t *pData, uint16_t Size);
 
 	const char *TAG = "ESP32 communication driver log:";
