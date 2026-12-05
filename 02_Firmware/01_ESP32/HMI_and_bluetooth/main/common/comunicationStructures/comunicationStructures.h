@@ -103,3 +103,24 @@ struct btAudioStruct{
 		bt_onAVRCPlayStatusCallback onAVRCPlayStatusCallbackStates;
 	}btAudioUnion;
 };
+
+/*---------------------------------------------------------------
+ * Dane ramek I2C_COMMAND_GROUP_SYSTEM (ramka i2cFrame_system,
+ * comunicationProtocol.h) - nadzór łącza STM32 <-> ESP32 oraz
+ * kolejne komendy systemowe (np. power off).
+ * Budowa jak w ramkach silnika / BT: podkomenda + unia - każda
+ * podkomenda ma swoje pole unii, wszystkie ramki SYSTEM mają tę
+ * samą długość (sizeof(i2cFrame_system)), więc odbiorca sprawdza
+ * długość raz, przed switch po podkomendzie (SystemFrameParser).
+ * Opis protokołu łącza - comunicationProtocol.h, przy SYSTEM_I2C_*.
+ *---------------------------------------------------------------*/
+struct systemStruct {
+	uint8_t systemSubcommand;	//SYSTEM_I2C_* (comunicationProtocol.h)
+	union {
+		struct {
+			uint16_t senderBootId;	//boot ID nadawcy - losowany przy każdym starcie; zmiana = nadawca się zrestartował; 0 = "nieznany" (nigdy nie używany jako boot ID)
+			uint16_t echoBootId;	//w *_ACK: senderBootId z ramki, na którą to odpowiedź (odrzucanie ACK z poprzedniej sesji); w SYNC/KEEPALIVE: ostatni znany boot ID drugiej strony (0 = nieznany)
+		} linkData;					//SYSTEM_I2C_SYNC, SYSTEM_I2C_SYNC_ACK, SYSTEM_I2C_KEEPALIVE, SYSTEM_I2C_KEEPALIVE_ACK
+		//kolejne komendy systemowe (np. power off) - kolejne pola unii
+	} systemUnion;
+};

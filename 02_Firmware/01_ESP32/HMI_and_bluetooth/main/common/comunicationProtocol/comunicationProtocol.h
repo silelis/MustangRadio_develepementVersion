@@ -67,6 +67,34 @@ static_assert(I2C_FRAME_MAX_LEN <= UINT8_MAX, "dataSize w i2cFrame_commonHeader 
 //#define SYSTEM_KEEPALIV					0x01
 //#define SYSTEM_CRC_ERROR					0x02
 //#define SYSTEM_CRC_OK						0x03
+/*---------------------------------------------------------------
+ * ŁĄCZE STM32 <-> ESP32 - synchronizacja i keep-alive
+ * (plan i ustalenia: KONTEKST, sekcja "SYNCHRONIZACJA ŁĄCZA").
+ * - Boot ID: każda strona przy starcie losuje 16-bitowy boot ID
+ *   (STM32 - sprzętowy RNG, ESP32 - esp_random()); 0 = "nieznany".
+ *   Zmiana boot ID drugiej strony = druga strona się zrestartowała.
+ * - Inicjuje zawsze STM32 (master - może pisać w każdej chwili):
+ *   SYNC (senderBootId = boot ID STM32) -> ESP32 odpowiada SYNC_ACK
+ *   (senderBootId = boot ID ESP32, echoBootId = boot ID z SYNC).
+ *   STM32 przyjmuje tylko SYNC_ACK z echoBootId == własny boot ID
+ *   (stare odpowiedzi z poprzedniej sesji są odrzucane).
+ * - Krok S1 (obecny): SYNC co I2C_LINK_SYNC_PERIOD_MS (STM32,
+ *   task i2cLink), dopóki ESP32 nie odpowie SYNC_ACK; obie strony
+ *   tylko logują i zapamiętują boot ID drugiej strony.
+ *   Kolejne kroki: S2/S3 - stan łącza DOWN/UP, S4 - KEEPALIVE.
+ * - Wszystkie ramki SYSTEM: i2cFrame_system (podkomenda + unia,
+ *   comunicationStructures.h), ta sama długość; zła długość /
+ *   nieznana podkomenda - log i odrzucenie u odbiorcy (bez assert).
+ *---------------------------------------------------------------*/
+typedef struct {
+	i2cFrame_commonHeader i2cframeCommandHeader;
+	struct systemStruct systemData;
+} i2cFrame_system;
+static_assert(sizeof(i2cFrame_system) <= I2C_FRAME_MAX_LEN, "ramka SYSTEM dłuższa niż I2C_FRAME_MAX_LEN");
+#define SYSTEM_I2C_SYNC						0x01	//STM32 -> ESP32: synchronizacja ("zerowanie") łącza; linkData.senderBootId = boot ID STM32, linkData.echoBootId = ostatni znany boot ID ESP32
+#define SYSTEM_I2C_SYNC_ACK					0x02	//ESP32 -> STM32: odpowiedź na SYNC; linkData.senderBootId = boot ID ESP32, linkData.echoBootId = senderBootId z SYNC
+#define SYSTEM_I2C_KEEPALIVE				0x03	//STM32 -> ESP32: keep-alive (krok S4)
+#define SYSTEM_I2C_KEEPALIVE_ACK			0x04	//ESP32 -> STM32: odpowiedź na KEEPALIVE (krok S4)
 
 
 //I2C_COMMAND_GROUP_KEYBOARD				0x01

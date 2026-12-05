@@ -7,6 +7,7 @@
 
 //#include "esp32i2cComunicationDriver.h"
 #include <SileliS_code/comunication_esp32i2cComunicationDriver.h>
+#include "rng.h"	//hrng - boot ID łącza z esp32 (linkGenerateBootId)
 
 extern myPrintfTask *pPrintf;
 /********************************************************************
@@ -34,6 +35,7 @@ esp32_i2cComunicationDriver::esp32_i2cComunicationDriver(
 			this->esp32InrerruptRequest_CountingSemaphoreOverflowError =
 			pdFALSE;
 	this->esp32CrcSumCounterError = 0;
+	this->i2cLink.ownBootId = this->linkGenerateBootId();	//MX_RNG_Init() wywołane w main() przed startem schedulera
 }
 
 /********************************************************************
@@ -375,6 +377,9 @@ void esp32_i2cComunicationDriver::parseReceivedData(
 			parserFunction::btAudioToBtAudioDevice(
 					(i2cFrame_btAudio*) I2CReceivedFrame.pData);	//przetwarzanie w locie (tylko zapis stanu i log); pData zwalnia task parsera po powrocie
 			break;
+		case I2C_COMMAND_GROUP_SYSTEM:
+			this->SystemFrameParser(I2CReceivedFrame);	//przetwarzanie w locie (switch po podkomendzie); pData zwalnia task parsera po powrocie
+			break;
 		default:
 			//printf("%sunknown commandGroup value:0x%x\r\n",this->TAG, tempI2cFrameCommandHeader.commandGroup);
 			pPrintf->feedPrintf("%sunknown commandGroup value:0x%x", this->TAG,
@@ -386,6 +391,163 @@ void esp32_i2cComunicationDriver::parseReceivedData(
 
 enum esp32_i2cComunicationDriver::i2cReceiveStates esp32_i2cComunicationDriver::getI2cRxMasaterState(void){
 	return this->i2cRxMaster.state;
+}
+
+/********************************************************************
+ * @brief  Losuje boot ID STM32 (identyfikator bieżącego uruchomienia)
+ *
+ * Boot ID jest wysyłany w ramkach SYNC / KEEPALIVE (linkData.senderBootId).
+ * ESP32 po zmianie boot ID STM32 wie, że STM32 się zrestartował.
+ * Źródło: sprzętowy RNG (hrng, HSI48, Clock Error Detection włączone),
+ * przy błędzie RNG - licznik SysTick + HAL_GetTick(), z logiem.
+ *
+ * @param  NONE
+ *
+ * @return [uint16_t] boot ID, nigdy 0 (0 = "nieznany")
+ *
+ * @note   Wywoływać po MX_RNG_Init() (main.c) - wywołuje konstruktor.
+ * @warning Bez assert przy błędzie RNG - boot ID nie musi być
+ * 			kryptograficznie losowy, wystarczy, że różni się przy
+ * 			kolejnych startach.
+ *******************************************************************/
+uint16_t esp32_i2cComunicationDriver::linkGenerateBootId(void) {
+	uint32_t randomValue = 0;
+	if (HAL_RNG_GenerateRandomNumber(&hrng, &randomValue) != HAL_OK) {
+		randomValue = SysTick->VAL ^ (HAL_GetTick() << 16);
+		pPrintf->feedPrintf("%s RNG error - boot ID from SysTick.", this->TAG);
+	}
+	uint16_t bootId = (uint16_t) (randomValue ^ (randomValue >> 16));
+	if (bootId == 0) {
+		bootId = 1;	//0 zarezerwowane jako "nieznany"
+	}
+	pPrintf->feedPrintf("%s link boot ID: 0x%04x", this->TAG, (unsigned int) bootId);
+	return bootId;
+}
+
+/********************************************************************
+ * @brief  Nadzór łącza z esp32 - wywoływany cyklicznie przez task i2cLink
+ *
+ * Krok S1: dopóki esp32 nie odpowie SYNC_ACK z tej sesji
+ * (i2cLink.peerBootId == 0), wysyła SYNC. Po odpowiedzi nic nie robi.
+ * Kolejne kroki: S3 - maszyna stanów DOWN/UP (ponowny SYNC po utracie
+ * łącza), S4 - keep-alive.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Wywoływać z tasku (i2cLinkSupervisor, co I2C_LINK_SYNC_PERIOD_MS) -
+ * 			kolejka TX może czekać do 700 ms przy pełnej kolejce.
+ *******************************************************************/
+void esp32_i2cComunicationDriver::linkSupervise(void) {
+	if (this->i2cLink.peerBootId == 0) {
+		this->linkSendSync();
+	}
+}
+
+/********************************************************************
+ * @brief  Wysyła do esp32 ramkę SYNC (synchronizacja łącza)
+ *
+ * Ramka trafia do kolejki TX (wysyła ją task i2cMasterTransmitToSlaveDataTask).
+ * linkData.senderBootId = boot ID STM32, linkData.echoBootId = ostatni
+ * znany boot ID esp32 (0 = nieznany). Esp32 odpowiada SYNC_ACK.
+ *
+ * @param  NONE
+ *
+ * @return [BaseType_t]
+ * @retval [pdTRUE] ramka w kolejce TX
+ * @retval [pdFALSE] brak pamięci albo pełna kolejka TX
+ *
+ * @note   pData: alokowane tutaj (char[]), zwalnia task TX po wysłaniu;
+ * 			przy pełnej kolejce zwalnia QueueSend (brak wycieku).
+ *******************************************************************/
+BaseType_t esp32_i2cComunicationDriver::linkSendSync(void) {
+	i2cFrame_system syncFrame = { };	//zerowanie - bajty wypełnienia też wchodzą do CRC
+	syncFrame.i2cframeCommandHeader.commandGroup = I2C_COMMAND_GROUP_SYSTEM;
+	syncFrame.i2cframeCommandHeader.dataSize = sizeof(i2cFrame_system);
+	syncFrame.systemData.systemSubcommand = SYSTEM_I2C_SYNC;
+	syncFrame.systemData.systemUnion.linkData.senderBootId = this->i2cLink.ownBootId;
+	syncFrame.systemData.systemUnion.linkData.echoBootId = this->i2cLink.peerBootId;
+	syncFrame.i2cframeCommandHeader.crcSum = (uint8_t) calculate_checksum(&syncFrame, sizeof(i2cFrame_system));
+
+	i2cFrame_transmitQueue dataToTransmitQueue;
+	dataToTransmitQueue.pData = new (std::nothrow) char[sizeof(i2cFrame_system)];	//char[] - zasada alokacji pData (comunicationProtocol.h)
+	if (dataToTransmitQueue.pData == nullptr) {
+		pPrintf->feedPrintf("%s SYNC - memory allocation error.", this->TAG);
+		assert(dataToTransmitQueue.pData);
+		return pdFALSE;
+	}
+	dataToTransmitQueue.slaveDevice7bitAddress = this->esp32i2cSlaveAdress_7bit;
+	dataToTransmitQueue.dataSize = sizeof(i2cFrame_system);
+	memcpy(dataToTransmitQueue.pData, &syncFrame, sizeof(i2cFrame_system));
+	BaseType_t frameQueued = this->pi2cMaster->getTransmitQueue()->QueueSend(&dataToTransmitQueue);	//pełna kolejka - QueueSend zwalnia pData
+	pPrintf->feedPrintf("%s SYNC %s, bootId: 0x%04x", this->TAG, (frameQueued == pdTRUE) ? "queued" : "NOT queued",
+			(unsigned int) this->i2cLink.ownBootId);
+	return frameQueued;
+}
+
+/********************************************************************
+ * @brief  Parser ramek I2C_COMMAND_GROUP_SYSTEM odebranych z esp32
+ *
+ * Wszystkie ramki SYSTEM mają tę samą długość (unia systemUnion) -
+ * długość sprawdzana raz, potem switch po podkomendzie; każda podkomenda
+ * ma własną metodę obsługi. Kolejne komendy systemowe (np. power off) -
+ * kolejne case.
+ *
+ * @param  [receivedFrame] [i2cFrame_transmitQueue] ramka po sprawdzeniu CRC
+ * 			(parseReceivedData)
+ *
+ * @return NONE
+ *
+ * @note   Zła długość / nieznana podkomenda - log i odrzucenie (bez assert).
+ * 			pData zwalnia task parsera (i2cMasterParseReceivedData) po powrocie.
+ *******************************************************************/
+void esp32_i2cComunicationDriver::SystemFrameParser(i2cFrame_transmitQueue receivedFrame) {
+	if (receivedFrame.dataSize != sizeof(i2cFrame_system)) {
+		pPrintf->feedPrintf("%s SYSTEM frame wrong length: %u (expected %u)", this->TAG,
+				(unsigned int) receivedFrame.dataSize, (unsigned int) sizeof(i2cFrame_system));
+		return;
+	}
+	i2cFrame_system *systemFrame = (i2cFrame_system*) receivedFrame.pData;
+	switch (systemFrame->systemData.systemSubcommand) {
+	case SYSTEM_I2C_SYNC_ACK:	//esp32 odpowiada na SYNC
+		this->linkHandleSyncAck(systemFrame);
+		break;
+	default:
+		pPrintf->feedPrintf("%s unexpected SYSTEM subcommand: 0x%02x", this->TAG,
+				(unsigned int) systemFrame->systemData.systemSubcommand);
+		break;
+	}
+}
+
+/********************************************************************
+ * @brief  Obsługa SYSTEM_I2C_SYNC_ACK - zapamiętanie boot ID esp32
+ *
+ * Przyjmowana tylko odpowiedź na SYNC z tej sesji (echoBootId == własny
+ * boot ID) - odpowiedź na SYNC sprzed restartu STM32 jest odrzucana.
+ * Zmiana boot ID esp32 = esp32 się zrestartował (S1: tylko log;
+ * S3: init + post-init aktywnego urządzenia).
+ *
+ * @param  [systemFrame] [i2cFrame_system*] ramka SYNC_ACK (długość
+ * 			sprawdzona w SystemFrameParser)
+ *
+ * @return NONE
+ *
+ * @note   Wywoływać z tasku parsera; i2cLink.peerBootId czyta task i2cLink.
+ *******************************************************************/
+void esp32_i2cComunicationDriver::linkHandleSyncAck(i2cFrame_system *systemFrame) {
+	uint16_t senderBootId = systemFrame->systemData.systemUnion.linkData.senderBootId;
+	uint16_t echoBootId = systemFrame->systemData.systemUnion.linkData.echoBootId;
+	pPrintf->feedPrintf("%s SYNC_ACK received, esp32 bootId: 0x%04x, echo: 0x%04x (own: 0x%04x)", this->TAG,
+			(unsigned int) senderBootId, (unsigned int) echoBootId, (unsigned int) this->i2cLink.ownBootId);
+	if (echoBootId != this->i2cLink.ownBootId) {
+		pPrintf->feedPrintf("%s SYNC_ACK from old session - ignored.", this->TAG);
+		return;
+	}
+	if ((this->i2cLink.peerBootId != 0) && (this->i2cLink.peerBootId != senderBootId)) {
+		pPrintf->feedPrintf("%s esp32 restarted (bootId changed).", this->TAG);
+	}
+	this->i2cLink.peerBootId = senderBootId;
 }
 
 #include <SileliS_code/menu_radioMenu.h>
