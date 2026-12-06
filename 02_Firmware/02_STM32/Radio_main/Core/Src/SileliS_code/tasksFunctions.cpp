@@ -12,6 +12,7 @@
 #include <SileliS_code/menu_radioMegaStruct.h>
 #include <SileliS_code/menu_radioMenu.h>
 #include "SileliS_code/tasksFunctions.h"
+#include <SileliS_code/comunication_esp32Link.h>	//łącze z ESP32 (SYNC / KEEPALIVE) - task i2cLink
 //#include <SileliS_code/myList.h>
 #include <new>
 
@@ -28,6 +29,7 @@ static TaskHandle_t taskHandle_i2cLinkSupervisor = nullptr;	//uchwyt taska nadzo
 
 i2cMaster *pi2cMaster = nullptr; //wsyaźnik do obiektu służącego do komunikacji stm32 po i2c jako master
 static esp32_i2cComunicationDriver *pESP32 = nullptr; //wsyaźnik do obiektu obsługującego komunikację z ESP32
+static esp32Link *pESP32Link = nullptr;	//łącze z ESP32 (stan DOWN/UP, SYNC / KEEPALIVE) - używa task i2cLink; transport dostaje wskaźnik przez attachLink()
 radioMenu *pRadioMenu = nullptr;
 myPrintfTask *pPrintf = nullptr; //pointer do taska obsługuącego pisanie komunikatow na konsolę
 ledsController *pHmiLeds = nullptr;
@@ -185,11 +187,10 @@ static void manageRadioButtonsAndMenu(void *thing) {
  * @brief  Task nadzoru łącza z ESP32 ("i2cLink")
  *
  * Tylko cyklicznie (co I2C_LINK_SYNC_PERIOD_MS) wywołuje metodę obiektu
- * esp32_i2cComunicationDriver::linkSupervise() - wszystkie dane łącza
- * (boot ID, stan DOWN/UP, licznik braków keep-alive) są w obiekcie
- * (i2cLink), task nie przechowuje żadnego stanu. Łącze DOWN -> SYNC,
- * UP -> KEEPALIVE. Opis mechanizmu: comunicationProtocol.h,
- * "ŁĄCZE STM32 <-> ESP32".
+ * łącza esp32Link::supervise() - wszystkie dane łącza (boot ID, stan
+ * DOWN/UP, licznik braków keep-alive) są w obiekcie łącza, task nie
+ * przechowuje żadnego stanu. Łącze DOWN -> SYNC, UP -> KEEPALIVE.
+ * Opis mechanizmu: comunicationLink.h.
  *
  * @param  [pNothing] [void*] nieużywany
  *
@@ -200,11 +201,11 @@ static void manageRadioButtonsAndMenu(void *thing) {
  * 			i po radioMenu (po przejściu łącza w UP parser wkłada do
  * 			kolejki menu klawisz wirtualny ESP32_LINK_RESTORED -> ReturnInit
  * 			bieżącego urządzenia - menu musi już istnieć).
- * 			Opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*).
+ * 			Format ramek: comunicationProtocol.h (SYSTEM_I2C_*).
  *******************************************************************/
 static void i2cLinkSupervisor(void *pNothing) {
 	while (1) {
-		pESP32->linkSupervise();
+		pESP32Link->supervise();
 		vTaskDelay(pdMS_TO_TICKS(I2C_LINK_SYNC_PERIOD_MS));
 	}
 }
@@ -214,6 +215,9 @@ static void initTaskFunctions(void) {
 	//pi2cMaster tworzony wcześniej - w startUpTask_initTaskFunctions() (potrzebny do pingu ESP32 przed startem)
 	static esp32_i2cComunicationDriver esp32DriverObject(pi2cMaster);	//static KONIECZNE: wywoływane z taska startUpTask_initTaskFunctions, który usuwa się sam (vTaskDelete)
 	pESP32 = &esp32DriverObject;
+	static esp32Link esp32LinkObject(pi2cMaster->getTransmitQueue(), pESP32);	//łącze z ESP32 (boot ID z RNG, stan DOWN/UP); static jak wyżej
+	pESP32Link = &esp32LinkObject;
+	pESP32->attachLink(pESP32Link);	//PRZED taskami I2C - bramki i obsługa błędów transportu korzystają z łącza
 	//obiekty urządzeń fizycznie w ESP32 - WSZYSTKIE przed taskami, które z nich korzystają (parser, menu); konstruktory pasywne - nic nie wysyłają, potrzebują tylko kolejki TX pi2cMaster
 	static ledsController hmiLedsObject(pi2cMaster->getTransmitQueue());	//static KONIECZNE: jak wyżej (task usuwa się sam); PRZED pBtAudio - btAudioDevice dostanie pHmiLeds (dioda statusu)
 	pHmiLeds = &hmiLedsObject;

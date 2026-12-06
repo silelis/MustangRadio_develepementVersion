@@ -27,7 +27,7 @@
 #include "tasksFunctions/tasksFunctionsStepperMotor.h"
 //#include "NVSeeprom/NVSeeprom.h"
 
-#include "i2c_engine/i2c_engine_slave.h"	// p_i2cSlave->linkWaitForUp() - start BT dopiero przy łączu UP
+#include "i2c_engine/i2c_link_stm32.h"	// p_stm32Link->waitForUp() - start BT dopiero przy łączu UP
 #if USED_BLUETOOTH_STACK == USE_BTSTACK
 #include "a2dpSikn/a2dp_sink_demo_main_incl_err.h"
 #error "Btstack had been tested and is working but code had not been implemented"
@@ -145,8 +145,8 @@ extern "C" void app_main(void)
 	vTaskDelay(pdMS_TO_TICKS(100));
 
 
-	extern i2cEngin_slave *p_i2cSlave;	// tasksFunctions.cpp
-	p_i2cSlave->linkWaitForUp();	// BT startuje dopiero przy łączu UP (po pierwszym SYNC od STM32) - pierwsze ramki BT nie trafią w okno, w którym STM32 jeszcze nie czyta (panic startu z BT)
+	extern stm32Link *p_stm32Link;	// tasksFunctions.cpp
+	p_stm32Link->waitForUp();	// BT startuje dopiero przy łączu UP (po pierwszym SYNC od STM32) - pierwsze ramki BT nie trafią w okno, w którym STM32 jeszcze nie czyta (panic startu z BT)
 	bt_audio_sink testBT(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);
 	testBT.btAudioDeviceOn();
 

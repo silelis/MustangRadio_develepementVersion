@@ -11,12 +11,11 @@
 #include "queue.h"
 #include "task.h"
 #include "semphr.h"
-#include "event_groups.h"	//grupa zdarzeń stanu łącza z esp32 (I2C_LINK_UP_BIT)
 #include "comunication_calculate_checksum.h"
 //#include <iostream>
 #include "SileliS_code/myPrintfTask.h"
 
-#define I2C_LINK_UP_BIT		(1 << 0)	//bit i2cLink.linkEvents: łącze z esp32 UP (ustawia linkHandleSyncAck, kasuje linkSetDown) - opis: comunicationProtocol.h "ŁĄCZE STM32 <-> ESP32"
+class esp32Link;	//łącze z esp32 (SYNC / KEEPALIVE, DOWN/UP) - comunication_esp32Link.h; tu tylko wskaźnik (bramki, zgłaszanie błędów transportu, ramki SYSTEM)
 
 class esp32_i2cComunicationDriver {
 public:
@@ -30,13 +29,6 @@ public:
 	//struktura kontrolująca odbiór danych z esp32 (jeden odczyt ramki I2C_FRAME_LEN_ESP32_TO_STM32 B na jeden impuls INT). Zmieniana przez task odbioru (masterReceiveData / masterReceiveFromESP32_DMA)
 	struct i2cRxMasterControl {
 		volatile i2cReceiveStates state = i2cReceiveStates::idle;	//stan odbioru - ...InReception przed odczytem, ...Received / errorpackageDataInReception po odczycie; volatile - czytany przez task esp32I2cIntrrruptRequest
-	};
-	//stan łącza z esp32 (boot ID obu stron, DOWN/UP, keep-alive) - opis mechanizmu: comunicationProtocol.h "ŁĄCZE STM32 <-> ESP32"
-	struct i2cLinkControl {
-		uint16_t ownBootId = 0;				//boot ID STM32 - z RNG w konstruktorze (linkGenerateBootId), stały do restartu
-		volatile uint16_t peerBootId = 0;	//boot ID ESP32 z ostatniego poprawnego SYNC_ACK (0 = jeszcze nieznany); volatile - pisany przez task parsera, czytany przez task i2cLink
-		EventGroupHandle_t linkEvents = nullptr;	//stan łącza: bit I2C_LINK_UP_BIT (DOWN = bit skasowany) - tworzona w konstruktorze; operacje bezpieczne między taskami
-		volatile uint8_t keepaliveMisses = 0;		//KEEPALIVE z rzędu bez KEEPALIVE_ACK: task i2cLink zwiększa (linkSupervise), task parsera zeruje (linkHandleKeepaliveAck); utracone zerowanie = 1 brak więcej - bez znaczenia przy progu
 	};
 	static const uint8_t esp32i2cSlaveAdress_7bit = I2C_SLAVE_ADDRESS_ESP32; //7bit address
 	esp32_i2cComunicationDriver(i2cMaster *pointer_to_i2cMasterObject);
@@ -55,19 +47,13 @@ public:
 
 	void parseReceivedData(i2cFrame_transmitQueue I2CReceivedFrame);
 	enum i2cReceiveStates getI2cRxMasaterState(void);
-	void linkSupervise(void);	//nadzór łącza z esp32 - jeden krok maszyny stanów, wywoływany co I2C_LINK_SYNC_PERIOD_MS przez task i2cLink (DOWN: SYNC, UP: KEEPALIVE)
-	bool linkIsUp(void);		//true: łącze z esp32 UP
-	void linkSetDown(const char *reason);	//przejście łącza w DOWN (błąd transportu, brak keep-alive, restart esp32) - log tylko przy zmianie stanu
+	void attachLink(esp32Link *pointer_to_esp32Link);	//podłącza obiekt łącza (bramki, błędy transportu, ramki SYSTEM) - raz, przed startem tasków I2C
+	void discardPendingInterruptRequests(void);	//kasuje zaległe impulsy INT (semafor zliczający) - woła esp32Link::setDown() przy przejściu w DOWN
 protected:
 
 private:
 	i2cRxMasterControl i2cRxMaster;	//stan odbioru ramki z esp32
-	i2cLinkControl i2cLink;			//stan łącza z esp32 (boot ID obu stron)
-	uint16_t linkGenerateBootId(void);	//boot ID STM32 z RNG (przy błędzie RNG - z SysTick)
-	BaseType_t linkSendSystemFrame(uint8_t systemSubcommand);	//wysyła do esp32 ramkę SYSTEM z danymi łącza (SYNC, KEEPALIVE) przez kolejkę TX
-	void SystemFrameParser(i2cFrame_transmitQueue receivedFrame);	//ramki I2C_COMMAND_GROUP_SYSTEM z esp32 - switch po podkomendzie
-	void linkHandleSyncAck(i2cFrame_system *systemFrame);			//SYSTEM_I2C_SYNC_ACK - zapamiętanie boot ID esp32, przejście w UP, odtworzenie stanu bieżącego urządzenia
-	void linkHandleKeepaliveAck(i2cFrame_system *systemFrame);		//SYSTEM_I2C_KEEPALIVE_ACK - zerowanie braków, wykrycie restartu esp32
+	esp32Link *pLink = nullptr;		//łącze z esp32 (attachLink) - stan DOWN/UP dla bramek, zgłaszanie błędów transportu, parser ramek SYSTEM
 	HAL_StatusTypeDef masterReceiveFromESP32_DMA(uint8_t *pData, uint16_t Size);
 
 	const char *TAG = "ESP32 communication driver log:";
@@ -90,7 +76,7 @@ private:
 namespace parserFunction {
 void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame);
 void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame);
-void esp32LinkUpToRadioMenu(void);	//łącze z esp32 UP - zlecenie ReturnInit bieżącego urządzenia: klawisz wirtualny ESP32_LINK_RESTORED do kolejki menu (opis w .cpp)
+void esp32LinkUpToRadioMenu(void);	//łącze z esp32 UP (woła esp32Link::handleSyncAck) - zlecenie ReturnInit bieżącego urządzenia: klawisz wirtualny ESP32_LINK_RESTORED do kolejki menu (opis w .cpp)
 }
 
 #endif /* SRC_ESP32I2CCOMUNICATIONDRIVER_H_ */

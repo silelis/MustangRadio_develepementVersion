@@ -3,6 +3,7 @@
 #include "tasksFunctions/tasksFunctionsStepperMotor.h"
 #include "tasksFunctions/tasksFunctionsStorage.h"
 #include "i2c_engine/i2c_engine_slave.h"
+#include "i2c_engine/i2c_link_stm32.h"	// łącze ze STM32 (SYNC / KEEPALIVE) - parser ramek SYSTEM, app_main (waitForUp)
 #include <new>	// std::nothrow
 
 static BaseType_t esp32PrepareKbrdDataAndSent_to_QueueSend(const i2cFrame_keyboardFrame * pvItemToQueue, size_t itemSize);
@@ -15,6 +16,7 @@ static BaseType_t esp32PrepareKbrdDataAndSent_to_QueueSend(const i2cFrame_keyboa
 //extern LEDS_BACKLIGHT *pLedDisplay;		//obiekt sterujący pracą ledów (diody i backlioght)
 //static 	StepperOptoPowerOFF * pMotor;	//obiekt sterujący pracą silnika krokowego, jego krańcówej i power off radia
 /*static*/ i2cEngin_slave *p_i2cSlave;		//obiekt sterujący komunikacją z stm32 po szynie i2c
+stm32Link *p_stm32Link = nullptr;	//łącze ze STM32 (stan DOWN/UP, SYNC_ACK / KEEPALIVE_ACK) - parser ramek SYSTEM, app_main; transport dostaje wskaźnik przez attachLink()
 
 
 /*---------------------------------------------------------------
@@ -35,6 +37,9 @@ void taskFunctionsStaticHandlersInit(void)
 	printf("I2C slave bus init\n");
 	static i2cEngin_slave i2cSlaveObject(I2C_SLAVE_PORT, I2C_SLAVE_PIN_SDA, I2C_SLAVE_PIN_SCL, I2C_SLAVE_ADDRESS_ESP32, I2C_ADDR_BIT_LEN_7, I2C_SLAVE_INTERRUP_REQUEST_PIN);	//obiekt statyczny (.bss), konstruktor przy pierwszym wywołaniu (z app_main)
 	p_i2cSlave = &i2cSlaveObject;
+	static stm32Link stm32LinkObject(p_i2cSlave);	//łącze ze STM32 (boot ID, stan DOWN/UP); obiekt statyczny jak wyżej
+	p_stm32Link = &stm32LinkObject;
+	p_i2cSlave->attachLink(p_stm32Link);	//PRZED taskami I2C - bramka wysyłki i liczniki błędów korzystają z łącza
 	
 	
 	//assert(p_i2cSlave);
@@ -598,45 +603,6 @@ void i2cSlaveTransmit(void *nothing)
 	p_i2cSlave->i2cSlaveTransmit();
 }
 
-/*---------------------------------------------------------------
- * Parser ramek I2C_COMMAND_GROUP_SYSTEM od STM32 (nadzór łącza
- * i kolejne komendy systemowe, np. power off). Wywoływany przez
- * i2cReceivedDataParser po sprawdzeniu CRC.
- * Wszystkie ramki SYSTEM mają tę samą długość (unia systemUnion,
- * comunicationStructures.h) - długość sprawdzana raz, przed switch
- * po podkomendzie; każda podkomenda woła właściwy obiekt
- * (dziś: SYNC -> p_i2cSlave->linkHandleSync). Kolejne komendy
- * systemowe - kolejne case.
- * Zła długość / nieznana podkomenda - log i odrzucenie (bez assert).
- * Opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*).
- * Parameters:
- * i2cFrame_transmitQueue *systemFrameData - odebrana ramka; pData
- *		zwalnia i2cReceivedDataParser po powrocie
- * Returns:
- * NONE
- *---------------------------------------------------------------*/
-static void SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
-{
-	if (systemFrameData->dataSize != sizeof(i2cFrame_system))
-	{
-		printf("I2C SYSTEM parser: wrong frame length: %u (expected %u)\n", (unsigned int)systemFrameData->dataSize, (unsigned int)sizeof(i2cFrame_system));
-		return;
-	}
-	i2cFrame_system *systemFrame = (i2cFrame_system *)systemFrameData->pData;
-	switch (systemFrame->systemData.systemSubcommand)
-	{
-	case SYSTEM_I2C_SYNC:		// STM32 synchronizuje łącze
-		p_i2cSlave->linkHandleSync(systemFrame);
-		break;
-	case SYSTEM_I2C_KEEPALIVE:	// STM32 sprawdza łącze (co 1 s) - odpowiedź KEEPALIVE_ACK z boot ID ESP32
-		p_i2cSlave->linkHandleKeepalive(systemFrame);
-		break;
-	default:
-		printf("I2C SYSTEM parser: unexpected subcommand: 0x%02x\n", (unsigned int)systemFrame->systemData.systemSubcommand);
-		break;
-	}
-}
-
 //Funkcja tasku zajmującego się odbieraniem otrzymanych przez i2c slave danych i przesyłaniem do kolejki danych.
 // Dane trafiają do funkcji parsera i2c.
 void i2cSlaveReceive(void *nothing)
@@ -671,7 +637,7 @@ void i2cReceivedDataParser(void *nothing)
 					//case I2C_COMMAND_GROUP_KEYBOARD:	0x01
 					//	break;
 					case I2C_COMMAND_GROUP_SYSTEM:	//0x00
-						SystemFrameParser(&parsingData);	// przetwarzanie w locie (switch po podkomendzie)
+						p_stm32Link->SystemFrameParser(&parsingData);	// ramki łącza - stm32Link (switch po podkomendzie, przetwarzanie w locie)
 						p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);	// ramka przetworzona w locie - pData zwalniany tutaj
 						break;
 					case I2C_COMMAND_GROUP_NVS: //0x02
