@@ -60,6 +60,7 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 6. Miejsca `assert` do objęcia: STM32 `comunication_i2cEngine.cpp` (BUSY/START/STALL, `ping()`), sterownik ESP32 (TX/RX), nieznany adres w taskach (`tasksFunctions.cpp`); ESP32 parser, ISR (pełna kolejka), `i2c_engine_master.cpp` (MCP23008).
 7. **Pytanie otwarte:** błędy programu (brak pamięci, za długa ramka, nieznany adres w kodzie) też przez handler z akcją FATAL (log + `assert`)? (rekomendacja: tak).
 - Później: zapis STM32 → ESP32 może przepaść bez śladu (okno nieuzbrojonego odbioru ESP32, STM32 dostał ACK) – potwierdzenia / odświeżanie stanu; `case` si468x / TDA741x / 24C16.
+- **Po pełnej obsłudze błędów I2C: migracja ESP32 na ESP-IDF 6.2** (decyzja użytkownika 2026-12-06) – szczegóły i warunek w sekcji 5.
 
 ---
 
@@ -121,7 +122,8 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 - Opcja (niezaakceptowana): mutex szyny I2C → mutex rekurencyjny.
 - si4689: obrazy ~520 kB, I2C1 ~100 kHz → ~48 s ładowania; `HOST_LOAD` porcjami, oddawać mutex szyny po porcji; rozważyć 400 kHz lub SPI flash.
 - ESP32 (znane): okno między callbackiem a ponownym `i2c_slave_receive()` dla RX (stąd `ESP_I2C_BUS_DELAY`).
-- Migracja ESP32 na ESP-IDF 6.x – **na sam koniec** (usuwa błąd sterownika I2C slave 5.2 i obejście: ramka max 32 B).
+- **Migracja ESP32 na ESP-IDF 6.2 – PO zakończeniu pełnej obsługi błędów I2C** (decyzja użytkownika 2026-12-06; usuwa błąd sterownika I2C slave 5.2 i obejście: ramka max 32 B).
+  **Warunek (użytkownik musi to przemyśleć):** NIE zaczynać samodzielnie. Gdy dojdziemy do tego etapu – **jasno i osobno zapowiedzieć migrację** i przedstawić: co się zmienia (sterownik I2C slave, API, biblioteka ESP32-A2DP / arduino-audio-tools, narzędzia, Espressif-IDE), ryzyka, co trzeba przetestować, plan kroków i możliwość powrotu – i czekać na wyraźną decyzję użytkownika.
 - Decyzje użytkownika: printfy DIAG ESP32 zostają; IWDG – nic nie robimy; `adapter speed` 12000 (przy problemach 2000).
 - **Ostatni krok projektu:** usunąć pliki `KONTEKST_*.md` z repozytorium.
 
