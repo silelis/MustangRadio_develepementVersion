@@ -23,6 +23,9 @@ struct hmiLeds {//struktura zawierająca informacje o stanie ledów wykorzystywa
 };
 
 union keyboardUnion {
+	//input (pierwszy bajt) - źródło klawisza: HMI_INPUT_BUTTON 'b', HMI_INPUT_BUTTON_LONG_AND_PRESSED 'B', HMI_INPUT_VOLUME 'v',
+	//HMI_INPUT_EQUALISER 'e' - z klawiatury ESP32; HMI_INPUT_VIRTUAL 'N' - klawisz WIRTUALNY STM32 (wkładany do kolejki menu przez
+	//sam STM32, np. ESP32_LINK_RESTORED; nigdy z ESP32) - opis w comunicationProtocol.h przy HMI_INPUT_*
 	char array[2];//daje możliwośc odczytania danych jako zwykła tabele char (niezależnie czy są to dane z klawiatury czy enkodera)
 	struct //charUint8
 	{

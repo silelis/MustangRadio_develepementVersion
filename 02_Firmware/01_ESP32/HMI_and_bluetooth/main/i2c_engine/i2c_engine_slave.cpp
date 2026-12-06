@@ -405,6 +405,7 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 		if (xQueueReceive(this->s_receive_queue, &rx_data, portMAX_DELAY) == pdTRUE)
 		{
 			ESP_ERROR_CHECK(i2c_slave_receive(handler_i2c_dev_slave, data_rd, I2C_SLAVE_DRIVER_RECEIVE_LEN));	// max 32 B - błąd sterownika IDF 5.2 (opis przy I2C_SLAVE_DRIVER_RECEIVE_LEN)
+			bool quietEvent = false;	// keep-alive (co 1 s) bez logów DIAG - log tylko, gdy keep-alive zginie (comunicationProtocol.h, "ŁĄCZE STM32 <-> ESP32", pkt 10)
 			if (rx_data.cbData.rxToEsp32 == recpeptionToMe)
 			{
 				void *tempData = nullptr;	// bufor ramki dla parsera - alokowany tylko dla ramki o poprawnej długości
@@ -433,7 +434,11 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 				// printf("Data len is%s\n", data_rd);
 				// printf("I2C rec. len:%d\n", fakeCommHeader->dataSize);
 				// printf("I2C rec\n");
-				printf("%s DIAG Reception to me\n", this->TAG);
+				quietEvent = isKeepaliveFrame(rx_data.data, fakeCommHeader->dataSize);	// KEEPALIVE od STM32
+				if (!quietEvent)
+				{
+					printf("%s DIAG Reception to me\n", this->TAG);
+				}
 			}
 			// DIAGNOSTYKA rozpoznawania transakcji do/od ESP32 (jak w commit 8d705b12)
 			else if (rx_data.cbData.rxToEsp32 == recpeptionNotToMe)
@@ -442,15 +447,22 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 			}
 			else if (rx_data.cbData.rxToEsp32 == transmitionFromMe)
 			{
-				printf("%s DIAG Transmition from me\n", this->TAG);
+				quietEvent = this->txQuietFrame;	// odczyt KEEPALIVE_ACK przez STM32
+				if (!quietEvent)
+				{
+					printf("%s DIAG Transmition from me\n", this->TAG);
+				}
 			}
 			else if (rx_data.cbData.rxToEsp32 == transmitionNotFromMe)
 			{
 				printf("%s DIAG Transmition NOT from me\n", this->TAG);
 			}
-			printf("%s DIAG cb:%d slave_rw:%u slave_addressed:%u rx_fifo_end:%u tx_fifo_start:%u->%u tx_fifo_end:%u tx_fifo_cnt:%u\n",
-				   this->TAG, rx_data.cbData.rxToEsp32, rx_data.cbData.diag_slave_rw, rx_data.cbData.diag_slave_addressed, rx_data.cbData.diag_rx_fifo_end_addr,
-				   rx_data.cbData.diag_tx_fifo_start_addrPrev, rx_data.cbData.diag_tx_fifo_start_addr, rx_data.cbData.diag_tx_fifo_end_addr, rx_data.cbData.diag_tx_fifo_cnt);
+			if (!quietEvent)
+			{
+				printf("%s DIAG cb:%d slave_rw:%u slave_addressed:%u rx_fifo_end:%u tx_fifo_start:%u->%u tx_fifo_end:%u tx_fifo_cnt:%u\n",
+					   this->TAG, rx_data.cbData.rxToEsp32, rx_data.cbData.diag_slave_rw, rx_data.cbData.diag_slave_addressed, rx_data.cbData.diag_rx_fifo_end_addr,
+					   rx_data.cbData.diag_tx_fifo_start_addrPrev, rx_data.cbData.diag_tx_fifo_start_addr, rx_data.cbData.diag_tx_fifo_end_addr, rx_data.cbData.diag_tx_fifo_cnt);
+			}
 		}
 	}
 }
@@ -567,6 +579,55 @@ void i2cEngin_slave::linkHandleSync(i2cFrame_system *systemFrame)
 }
 
 /*---------------------------------------------------------------
+ * Obsługa SYSTEM_I2C_KEEPALIVE od STM32 (STM32 wysyła go co
+ * I2C_LINK_SYNC_PERIOD_MS = 1 s, gdy łącze jest UP).
+ * Odpowiada KEEPALIVE_ACK: senderBootId = boot ID ESP32, echoBootId =
+ * boot ID STM32 z ramki. Po restarcie ESP32 STM32 zobaczy w odpowiedzi
+ * nowy boot ID, przełączy łącze w DOWN i zsynchronizuje je od nowa
+ * (SYNC -> SYNC_ACK -> ReturnInit bieżącego urządzenia na STM32).
+ * Bez logu - KEEPALIVE przychodzi co sekundę (log tylko, gdy odpowiedź
+ * zginie: timeout wysyłki w i2cSlaveTransmit).
+ * W kroku S4: zapamiętanie czasu ostatniego KEEPALIVE (ESP32 -> DOWN
+ * po ~5 s bez KEEPALIVE).
+ * Opis mechanizmu: comunicationProtocol.h, "ŁĄCZE STM32 <-> ESP32".
+ * Parameters:
+ * i2cFrame_system *systemFrame - ramka KEEPALIVE (długość sprawdzona
+ *		w SystemFrameParser); pData zwalnia parser po powrocie
+ * Returns:
+ * NONE
+ * pData odpowiedzi: alokuje linkSendSystemFrame(), zwalnia
+ * i2cSlaveTransmit po wysłaniu (przy pełnej kolejce - QueueSend).
+ *---------------------------------------------------------------*/
+void i2cEngin_slave::linkHandleKeepalive(i2cFrame_system *systemFrame)
+{
+	this->linkSendSystemFrame(SYSTEM_I2C_KEEPALIVE_ACK, systemFrame->systemData.systemUnion.linkData.senderBootId);
+}
+
+/*---------------------------------------------------------------
+ * Czy ramka to SYSTEM KEEPALIVE / KEEPALIVE_ACK. Keep-alive idzie
+ * co 1 s w obie strony - takie ramki są pomijane w logach DIAG
+ * (i2cSlaveReceive, i2cSlaveTransmit); timeout / błąd wysyłki
+ * KEEPALIVE_ACK jest logowany zawsze ("keep-alive zginął").
+ * Funkcja statyczna, bez stanu - wołana z tasków odbioru i wysyłki.
+ * Parameters:
+ * const void *frame - początek ramki (nagłówek i2cFrame_commonHeader)
+ * size_t frameSize - długość ramki z nagłówka (dataSize); ramki SYSTEM
+ *		mają zawsze sizeof(i2cFrame_system), inna długość -> false
+ * Returns:
+ * bool - true: ramka keep-alive (KEEPALIVE albo KEEPALIVE_ACK)
+ *---------------------------------------------------------------*/
+bool i2cEngin_slave::isKeepaliveFrame(const void *frame, size_t frameSize)
+{
+	if ((frame == nullptr) || (frameSize != sizeof(i2cFrame_system)))
+	{
+		return false;
+	}
+	const i2cFrame_system *systemFrame = (const i2cFrame_system *)frame;
+	return (systemFrame->i2cframeCommandHeader.commandGroup == I2C_COMMAND_GROUP_SYSTEM) &&
+		   ((systemFrame->systemData.systemSubcommand == SYSTEM_I2C_KEEPALIVE) || (systemFrame->systemData.systemSubcommand == SYSTEM_I2C_KEEPALIVE_ACK));
+}
+
+/*---------------------------------------------------------------
  * Stan łącza ze STM32 (bit I2C_LINK_UP_BIT w i2cLink.linkEvents).
  * Łącze UP od pierwszego SYNC od STM32 (linkHandleSync); w S4 DOWN
  * po braku KEEPALIVE. Używane przez bramkę w
@@ -636,7 +697,10 @@ BaseType_t i2cEngin_slave::linkSendSystemFrame(uint8_t systemSubcommand, uint16_
 	memcpy(dataToTransmitQueue.pData, &systemFrame, sizeof(i2cFrame_system));
 	dataToTransmitQueue.dataSize = sizeof(i2cFrame_system);
 	BaseType_t frameQueued = this->i2cSendDataToTransisionQueue(&dataToTransmitQueue);
-	printf("%s SYSTEM 0x%02x %s, echo: 0x%04x\n", this->TAG, (unsigned int)systemSubcommand, (frameQueued == pdTRUE) ? "queued" : "NOT queued", (unsigned int)echoBootId);
+	if ((systemSubcommand != SYSTEM_I2C_KEEPALIVE_ACK) || (frameQueued != pdTRUE))	// KEEPALIVE_ACK co 1 s - bez logu (tylko błąd)
+	{
+		printf("%s SYSTEM 0x%02x %s, echo: 0x%04x\n", this->TAG, (unsigned int)systemSubcommand, (frameQueued == pdTRUE) ? "queued" : "NOT queued", (unsigned int)echoBootId);
+	}
 	return frameQueued;
 }
 
@@ -692,7 +756,11 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 			case i2cTransmitionState::idle:		
 				if (this->i2cSlaveTransmitDataQueue->QueueReceive(&dataToTransmit, portMAX_DELAY) == pdTRUE)
 				{
-					printf("%s i2c slave transmit IDLE\n", this->TAG);
+					this->txQuietFrame = isKeepaliveFrame(dataToTransmit.pData, dataToTransmit.dataSize);	// KEEPALIVE_ACK - bez logów DIAG (log tylko przy timeoucie / błędzie)
+					if (!this->txQuietFrame)
+					{
+						printf("%s i2c slave transmit IDLE\n", this->TAG);
+					}
 					memset(txFrame, 0, sizeof(txFrame));	// bajty za ramką = 0 (STM32 bierze długość z nagłówka, CRC ich nie obejmuje)
 					memcpy(txFrame, dataToTransmit.pData, dataToTransmit.dataSize);	// dataSize <= I2C_FRAME_MAX_LEN - sprawdzone w i2cSendDataToTransisionQueue()
 					retVal = i2c_slave_transmit(handler_i2c_dev_slave, txFrame, sizeof(txFrame), this->tx_timeout_ms);	// cała ramka stałej długości → ring buffer sterownika (kopia - txFrame można potem nadpisać)
@@ -716,7 +784,7 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 				}
 				break;
 			case i2cTransmitionState::packageDataInTransmition:
-				if (isTimeToPrintTxState(i2cTransmitionState::packageDataInTransmition)){
+				if (isTimeToPrintTxState(i2cTransmitionState::packageDataInTransmition) && !this->txQuietFrame){
 					printf("%s i2c slave transmit PACKAGE_DATA_IN_TRANSMITION\n", this->TAG);
 				}
 				// zabezpieczenie: wykrycie odczytu z tasku, gdy callback przepadł (opis nad callbackiem)
@@ -731,7 +799,10 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 				vTaskDelay(1);
 				break;
 			case i2cTransmitionState::packageDataTransmited:
-				printf("%s i2c slave transmit PACKAGE_DATA_TRANSMITED\n", this->TAG);
+				if (!this->txQuietFrame)
+				{
+					printf("%s i2c slave transmit PACKAGE_DATA_TRANSMITED\n", this->TAG);
+				}
 				delete[] static_cast<char *>(dataToTransmit.pData);
 				dataToTransmit.pData = nullptr;
 				this->i2cLink.txErrorsInRow = 0;	// udana wysyłka - koniec serii błędów

@@ -11,7 +11,7 @@
 
 void radioMenuPeripheryLhBoost_Init(void *context);			//context: radioMenu* (z myList::bindCurrent / execCurrent*)
 void radioMenuPeripheryLhBoost_DestroyInit(void *context);
-//brak ReturnInit: do peryferium nigdy się nie "wraca" - wejście zawsze Init, wyjście zawsze DestroyInit
+void radioMenuPeripheryLhBoost_ReturnInit(void *context);	//klawisze, stepper, LED - z Init oraz po restarcie ESP32 (łącze UP); z menu do peryferium się nie "wraca" (wyjście zawsze DestroyInit)
 
 
 #endif /* INC_SILELIS_CODE_MENU_RADIOMENU_PERIPHERY_LHBOOST_H_ */

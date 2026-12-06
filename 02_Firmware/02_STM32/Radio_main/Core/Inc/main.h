@@ -57,6 +57,8 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define PS_Sust_STM32_Pin GPIO_PIN_0
+#define PS_Sust_STM32_GPIO_Port GPIOA
 #define dbg_UART_TX_Pin GPIO_PIN_14
 #define dbg_UART_TX_GPIO_Port GPIOB
 #define dbg_UART_RX_Pin GPIO_PIN_15

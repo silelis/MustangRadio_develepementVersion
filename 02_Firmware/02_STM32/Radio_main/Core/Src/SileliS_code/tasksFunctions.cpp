@@ -24,7 +24,7 @@ static TaskHandle_t taskHandle_esp32I2cIntrrruptRequest = nullptr;//uchwyt taska
 static TaskHandle_t taskHandle_i2cMasterParseReceivedData = nullptr;//uchwyt taska obsługującego parsowanie kolejki odbiorczej pi2cMaster->pReceiveQueueObject
 static TaskHandle_t taskHandle_manageTheRadioManue = nullptr;//uchwyt do taska przetwarzajacego dane z klawiatury i przekazującego go go radioMenu
 static TaskHandle_t taskHandle_PrintfTask = nullptr;//uchwyt do taska kontrolujący wyświetlaniekomunikatów na uart
-static TaskHandle_t taskHandle_i2cLinkSupervisor = nullptr;	//uchwyt taska nadzoru łącza z ESP32 (SYNC, w krokach S3-S4 DOWN/UP i keep-alive)
+static TaskHandle_t taskHandle_i2cLinkSupervisor = nullptr;	//uchwyt taska nadzoru łącza z ESP32 (DOWN -> SYNC, UP -> KEEPALIVE)
 
 i2cMaster *pi2cMaster = nullptr; //wsyaźnik do obiektu służącego do komunikacji stm32 po i2c jako master
 static esp32_i2cComunicationDriver *pESP32 = nullptr; //wsyaźnik do obiektu obsługującego komunikację z ESP32
@@ -67,7 +67,7 @@ static void i2cMasterTransmitToSlaveDataTask(void *pNothing) {
 			pi2cMaster->i2cMasterMutexTake();
 			switch (transmitFrame.slaveDevice7bitAddress) {
 			case pESP32->esp32i2cSlaveAdress_7bit:
-				pESP32->masterTransmitData(&transmitFrame);	//wraca po zakończeniu wysyłki + 7 ms dla ESP32 (błąd -> printf + assert w środku)
+				pESP32->masterTransmitData(&transmitFrame);	//wraca po zakończeniu wysyłki + 7 ms dla ESP32 (błąd / łącze DOWN -> log, ramka odrzucona; pData zwalniany niżej w każdym przypadku)
 				break;
 			default:
 				pPrintf->feedPrintf("I2C slave address not recognized.");
@@ -137,11 +137,9 @@ static void esp32I2cIntrrruptRequest(void *pNothing) {
 			case esp32_i2cComunicationDriver::i2cReceiveStates::idle:
 				pi2cMaster->setI2cAdressToAdressQueue(pESP32->esp32i2cSlaveAdress_7bit);
 				break;
-			default:	//error/timeout zgłasza (printf + assert) task odbioru w miejscu wykrycia - tu tylko zabezpieczenie
+			default:	//nie powinno wystąpić - masterReceiveData() po każdym odczycie (także błędnym) wraca do idle; tylko log (dawniej assert)
 				pPrintf->feedPrintf("esp32 interrupt request in unexpected rx state: %d",
 						(int) pESP32_I2cRxMasaterState);
-				//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-				assert(0);
 				break;
 			}
 		}
@@ -188,16 +186,20 @@ static void manageRadioButtonsAndMenu(void *thing) {
  *
  * Tylko cyklicznie (co I2C_LINK_SYNC_PERIOD_MS) wywołuje metodę obiektu
  * esp32_i2cComunicationDriver::linkSupervise() - wszystkie dane łącza
- * (boot ID, w kolejnych krokach stan DOWN/UP, liczniki keep-alive) są
- * w obiekcie (i2cLink), task nie przechowuje żadnego stanu.
- * Krok S1: SYNC do pierwszego SYNC_ACK; S3: DOWN/UP; S4: keep-alive.
+ * (boot ID, stan DOWN/UP, licznik braków keep-alive) są w obiekcie
+ * (i2cLink), task nie przechowuje żadnego stanu. Łącze DOWN -> SYNC,
+ * UP -> KEEPALIVE. Opis mechanizmu: comunicationProtocol.h,
+ * "ŁĄCZE STM32 <-> ESP32".
  *
  * @param  [pNothing] [void*] nieużywany
  *
  * @return NONE (task nie kończy się)
  *
- * @note   Tworzony w initTaskFunctions() PO taskach TX/RX/parsera
- * 			(SYNC idzie przez kolejkę TX, SYNC_ACK przez parser).
+ * @note   Tworzony NA KOŃCU initTaskFunctions(): po taskach TX/RX/parsera
+ * 			(SYNC/KEEPALIVE idą przez kolejkę TX, odpowiedzi przez parser)
+ * 			i po radioMenu (po przejściu łącza w UP parser wkłada do
+ * 			kolejki menu klawisz wirtualny ESP32_LINK_RESTORED -> ReturnInit
+ * 			bieżącego urządzenia - menu musi już istnieć).
  * 			Opis protokołu: comunicationProtocol.h (SYSTEM_I2C_*).
  *******************************************************************/
 static void i2cLinkSupervisor(void *pNothing) {
@@ -233,9 +235,6 @@ static void initTaskFunctions(void) {
 	//tworzy task przetwarzający dane (parsujący) z kolejki odbiorczej i2c Mastera
 	taskCreated = xTaskCreate(i2cMasterParseReceivedData, "i2cMastRecQue, Pars", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_i2cMasterParseReceivedData);	//+1: parsowanie odebranych ramek przed menu/printf
 	configASSERT(taskCreated == pdPASS);
-	//tworzy task nadzoru łącza z ESP32 - PO taskach TX/RX/parsera (SYNC idzie przez kolejkę TX, SYNC_ACK przez parser)
-	taskCreated = xTaskCreate(i2cLinkSupervisor, "i2cLink", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_i2cLinkSupervisor);	//+1: jak parser - nadzór łącza nie może czekać za menu/printf
-	configASSERT(taskCreated == pdPASS);
 
 	//tutaj inicjoać wszytkie menu.
 
@@ -246,6 +245,9 @@ static void initTaskFunctions(void) {
 	configASSERT(taskCreated == pdPASS);
 	//tworzy task timeoutu kontrolującego moment wyjścia z menu periphery (gdy radio jest w tym menu, a klawisze nie są używane)
 	taskCreated = xTaskCreate(peripheryMenuTimeoutFunction, "periTimeout", 2*128, pRadioMenu, tskIDLE_PRIORITY, &pRadioMenu->peripheryMenu_taskHandle);
+	configASSERT(taskCreated == pdPASS);
+	//tworzy task nadzoru łącza z ESP32 - NA KOŃCU: po taskach TX/RX/parsera i po radioMenu (po UP klawisz wirtualny ESP32_LINK_RESTORED do kolejki menu -> ReturnInit bieżącego urządzenia)
+	taskCreated = xTaskCreate(i2cLinkSupervisor, "i2cLink", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_i2cLinkSupervisor);	//+1: jak parser - nadzór łącza nie może czekać za menu/printf
 	configASSERT(taskCreated == pdPASS);
 }
 

@@ -9,7 +9,7 @@
 
 extern myPrintfTask *pPrintf;
 
-_execute_t bindKeyboardToFunction::ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE];
+_execute_t bindKeyboardToFunction::ExecutableButtonsArray[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE];	//klawisze fizyczne + wirtualne
 //uint8_t bindKeyboardToFunction::ExecutableButtonsArrayRadioMenuArea=0;
 bool bindKeyboardToFunction::radioMenuButtonsAssignedInMainMenu=false;
 
@@ -19,6 +19,7 @@ bindKeyboardToFunction::bindKeyboardToFunction() {
 
 void bindKeyboardToFunction::buildExecutableButtonsArrayEmpty(void) {
 	if (this->radioMenuButtonsAssignedInMainMenu==false){
+		//--- KLAWISZE FIZYCZNE GŁÓWNEGO MENU [0..6] - bindowane raz w konstruktorze radioMenu, nie czyszczone ---
 		this->ExecutableButtonsArray[0] = { POWER_ON_OFF_SHORT_PRESS, nullptr };//poweroff pressed   //std::function<void()>{};
 		this->ExecutableButtonsArray[1] = { POWER_ON_OFF_LONG_RELEASED, nullptr };	//long poweroff release
 		this->ExecutableButtonsArray[2] = { EQUALIZER_SHORT_PRESS, nullptr };
@@ -27,6 +28,11 @@ void bindKeyboardToFunction::buildExecutableButtonsArrayEmpty(void) {
 		this->ExecutableButtonsArray[5] = { RESET_TO_DEFAULT, nullptr };
 		this->ExecutableButtonsArray[6] = { RETURN_FROM_EQUALIZER_MENU, nullptr }; //aka. EQUALIZER_LONG_RELEASED
 //		this->ExecutableButtonsArrayRadioMenuArea = 7; //to jest zakres klawiszy głownego menu. W tym zakresie bindowanie klawiszy nie powinno być czyszczone.
+
+		//--- KLAWISZE WIRTUALNE [EXECUTALBE_BUTTONS_ARRAY_SIZE + n] (kod HMI_INPUT_VIRTUAL 'N', nie z klawiatury ESP32) ---
+		//klawisze całego menu - bindowane raz w konstruktorze radioMenu, dlatego w tym bloku (nie czyszczone); liczba pozycji =
+		//EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE (opis i zasady: menu_bindKeyboardToFunction_buttonDefinitions.h)
+		this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 0] = { ESP32_LINK_RESTORED, nullptr };	//łącze z ESP32 UP -> ReturnInit bieżącego urządzenia
 	}
 
 
@@ -59,7 +65,7 @@ void bindKeyboardToFunction::buildExecutableButtonsArrayEmpty(void) {
 
 uint8_t bindKeyboardToFunction::searchButtonSequenceInExecutableButtonsArray(
 		keyboardUnion buttonSequence) {
-	for (uint8_t i = 0; i < EXECUTALBE_BUTTONS_ARRAY_SIZE; i++) {
+	for (uint8_t i = 0; i < EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE; i++) {	//fizyczne i wirtualne
 		if ((this->ExecutableButtonsArray[i].buttonSequence.kbrdValue.input
 				== buttonSequence.kbrdValue.input)
 				&& (this->ExecutableButtonsArray[i].buttonSequence.kbrdValue.value
@@ -67,13 +73,13 @@ uint8_t bindKeyboardToFunction::searchButtonSequenceInExecutableButtonsArray(
 			return i;
 		}
 	}
-	return EXECUTALBE_BUTTONS_ARRAY_SIZE;//jeżeli zwraca warotść równią execFunctionArrySize to znaczy, żę sekwencja klawiszy nie znajduje się w tablicy
+	return EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE;//jeżeli zwraca warotść równią execFunctionArrySize to znaczy, żę sekwencja klawiszy nie znajduje się w tablicy
 }
 
 bool bindKeyboardToFunction::executeButtonFunction(keyboardUnion buttonSequence) {
 	uint8_t whichPosition = this->searchButtonSequenceInExecutableButtonsArray(
 			buttonSequence);
-	if (whichPosition == EXECUTALBE_BUTTONS_ARRAY_SIZE) {
+	if (whichPosition == EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE) {
 		//pPrintf->feedPrintf("%s %c %x - there is no button in array.", "PASS TAG HERE"/*ptrRadioMenu->getCurrentNodeTag()*/, buttonSequence.array[0], buttonSequence.array[1]);
 		this->noButtonInArrayMessage(buttonSequence);
 		return false;
@@ -90,11 +96,11 @@ bool bindKeyboardToFunction::executeButtonFunction(keyboardUnion buttonSequence)
 
 bool bindKeyboardToFunction::appendButtonArrayWithFunctionPointer(
 		uint8_t buttonPlaceInArray, std::function<void()> newFunc) {
-	if (buttonPlaceInArray >= EXECUTALBE_BUTTONS_ARRAY_SIZE) {
+	if (buttonPlaceInArray >= EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE) {
 		pPrintf->feedPrintf(
 				"%s You are trying to bind ExecutableButtonsArray[%d] but array size is ExecutableButtonsArray[%d]",
 				"PASS TAG HERE", buttonPlaceInArray,
-				EXECUTALBE_BUTTONS_ARRAY_SIZE);
+				EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE);
 		return false;
 	}
 	this->ExecutableButtonsArray[buttonPlaceInArray].functionPointer = newFunc;
@@ -105,7 +111,7 @@ bool bindKeyboardToFunction::appendButtonArrayWithFunctionPointer(
 bool bindKeyboardToFunction::isButtonSequenceInExecutableButtonsArray(
 		keyboardUnion buttonSequence) {
 	if (this->searchButtonSequenceInExecutableButtonsArray(
-			buttonSequence)==EXECUTALBE_BUTTONS_ARRAY_SIZE)
+			buttonSequence)==EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE)
 		return false;
 	return true;
 }
@@ -124,7 +130,7 @@ bool bindKeyboardToFunction::appendButtonArrayWithFunctionPointer(
 		keyboardUnion buttonSequence, std::function<void()> newFunc) {
 	uint8_t whichPosition = this->searchButtonSequenceInExecutableButtonsArray(
 			buttonSequence);
-	if (whichPosition == EXECUTALBE_BUTTONS_ARRAY_SIZE) {
+	if (whichPosition == EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE) {
 		//pPrintf->feedPrintf("%s %c %x - there is no button in array.", "PASS TAG HERE"/*ptrRadioMenu->getCurrentNodeTag()*/, buttonSequence.array[0], buttonSequence.array[1]);
 		this->noButtonInArrayMessage(buttonSequence);
 		//assert(0);
