@@ -349,7 +349,7 @@ void radioMenu::menuFunction_returnForEqualizerMenu(void) {
  * Wywoływana przez task menu, gdy z kolejki klawiszy przyjdzie klawisz
  * wirtualny ESP32_LINK_RESTORED (kod HMI_INPUT_VIRTUAL 'N'). Klawisz
  * wkłada parser STM32 przy każdym przejściu łącza w UP
- * (esp32_i2cComunicationDriver::linkHandleSyncAck): po starcie radia,
+ * (esp32Link::handleSyncAck): po starcie radia,
  * po restarcie ESP32 lub STM32 i po powrocie łącza po zakłóceniach.
  *
  * Dlaczego ReturnInit, a nie Init: urządzenie po stronie STM32 działa
@@ -363,8 +363,7 @@ void radioMenu::menuFunction_returnForEqualizerMenu(void) {
  * Init/DestroyInit/ReturnInit) zmienia wyłącznie task menu, więc
  * ReturnInit nie przeplata się z przełączaniem urządzeń bez żadnego
  * mutexu (ten sam wzorzec co RETURN_FROM_EQUALIZER_MENU z tasku
- * timeoutu). Opis całego mechanizmu łącza: comunicationProtocol.h,
- * "ŁĄCZE STM32 <-> ESP32".
+ * timeoutu). Opis całego mechanizmu łącza: comunicationLink.h.
  *
  * @param  NONE
  *

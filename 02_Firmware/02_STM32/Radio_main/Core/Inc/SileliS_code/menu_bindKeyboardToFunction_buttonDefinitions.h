@@ -73,7 +73,7 @@
 
 //KLAWISZE WIRTUALNE (HMI_INPUT_VIRTUAL 'N' - "null keyboard"; nie z klawiatury ESP32, wkładane do kolejki menu przez STM32)
 //ESP32_LINK_RESTORED - łącze z ESP32 przeszło w UP (start, restart ESP32 lub STM32, powrót po utracie łącza): parser
-//(esp32_i2cComunicationDriver::linkHandleSyncAck) wkłada go do kolejki menu, task menu woła radioMenu::menuFunction_esp32LinkRestored()
+//(esp32Link::handleSyncAck) wkłada go do kolejki menu, task menu woła radioMenu::menuFunction_esp32LinkRestored()
 //-> ReturnInit bieżącego urządzenia (odtworzenie diod, silnika, klawiszy w ESP32). Bindowany raz w konstruktorze radioMenu.
 #define ESP32_LINK_RESTORED							{HMI_INPUT_VIRTUAL, 0x01}
 

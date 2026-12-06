@@ -7,7 +7,7 @@
 
 //#include "esp32i2cComunicationDriver.h"
 #include <SileliS_code/comunication_esp32i2cComunicationDriver.h>
-#include "rng.h"	//hrng - boot ID łącza z esp32 (linkGenerateBootId)
+#include <SileliS_code/comunication_esp32Link.h>	//łącze z esp32 (esp32Link) - bramki, błędy transportu, ramki SYSTEM
 
 extern myPrintfTask *pPrintf;
 /********************************************************************
@@ -35,9 +35,46 @@ esp32_i2cComunicationDriver::esp32_i2cComunicationDriver(
 			this->esp32InrerruptRequest_CountingSemaphoreOverflowError =
 			pdFALSE;
 	this->esp32CrcSumCounterError = 0;
-	this->i2cLink.ownBootId = this->linkGenerateBootId();	//MX_RNG_Init() wywołane w main() przed startem schedulera
-	this->i2cLink.linkEvents = xEventGroupCreate();	//łącze startuje jako DOWN (bit I2C_LINK_UP_BIT skasowany) - UP po pierwszym SYNC_ACK
-	configASSERT(this->i2cLink.linkEvents);
+	//obiekt łącza (esp32Link) podłącza initTaskFunctions() przez attachLink() - zaraz po utworzeniu obu obiektów, przed taskami I2C
+}
+
+/********************************************************************
+ * @brief  Podłącza obiekt łącza z esp32 (esp32Link)
+ *
+ * Transport korzysta z łącza w trzech miejscach: bramki (isUp() w
+ * masterTransmitData i parseReceivedData), zgłaszanie błędów transportu
+ * (setDown() w masterTransmitData / masterReceiveData) i ramki SYSTEM
+ * (SystemFrameParser() w parseReceivedData). Opis podziału:
+ * comunicationLink.h, pkt 0.
+ *
+ * @param  [pointer_to_esp32Link] [esp32Link*] obiekt łącza
+ *
+ * @return NONE
+ *
+ * @note   Wywołać raz w initTaskFunctions(), PRZED utworzeniem tasków
+ * 			I2C - od tej chwili pLink nie jest nullptr (metody transportu
+ * 			nie sprawdzają go ponownie).
+ *******************************************************************/
+void esp32_i2cComunicationDriver::attachLink(esp32Link *pointer_to_esp32Link) {
+	configASSERT(pointer_to_esp32Link);
+	this->pLink = pointer_to_esp32Link;
+}
+
+/********************************************************************
+ * @brief  Kasuje zaległe impulsy INT z esp32 (semafor zliczający)
+ *
+ * Woła esp32Link::setDown() przy przejściu łącza w DOWN: impulsy INT
+ * zebrane przed DOWN to zwykle zakłócenia z restartu / programowania
+ * esp32 - odczyt dla nich dałby tylko śmieci.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   xQueueReset na semaforze - bezpieczne między taskami (nie z ISR).
+ *******************************************************************/
+void esp32_i2cComunicationDriver::discardPendingInterruptRequests(void) {
+	xQueueReset(this->esp32IntrrruptRequest_CountingSemaphore);
 }
 
 /********************************************************************
@@ -168,14 +205,14 @@ BaseType_t esp32_i2cComunicationDriver::semaphoreTake__CountingSemaphore(void) {
  *
  * @note   Wywoływać z tasku, przy wziętym semaforze szyny. Po powrocie
  * 			transmisja jest zakończona - bufor pData można zwolnić.
- * @note   Bramka łącza: przy łączu DOWN (linkIsUp() == false) do esp32
- * 			przechodzą tylko ramki SYSTEM (SYNC / KEEPALIVE); inne są
- * 			odrzucane z logiem i zwracany jest HAL_ERROR - pData zwalnia
- * 			wywołujący (task TX), jak przy każdym wyniku. Stan urządzeń
- * 			w esp32 odtworzy ReturnInit po UP (comunicationProtocol.h,
- * 			"ŁĄCZE STM32 <-> ESP32", pkt 6-7).
+ * @note   Bramka łącza: przy łączu DOWN (pLink->isUp() == false) do
+ * 			esp32 przechodzą tylko ramki SYSTEM (SYNC / KEEPALIVE); inne
+ * 			są odrzucane z logiem i zwracany jest HAL_ERROR - pData
+ * 			zwalnia wywołujący (task TX), jak przy każdym wyniku. Stan
+ * 			urządzeń w esp32 odtworzy ReturnInit po UP (comunicationLink.h,
+ * 			pkt 6-7).
  * @warning Błąd transmisji (NACK - esp32 nie odpowiada: restart,
- * 			programowanie) - log + łącze DOWN (linkSetDown), ramka
+ * 			programowanie) - log + łącze DOWN (esp32Link::setDown), ramka
  * 			odrzucona; dawniej assert. Długość ramki spoza zakresu (błąd
  * 			programu) - printf + assert(0).
  *******************************************************************/
@@ -185,7 +222,7 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
 	if ((dataFrame->dataSize >= sizeof(i2cFrame_commonHeader))
 			&& (dataFrame->dataSize <= I2C_FRAME_MAX_LEN)) {	//zakres długości ramki (comunicationProtocol.h) - jak w ESP32 i2cSendDataToTransisionQueue()
 		uint8_t frameGroup = ((i2cFrame_commonHeader*) dataFrame->pData)->commandGroup;	//dataSize >= nagłówek - sprawdzone wyżej
-		if ((this->linkIsUp() == false) && (frameGroup != I2C_COMMAND_GROUP_SYSTEM)) {	//bramka łącza: w DOWN do esp32 tylko ramki SYSTEM (SYNC/KEEPALIVE)
+		if ((this->pLink->isUp() == false) && (frameGroup != I2C_COMMAND_GROUP_SYSTEM)) {	//bramka łącza: w DOWN do esp32 tylko ramki SYSTEM (SYNC/KEEPALIVE)
 			pPrintf->feedPrintf("%s link DOWN - TX frame group 0x%02x dropped", this->TAG, (unsigned int) frameGroup);
 			return HAL_ERROR;	//pData zwalnia wywołujący (task TX), jak przy każdym wyniku
 		}
@@ -195,7 +232,7 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
 		if (retVal != HAL_OK) {
 			pPrintf->feedPrintf("%s TX ERROR, dataSize: %u, HAL status: %d, err: 0x%02lx (0x04 = NACK)", this->TAG,
 					(unsigned int) dataFrame->dataSize, (int) retVal, (unsigned long) this->pi2cMaster->getI2cError());
-			this->linkSetDown("TX error");	//NACK / błąd = esp32 nie odpowiada (restart, programowanie) - ramka odrzucona (pData zwalnia task TX), task i2cLink ponowi SYNC (dawniej assert)
+			this->pLink->setDown("TX error");	//NACK / błąd = esp32 nie odpowiada (restart, programowanie) - ramka odrzucona (pData zwalnia task TX), task i2cLink ponowi SYNC (dawniej assert)
 		}
 		this->giveESP32I2CInterfaceTimeForDataProcessing();	//przerwa dla esp32 PO zakończeniu wysyłki (waitForTransferEnd czeka na STM32, ta funkcja - na esp32); opis przy giveESP32I2CInterfaceTimeForDataProcessing()
 	} else {
@@ -232,7 +269,7 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
  * 			parsera).
  * @warning Błąd odczytu (NACK) i zła długość ramki (śmieci - esp32
  * 			restartuje się / programowany): bufor zwalniany tutaj
- * 			(pData = nullptr), powrót do idle, łącze DOWN (linkSetDown);
+ * 			(pData = nullptr), powrót do idle, łącze DOWN (esp32Link::setDown);
  * 			dawniej assert, a stan błędu zostawał na zawsze. Brak pamięci
  * 			(błąd programu) - printf + assert(0).
  *******************************************************************/
@@ -256,7 +293,7 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 			delete[] static_cast<char*>(dataFrame->pData);
 			dataFrame->pData = nullptr;
 			this->i2cRxMaster.state = i2cReceiveStates::idle;	//gotowość na kolejną ramkę (dawniej stan błędu zostawał na zawsze -> assert w esp32I2cIntrrruptRequest)
-			this->linkSetDown("RX error");
+			this->pLink->setDown("RX error");
 			break;
 		}
 		dataFrame->dataSize = ((i2cFrame_commonHeader*) dataFrame->pData)->dataSize;	//prawdziwa długość ramki - z nagłówka
@@ -268,7 +305,7 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 			delete[] static_cast<char*>(dataFrame->pData);	//uszkodzona ramka - zwolnienie bufora, nic do parsera
 			dataFrame->pData = nullptr;
 			this->i2cRxMaster.state = i2cReceiveStates::idle;	//gotowość na kolejną ramkę
-			this->linkSetDown("RX bad frame length");	//śmieci zamiast ramki = esp32 restartuje się / programowany (dawniej assert)
+			this->pLink->setDown("RX bad frame length");	//śmieci zamiast ramki = esp32 restartuje się / programowany (dawniej assert)
 			break;
 		}
 		this->i2cRxMaster.state = i2cReceiveStates::idle;	//gotowość na kolejną ramkę
@@ -384,7 +421,7 @@ void esp32_i2cComunicationDriver::parseReceivedData(
 	//kopiowanie danych z otrzymanego bufora do zmiennej tymczasowej
 	if (this->isCrcSumCorreect(I2CReceivedFrame,
 			tempI2cFrameCommandHeader.crcSum)) {
-		if ((this->linkIsUp() == false) && (tempI2cFrameCommandHeader.commandGroup != I2C_COMMAND_GROUP_SYSTEM)) {	//bramka łącza: w DOWN tylko ramki SYSTEM (SYNC_ACK) - comunicationProtocol.h "ŁĄCZE STM32 <-> ESP32", pkt 6
+		if ((this->pLink->isUp() == false) && (tempI2cFrameCommandHeader.commandGroup != I2C_COMMAND_GROUP_SYSTEM)) {	//bramka łącza: w DOWN tylko ramki SYSTEM (SYNC_ACK / KEEPALIVE_ACK) - comunicationLink.h, pkt 6
 			pPrintf->feedPrintf("%s link DOWN - RX frame group 0x%02x dropped", this->TAG, (unsigned int) tempI2cFrameCommandHeader.commandGroup);
 			return;	//pData zwalnia task parsera (i2cMasterParseReceivedData), jak każdą ramkę
 		}
@@ -399,7 +436,7 @@ void esp32_i2cComunicationDriver::parseReceivedData(
 					(i2cFrame_btAudio*) I2CReceivedFrame.pData);	//przetwarzanie w locie (tylko zapis stanu i log); pData zwalnia task parsera po powrocie
 			break;
 		case I2C_COMMAND_GROUP_SYSTEM:
-			this->SystemFrameParser(I2CReceivedFrame);	//przetwarzanie w locie (switch po podkomendzie); pData zwalnia task parsera po powrocie
+			this->pLink->SystemFrameParser(I2CReceivedFrame);	//ramki łącza - esp32Link (switch po podkomendzie, przetwarzanie w locie); pData zwalnia task parsera po powrocie
 			break;
 		default:
 			//printf("%sunknown commandGroup value:0x%x\r\n",this->TAG, tempI2cFrameCommandHeader.commandGroup);
@@ -412,287 +449,6 @@ void esp32_i2cComunicationDriver::parseReceivedData(
 
 enum esp32_i2cComunicationDriver::i2cReceiveStates esp32_i2cComunicationDriver::getI2cRxMasaterState(void){
 	return this->i2cRxMaster.state;
-}
-
-/********************************************************************
- * @brief  Losuje boot ID STM32 (identyfikator bieżącego uruchomienia)
- *
- * Boot ID jest wysyłany w ramkach SYNC / KEEPALIVE (linkData.senderBootId).
- * ESP32 po zmianie boot ID STM32 wie, że STM32 się zrestartował.
- * Źródło: sprzętowy RNG (hrng, HSI48, Clock Error Detection włączone),
- * przy błędzie RNG - licznik SysTick + HAL_GetTick(), z logiem.
- *
- * @param  NONE
- *
- * @return [uint16_t] boot ID, nigdy 0 (0 = "nieznany")
- *
- * @note   Wywoływać po MX_RNG_Init() (main.c) - wywołuje konstruktor.
- * @warning Bez assert przy błędzie RNG - boot ID nie musi być
- * 			kryptograficznie losowy, wystarczy, że różni się przy
- * 			kolejnych startach.
- *******************************************************************/
-uint16_t esp32_i2cComunicationDriver::linkGenerateBootId(void) {
-	uint32_t randomValue = 0;
-	if (HAL_RNG_GenerateRandomNumber(&hrng, &randomValue) != HAL_OK) {
-		randomValue = SysTick->VAL ^ (HAL_GetTick() << 16);
-		pPrintf->feedPrintf("%s RNG error - boot ID from SysTick.", this->TAG);
-	}
-	uint16_t bootId = (uint16_t) (randomValue ^ (randomValue >> 16));
-	if (bootId == 0) {
-		bootId = 1;	//0 zarezerwowane jako "nieznany"
-	}
-	pPrintf->feedPrintf("%s link boot ID: 0x%04x", this->TAG, (unsigned int) bootId);
-	return bootId;
-}
-
-/********************************************************************
- * @brief  Nadzór łącza STM32 <-> esp32 - jeden krok maszyny stanów
- *
- * Wywoływana co I2C_LINK_SYNC_PERIOD_MS przez task i2cLink
- * (i2cLinkSupervisor). Działanie zależy od stanu łącza:
- * - DOWN: wysyła SYNC. Esp32 odpowie SYNC_ACK, gdy żyje i ma działające
- *   I2C; linkHandleSyncAck() przełączy wtedy łącze w UP.
- * - UP: sprawdza licznik braków keep-alive:
- *   - >= I2C_LINK_KEEPALIVE_MISSES_TO_DOWN: esp32 nie odpowiada od ~5 s
- *     -> linkSetDown("no KEEPALIVE_ACK") i od razu SYNC;
- *   - > 0: poprzedni KEEPALIVE bez odpowiedzi -> log
- *     "KEEPALIVE_ACK missing (n/5)" (jedyny log keep-alive);
- *   następnie zwiększa licznik i wysyła KEEPALIVE. Poprawny
- *   KEEPALIVE_ACK (linkHandleKeepaliveAck) zeruje licznik.
- * Opis całego mechanizmu: comunicationProtocol.h, "ŁĄCZE STM32 <-> ESP32".
- *
- * @param  NONE
- *
- * @return NONE
- *
- * @note   Kontekst: task i2cLink. Ramki idą przez kolejkę TX
- * 			(linkSendSystemFrame); pData zwalnia task TX, przy pełnej
- * 			kolejce QueueSend. Licznik braków: task i2cLink zwiększa,
- * 			task parsera zeruje - utracone zerowanie (wyścig) = jeden brak
- * 			więcej, bez znaczenia przy progu 5.
- *******************************************************************/
-void esp32_i2cComunicationDriver::linkSupervise(void) {
-	if (this->linkIsUp() == false) {	//DOWN: SYNC co okres, aż esp32 odpowie SYNC_ACK z tej sesji
-		this->linkSendSystemFrame(SYSTEM_I2C_SYNC);
-		return;
-	}
-	if (this->i2cLink.keepaliveMisses >= I2C_LINK_KEEPALIVE_MISSES_TO_DOWN) {	//UP, ale esp32 nie odpowiada na KEEPALIVE
-		this->linkSetDown("no KEEPALIVE_ACK");
-		this->linkSendSystemFrame(SYSTEM_I2C_SYNC);
-		return;
-	}
-	if (this->i2cLink.keepaliveMisses != 0) {	//poprzedni KEEPALIVE bez odpowiedzi - log tylko przy braku
-		pPrintf->feedPrintf("%s KEEPALIVE_ACK missing (%u/%u)", this->TAG,
-				(unsigned int) this->i2cLink.keepaliveMisses, (unsigned int) I2C_LINK_KEEPALIVE_MISSES_TO_DOWN);
-	}
-	this->i2cLink.keepaliveMisses++;	//zeruje go KEEPALIVE_ACK (linkHandleKeepaliveAck)
-	this->linkSendSystemFrame(SYSTEM_I2C_KEEPALIVE);
-}
-
-/********************************************************************
- * @brief  Stan łącza z esp32
- *
- * Odczyt bitu I2C_LINK_UP_BIT z grupy zdarzeń i2cLink.linkEvents.
- * Używane przez bramki (masterTransmitData, parseReceivedData) i
- * nadzór łącza (linkSupervise).
- *
- * @param  NONE
- *
- * @return [bool]
- * @retval [true] łącze UP
- * @retval [false] łącze DOWN
- *
- * @note   Bezpieczne z dowolnego tasku (grupa zdarzeń FreeRTOS).
- *******************************************************************/
-bool esp32_i2cComunicationDriver::linkIsUp(void) {
-	return (xEventGroupGetBits(this->i2cLink.linkEvents) & I2C_LINK_UP_BIT) != 0;
-}
-
-/********************************************************************
- * @brief  Przejście łącza z esp32 w DOWN
- *
- * Wołane przy:
- * - błędzie transportu: NACK przy zapisie (masterTransmitData) lub
- *   odczycie, śmieciach zamiast ramki (masterReceiveData),
- * - braku KEEPALIVE_ACK (linkSupervise),
- * - wykryciu restartu esp32 (linkHandleKeepaliveAck).
- * Kasuje bit UP: bramki przepuszczają odtąd tylko ramki SYSTEM, a task
- * i2cLink wysyła SYNC co okres. Kasuje też zaległe impulsy INT (semafor
- * zliczający) - to zwykle zakłócenia z restartu esp32, odczyt dla nich
- * dałby tylko śmieci. Log tylko przy zmianie UP -> DOWN (kolejne błędy
- * w stanie DOWN, np. NACK na SYNC, loguje miejsce wykrycia).
- * Opis mechanizmu: comunicationProtocol.h, "ŁĄCZE STM32 <-> ESP32".
- *
- * @param  [reason] [const char*] przyczyna (do logu)
- *
- * @return NONE
- *
- * @note   Wołane z tasków TX, RX, parsera i i2cLink - operacje na grupie
- * 			zdarzeń i xQueueReset są bezpieczne między taskami. Nie
- * 			dotyczy pData (bramki i miejsca wykrycia zwalniają same).
- *******************************************************************/
-void esp32_i2cComunicationDriver::linkSetDown(const char *reason) {
-	if (this->linkIsUp()) {
-		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
-		xQueueReset(this->esp32IntrrruptRequest_CountingSemaphore);	//zaległe impulsy INT z poprzedniej sesji - do odrzucenia
-		pPrintf->feedPrintf("%s link DOWN (%s)", this->TAG, reason);
-	}
-}
-
-/********************************************************************
- * @brief  Wysyła do esp32 ramkę SYSTEM z danymi łącza (SYNC / KEEPALIVE)
- *
- * Ramka trafia do kolejki TX (wysyła ją task i2cMasterTransmitToSlaveDataTask;
- * jako ramka SYSTEM przechodzi przez bramkę także przy łączu DOWN).
- * linkData.senderBootId = boot ID STM32, linkData.echoBootId = ostatni
- * znany boot ID esp32 (0 = nieznany). Esp32 odpowiada SYNC_ACK /
- * KEEPALIVE_ACK. Log: SYNC i błędy; KEEPALIVE (co 1 s) bez logu.
- * Opis mechanizmu: comunicationProtocol.h, "ŁĄCZE STM32 <-> ESP32".
- *
- * @param  [systemSubcommand] [uint8_t] SYSTEM_I2C_SYNC albo SYSTEM_I2C_KEEPALIVE
- *
- * @return [BaseType_t]
- * @retval [pdTRUE] ramka w kolejce TX
- * @retval [pdFALSE] brak pamięci albo pełna kolejka TX
- *
- * @note   pData: alokowane tutaj (char[]), zwalnia task TX po wysłaniu;
- * 			przy pełnej kolejce zwalnia QueueSend (brak wycieku).
- *******************************************************************/
-BaseType_t esp32_i2cComunicationDriver::linkSendSystemFrame(uint8_t systemSubcommand) {
-	i2cFrame_system syncFrame = { };	//zerowanie - bajty wypełnienia też wchodzą do CRC
-	syncFrame.i2cframeCommandHeader.commandGroup = I2C_COMMAND_GROUP_SYSTEM;
-	syncFrame.i2cframeCommandHeader.dataSize = sizeof(i2cFrame_system);
-	syncFrame.systemData.systemSubcommand = systemSubcommand;	//SYNC (łącze DOWN) albo KEEPALIVE (UP)
-	syncFrame.systemData.systemUnion.linkData.senderBootId = this->i2cLink.ownBootId;
-	syncFrame.systemData.systemUnion.linkData.echoBootId = this->i2cLink.peerBootId;
-	syncFrame.i2cframeCommandHeader.crcSum = (uint8_t) calculate_checksum(&syncFrame, sizeof(i2cFrame_system));
-
-	i2cFrame_transmitQueue dataToTransmitQueue;
-	dataToTransmitQueue.pData = new (std::nothrow) char[sizeof(i2cFrame_system)];	//char[] - zasada alokacji pData (comunicationProtocol.h)
-	if (dataToTransmitQueue.pData == nullptr) {
-		pPrintf->feedPrintf("%s SYSTEM 0x%02x - memory allocation error.", this->TAG, (unsigned int) systemSubcommand);
-		assert(dataToTransmitQueue.pData);
-		return pdFALSE;
-	}
-	dataToTransmitQueue.slaveDevice7bitAddress = this->esp32i2cSlaveAdress_7bit;
-	dataToTransmitQueue.dataSize = sizeof(i2cFrame_system);
-	memcpy(dataToTransmitQueue.pData, &syncFrame, sizeof(i2cFrame_system));
-	BaseType_t frameQueued = this->pi2cMaster->getTransmitQueue()->QueueSend(&dataToTransmitQueue);	//pełna kolejka - QueueSend zwalnia pData
-	if ((systemSubcommand != SYSTEM_I2C_KEEPALIVE) || (frameQueued != pdTRUE)) {	//KEEPALIVE co 1 s - bez logu (tylko błąd)
-		pPrintf->feedPrintf("%s SYSTEM 0x%02x %s, bootId: 0x%04x", this->TAG, (unsigned int) systemSubcommand,
-				(frameQueued == pdTRUE) ? "queued" : "NOT queued", (unsigned int) this->i2cLink.ownBootId);
-	}
-	return frameQueued;
-}
-
-/********************************************************************
- * @brief  Parser ramek I2C_COMMAND_GROUP_SYSTEM odebranych z esp32
- *
- * Wszystkie ramki SYSTEM mają tę samą długość (unia systemUnion) -
- * długość sprawdzana raz, potem switch po podkomendzie; każda podkomenda
- * ma własną metodę obsługi. Kolejne komendy systemowe (np. power off) -
- * kolejne case.
- *
- * @param  [receivedFrame] [i2cFrame_transmitQueue] ramka po sprawdzeniu CRC
- * 			(parseReceivedData)
- *
- * @return NONE
- *
- * @note   Zła długość / nieznana podkomenda - log i odrzucenie (bez assert).
- * 			pData zwalnia task parsera (i2cMasterParseReceivedData) po powrocie.
- *******************************************************************/
-void esp32_i2cComunicationDriver::SystemFrameParser(i2cFrame_transmitQueue receivedFrame) {
-	if (receivedFrame.dataSize != sizeof(i2cFrame_system)) {
-		pPrintf->feedPrintf("%s SYSTEM frame wrong length: %u (expected %u)", this->TAG,
-				(unsigned int) receivedFrame.dataSize, (unsigned int) sizeof(i2cFrame_system));
-		return;
-	}
-	i2cFrame_system *systemFrame = (i2cFrame_system*) receivedFrame.pData;
-	switch (systemFrame->systemData.systemSubcommand) {
-	case SYSTEM_I2C_SYNC_ACK:	//esp32 odpowiada na SYNC
-		this->linkHandleSyncAck(systemFrame);
-		break;
-	case SYSTEM_I2C_KEEPALIVE_ACK:	//esp32 odpowiada na KEEPALIVE
-		this->linkHandleKeepaliveAck(systemFrame);
-		break;
-	default:
-		pPrintf->feedPrintf("%s unexpected SYSTEM subcommand: 0x%02x", this->TAG,
-				(unsigned int) systemFrame->systemData.systemSubcommand);
-		break;
-	}
-}
-
-/********************************************************************
- * @brief  Obsługa SYSTEM_I2C_SYNC_ACK - zapamiętanie boot ID esp32
- *
- * Przyjmowana tylko odpowiedź na SYNC z tej sesji (echoBootId == własny
- * boot ID) - odpowiedź na SYNC sprzed restartu STM32 jest odrzucana.
- * Zmiana boot ID esp32 = esp32 się zrestartował (log). Gdy łącze było
- * DOWN: zeruje licznik braków keep-alive, przełącza łącze w UP i zleca
- * odtworzenie stanu bieżącego urządzenia w esp32
- * (parserFunction::esp32LinkUpToRadioMenu - klawisz wirtualny
- * ESP32_LINK_RESTORED -> ReturnInit). Opis mechanizmu:
- * comunicationProtocol.h, "ŁĄCZE STM32 <-> ESP32", pkt 5 i 7.
- *
- * @param  [systemFrame] [i2cFrame_system*] ramka SYNC_ACK (długość
- * 			sprawdzona w SystemFrameParser)
- *
- * @return NONE
- *
- * @note   Wywoływać z tasku parsera; i2cLink.peerBootId czyta task i2cLink.
- *******************************************************************/
-void esp32_i2cComunicationDriver::linkHandleSyncAck(i2cFrame_system *systemFrame) {
-	uint16_t senderBootId = systemFrame->systemData.systemUnion.linkData.senderBootId;
-	uint16_t echoBootId = systemFrame->systemData.systemUnion.linkData.echoBootId;
-	pPrintf->feedPrintf("%s SYNC_ACK received, esp32 bootId: 0x%04x, echo: 0x%04x (own: 0x%04x)", this->TAG,
-			(unsigned int) senderBootId, (unsigned int) echoBootId, (unsigned int) this->i2cLink.ownBootId);
-	if (echoBootId != this->i2cLink.ownBootId) {
-		pPrintf->feedPrintf("%s SYNC_ACK from old session - ignored.", this->TAG);
-		return;
-	}
-	if ((this->i2cLink.peerBootId != 0) && (this->i2cLink.peerBootId != senderBootId)) {
-		pPrintf->feedPrintf("%s esp32 restarted (bootId changed).", this->TAG);
-	}
-	this->i2cLink.peerBootId = senderBootId;
-	if (this->linkIsUp() == false) {
-		this->i2cLink.keepaliveMisses = 0;	//nowa sesja - braki z poprzedniej się nie liczą
-		xEventGroupSetBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
-		pPrintf->feedPrintf("%s link UP", this->TAG);
-		parserFunction::esp32LinkUpToRadioMenu();	//ReturnInit bieżącego urządzenia (ramki z czasu DOWN odrzucone, esp32 mógł się zrestartować)
-	}
-}
-
-/********************************************************************
- * @brief  Obsługa SYSTEM_I2C_KEEPALIVE_ACK
- *
- * - echoBootId różne od własnego boot ID: odpowiedź z poprzedniej sesji
- *   STM32 - pomijana.
- * - senderBootId różne od zapamiętanego boot ID esp32: esp32 się
- *   zrestartował (np. czysty reset bez zakłóceń na INT - bez błędu
- *   transportu) -> linkSetDown("esp32 restarted"); task i2cLink wyśle
- *   SYNC, po SYNC_ACK łącze UP i ReturnInit bieżącego urządzenia.
- * - w przeciwnym razie zeruje licznik braków keep-alive (bez logu -
- *   ACK przychodzi co 1 s).
- * Opis mechanizmu: comunicationProtocol.h, "ŁĄCZE STM32 <-> ESP32", pkt 5.
- *
- * @param  [systemFrame] [i2cFrame_system*] ramka KEEPALIVE_ACK (długość
- * 			sprawdzona w SystemFrameParser)
- *
- * @return NONE
- *
- * @note   Kontekst: task parsera; pData zwalnia task parsera po powrocie.
- *******************************************************************/
-void esp32_i2cComunicationDriver::linkHandleKeepaliveAck(i2cFrame_system *systemFrame) {
-	if (systemFrame->systemData.systemUnion.linkData.echoBootId != this->i2cLink.ownBootId) {
-		return;	//odpowiedź z poprzedniej sesji STM32 - pomijana
-	}
-	if (systemFrame->systemData.systemUnion.linkData.senderBootId != this->i2cLink.peerBootId) {
-		pPrintf->feedPrintf("%s esp32 restarted (bootId 0x%04x -> 0x%04x).", this->TAG,
-				(unsigned int) this->i2cLink.peerBootId, (unsigned int) systemFrame->systemData.systemUnion.linkData.senderBootId);
-		this->linkSetDown("esp32 restarted");
-		return;
-	}
-	this->i2cLink.keepaliveMisses = 0;
 }
 
 #include <SileliS_code/menu_radioMenu.h>
@@ -717,13 +473,13 @@ void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame) {
  * @brief  Zlecenie odtworzenia stanu bieżącego urządzenia w ESP32 po
  * 			przejściu łącza w UP (wkłada klawisz wirtualny do menu)
  *
- * Wołana z esp32_i2cComunicationDriver::linkHandleSyncAck() przy każdym
+ * Wołana z esp32Link::handleSyncAck() przy każdym
  * przejściu łącza w UP. Wkłada klawisz wirtualny ESP32_LINK_RESTORED
  * (kod HMI_INPUT_VIRTUAL 'N') do kolejki klawiszy radioMenu - tej
  * samej, do której trafiają klawisze z ESP32 (keyboardToRadioMeny).
  * Task menu wykona go w swoim wątku, po klawiszach już czekających:
  * radioMenu::menuFunction_esp32LinkRestored() -> ReturnInit bieżącego
- * urządzenia. Opis mechanizmu: comunicationProtocol.h, pkt 7.
+ * urządzenia. Opis mechanizmu: comunicationLink.h, pkt 7.
  *
  * @param  NONE
  *
