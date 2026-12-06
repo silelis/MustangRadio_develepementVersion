@@ -86,35 +86,35 @@ void radioMenu::createDeviceMenuList_periphery(void) {
 			&(this->ListHeader_peripheryDevices),
 			"Antena");
 	assert(this->peripheryDevices);
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryAntena_Init, radioMenuPeripheryAntena_DestroyInit, nullptr);	//peryferia: ReturnInit = nullptr (do peryferium nigdy się nie wraca)
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryAntena_Init, radioMenuPeripheryAntena_DestroyInit, radioMenuPeripheryAntena_ReturnInit);	//peryferia: ReturnInit = stan w ESP32 (klawisze, stepper, LED) - z Init i po restarcie ESP32; z menu do peryferium się nie wraca
 	this->peripheryDevices->addAtEnd(
 			"Treble");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryTreble_Init, radioMenuPeripheryTreble_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryTreble_Init, radioMenuPeripheryTreble_DestroyInit, radioMenuPeripheryTreble_ReturnInit);
 	this->peripheryDevices->addAtEnd("Midle");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryMiddle_Init, radioMenuPeripheryMiddle_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryMiddle_Init, radioMenuPeripheryMiddle_DestroyInit, radioMenuPeripheryMiddle_ReturnInit);
 	this->peripheryDevices->addAtEnd("Bass");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryBass_Init, radioMenuPeripheryBass_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryBass_Init, radioMenuPeripheryBass_DestroyInit, radioMenuPeripheryBass_ReturnInit);
 	this->peripheryDevices->addAtEnd(
 			"Subwoofer");
-	this->peripheryDevices->bindCurrent(radioMenuPeripherySubwoofer_Init, radioMenuPeripherySubwoofer_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripherySubwoofer_Init, radioMenuPeripherySubwoofer_DestroyInit, radioMenuPeripherySubwoofer_ReturnInit);
 	this->peripheryDevices->addAtEnd(
 			"L_H_Boost");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryLhBoost_Init, radioMenuPeripheryLhBoost_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryLhBoost_Init, radioMenuPeripheryLhBoost_DestroyInit, radioMenuPeripheryLhBoost_ReturnInit);
 	this->peripheryDevices->addAtEnd(
 			"Left<->Right");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryLeftRight_Init, radioMenuPeripheryLeftRight_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryLeftRight_Init, radioMenuPeripheryLeftRight_DestroyInit, radioMenuPeripheryLeftRight_ReturnInit);
 	this->peripheryDevices->addAtEnd(
 			"Front<->Rear");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryFrontRear_Init, radioMenuPeripheryFrontRear_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryFrontRear_Init, radioMenuPeripheryFrontRear_DestroyInit, radioMenuPeripheryFrontRear_ReturnInit);
 	this->peripheryDevices->addAtEnd(
 			"Backlight");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryBacklight_Init, radioMenuPeripheryBacklight_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryBacklight_Init, radioMenuPeripheryBacklight_DestroyInit, radioMenuPeripheryBacklight_ReturnInit);
 	this->peripheryDevices->addAtEnd(
 			"Tip calibration Left");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryTipCalibrationLeft_Init, radioMenuPeripheryTipCalibrationLeft_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryTipCalibrationLeft_Init, radioMenuPeripheryTipCalibrationLeft_DestroyInit, radioMenuPeripheryTipCalibrationLeft_ReturnInit);
 	this->peripheryDevices->addAtEnd(
 			"Tip calibration Right");
-	this->peripheryDevices->bindCurrent(radioMenuPeripheryTipCalibrationRight_Init, radioMenuPeripheryTipCalibrationRight_DestroyInit, nullptr);
+	this->peripheryDevices->bindCurrent(radioMenuPeripheryTipCalibrationRight_Init, radioMenuPeripheryTipCalibrationRight_DestroyInit, radioMenuPeripheryTipCalibrationRight_ReturnInit);
 
 	this->peripheryDevices->resetToFirst();
 	//this->peripheryDevices->printList();
@@ -148,6 +148,9 @@ void radioMenu::createDeviceMenuList_mainMenu(void) {
 
 	this->appendButtonArrayWithFunctionPointer( { RETURN_FROM_EQUALIZER_MENU },
 			std::bind(&radioMenu::menuFunction_returnForEqualizerMenu, this));
+
+	this->appendButtonArrayWithFunctionPointer( { ESP32_LINK_RESTORED },	//klawisz WIRTUALNY (HMI_INPUT_VIRTUAL 'N') - wkłada go parser po przejściu łącza z ESP32 w UP; bindowany raz, jak klawisze głównego menu
+			std::bind(&radioMenu::menuFunction_esp32LinkRestored, this));
 
 	this->radioMenuButtonsAssignedInMainMenu= true;
 }
@@ -337,6 +340,44 @@ void radioMenu::menuFunction_returnForEqualizerMenu(void) {
 		vTaskSuspend(this->peripheryMenu_taskHandle);
 	}
 	xSemaphoreGive(this->peripheryMenu_TaskSuspendAllowedMutex);
+}
+
+/********************************************************************
+ * @brief  Odtworzenie stanu bieżącego urządzenia w ESP32 po przejściu
+ * 			łącza STM32 <-> ESP32 w UP (klawisz wirtualny ESP32_LINK_RESTORED)
+ *
+ * Wywoływana przez task menu, gdy z kolejki klawiszy przyjdzie klawisz
+ * wirtualny ESP32_LINK_RESTORED (kod HMI_INPUT_VIRTUAL 'N'). Klawisz
+ * wkłada parser STM32 przy każdym przejściu łącza w UP
+ * (esp32_i2cComunicationDriver::linkHandleSyncAck): po starcie radia,
+ * po restarcie ESP32 lub STM32 i po powrocie łącza po zakłóceniach.
+ *
+ * Dlaczego ReturnInit, a nie Init: urządzenie po stronie STM32 działa
+ * dalej - trzeba tylko od nowa wysłać do ESP32 stan, który ESP32
+ * trzyma (diody, silnik, klawisze): ramki wysłane w stanie DOWN
+ * zostały odrzucone na bramce, a ESP32 po restarcie nic nie pamięta.
+ * ReturnInit bieżącego węzła bieżącej listy (audio albo peryferium -
+ * peryferia mają ReturnInit od kroku M1) robi dokładnie to.
+ *
+ * Dlaczego klawisz wirtualny: stan menu (bieżąca lista, węzeł,
+ * Init/DestroyInit/ReturnInit) zmienia wyłącznie task menu, więc
+ * ReturnInit nie przeplata się z przełączaniem urządzeń bez żadnego
+ * mutexu (ten sam wzorzec co RETURN_FROM_EQUALIZER_MENU z tasku
+ * timeoutu). Opis całego mechanizmu łącza: comunicationProtocol.h,
+ * "ŁĄCZE STM32 <-> ESP32".
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Kontekst: task menu (manageRadioButtonsAndMenu). Ramki
+ * 			ReturnInit (diody) idą przez kolejkę TX jak przy zwykłej
+ * 			zmianie urządzenia. Bindowana raz w konstruktorze radioMenu
+ * 			(klawisz głównego menu, pozycja tablicy nie jest czyszczona).
+ *******************************************************************/
+void radioMenu::menuFunction_esp32LinkRestored(void) {
+	pPrintf->feedPrintf("%s ESP32 link UP - ReturnInit of current device.", this->TAG);
+	this->curretDevice->execCurrentReturnInit(this);
 }
 
 void radioMenu::menuFunction_volButShortPressed(void) {

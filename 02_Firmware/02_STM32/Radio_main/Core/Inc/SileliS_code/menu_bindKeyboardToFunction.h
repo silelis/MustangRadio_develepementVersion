@@ -40,7 +40,7 @@ public:
 
 protected:
 //	_execute_t *pExecutableButtonsArray;
-	static _execute_t ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE];
+	static _execute_t ExecutableButtonsArray[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE];	//klawisze fizyczne + wirtualne (opis w menu_bindKeyboardToFunction_buttonDefinitions.h)
 //	static uint8_t ExecutableButtonsArrayRadioMenuArea;
 	static bool radioMenuButtonsAssignedInMainMenu;
 

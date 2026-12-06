@@ -20,14 +20,20 @@ extern ledsController *pHmiLeds;	//obiekt sterowania diodami HMI (ESP32 przez I2
 
 //tu wspólna część kalibracji jako funkcje static
 
-//wejście do peryferium: kalibracja LEWEJ granicy wskazówki
+//wejście do peryferium: kalibracja LEWEJ granicy wskazówki: inicjalizacja urządzenia + ReturnInit (klawisze, stepper, LED) - jak w audio
 void radioMenuPeripheryTipCalibrationLeft_Init(void *context) {
-	(void) context;
 	pPrintf->feedPrintf("Tip calibration Left Init");
 	//UWAGA: możliwa rezygnacja z TUNE_LEFT_TIP_BOARDER / TUNE_RIGHT_TIP_BOARDER - opis na początku pliku
 
 	//inicjuj urządzenie
 
+	radioMenuPeripheryTipCalibrationLeft_ReturnInit(context);
+}
+
+//ustawienia peryferium bez inicjalizacji urządzenia (klawisze, stepper, LED - stan w ESP32): wołany z Init oraz po restarcie ESP32 (łącze UP - radioMenu::menuFunction_esp32LinkRestored)
+void radioMenuPeripheryTipCalibrationLeft_ReturnInit(void *context) {
+	(void) context;
+	pPrintf->feedPrintf("Tip calibration Left ReturnInit");
 	//bindowanie klawiatury
 
 	//ustawienie stepper motora (dojazd do LEWEJ strony)
@@ -36,7 +42,7 @@ void radioMenuPeripheryTipCalibrationLeft_Init(void *context) {
 	pHmiLeds->setLedAllCleaned();
 	pHmiLeds->setLedEqualiserBlinking(COLOR_WHITE, COLOR_RED);	//WHITE_R
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
-		pPrintf->feedPrintf("Tip calibration Left Init: LED send error (I2C TX queue full)");
+		pPrintf->feedPrintf("Tip calibration Left ReturnInit: LED send error (I2C TX queue full)");
 	}
 }
 
@@ -48,14 +54,20 @@ void radioMenuPeripheryTipCalibrationLeft_DestroyInit(void *context) {
 	//destroj urządzenia
 }
 
-//wejście do peryferium: kalibracja PRAWEJ granicy wskazówki
+//wejście do peryferium: kalibracja PRAWEJ granicy wskazówki: inicjalizacja urządzenia + ReturnInit (klawisze, stepper, LED) - jak w audio
 void radioMenuPeripheryTipCalibrationRight_Init(void *context) {
-	(void) context;
 	pPrintf->feedPrintf("Tip calibration Right Init");
 	//UWAGA: możliwa rezygnacja z TUNE_LEFT_TIP_BOARDER / TUNE_RIGHT_TIP_BOARDER - opis na początku pliku
 
 	//inicjuj urządzenie
 
+	radioMenuPeripheryTipCalibrationRight_ReturnInit(context);
+}
+
+//ustawienia peryferium bez inicjalizacji urządzenia (klawisze, stepper, LED - stan w ESP32): wołany z Init oraz po restarcie ESP32 (łącze UP - radioMenu::menuFunction_esp32LinkRestored)
+void radioMenuPeripheryTipCalibrationRight_ReturnInit(void *context) {
+	(void) context;
+	pPrintf->feedPrintf("Tip calibration Right ReturnInit");
 	//bindowanie klawiatury
 
 	//ustawienie stepper motora (dojazd do PRAWEJ strony)
@@ -64,7 +76,7 @@ void radioMenuPeripheryTipCalibrationRight_Init(void *context) {
 	pHmiLeds->setLedAllCleaned();
 	pHmiLeds->setLedEqualiserBlinking(COLOR_WHITE, COLOR_BLUE);	//WHITE_B
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
-		pPrintf->feedPrintf("Tip calibration Right Init: LED send error (I2C TX queue full)");
+		pPrintf->feedPrintf("Tip calibration Right ReturnInit: LED send error (I2C TX queue full)");
 	}
 }
 

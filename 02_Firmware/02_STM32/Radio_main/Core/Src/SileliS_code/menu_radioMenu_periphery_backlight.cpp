@@ -14,12 +14,18 @@ extern ledsController *pHmiLeds;	//obiekt sterowania diodami HMI (ESP32 przez I2
 
 //wersja testowa: tylko log, context (radioMenu*) nieużywany
 
-//wejście do peryferium (wejście do menu peryferiów lub przejście z poprzedniego peryferium)
+//wejście do peryferium (wejście do menu peryferiów lub przejście z poprzedniego peryferium): inicjalizacja urządzenia + ReturnInit (klawisze, stepper, LED) - jak w audio
 void radioMenuPeripheryBacklight_Init(void *context) {
-	(void) context;
 	pPrintf->feedPrintf("Backlight Init");
 	//inicjuj urządzenie
 
+	radioMenuPeripheryBacklight_ReturnInit(context);
+}
+
+//ustawienia peryferium bez inicjalizacji urządzenia (klawisze, stepper, LED - stan w ESP32): wołany z Init oraz po restarcie ESP32 (łącze UP - radioMenu::menuFunction_esp32LinkRestored)
+void radioMenuPeripheryBacklight_ReturnInit(void *context) {
+	(void) context;
+	pPrintf->feedPrintf("Backlight ReturnInit");
 	//bindowanie klawiatury
 
 	//ustawienie stepper motora
@@ -28,7 +34,7 @@ void radioMenuPeripheryBacklight_Init(void *context) {
 	pHmiLeds->setLedAllCleaned();
 	pHmiLeds->setLedEqualiserWithColor(COLOR_RED_GREEN_BLUE);
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
-		pPrintf->feedPrintf("Backlight Init: LED send error (I2C TX queue full)");
+		pPrintf->feedPrintf("Backlight ReturnInit: LED send error (I2C TX queue full)");
 	}
 }
 

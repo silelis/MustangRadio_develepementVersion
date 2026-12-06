@@ -34,6 +34,7 @@ public:
 	void i2cMasterCrcSumCounterErrorReset(void);
 	BaseType_t i2cSendDataToTransisionQueue(i2cFrame_transmitQueue* tempFrameToParserQueue);
 	void linkHandleSync(i2cFrame_system *systemFrame);	// SYSTEM_I2C_SYNC od STM32 - boot ID STM32 + odpowiedź SYNC_ACK (wywołuje SystemFrameParser, tasksFunctions.cpp)
+	void linkHandleKeepalive(i2cFrame_system *systemFrame);	// SYSTEM_I2C_KEEPALIVE od STM32 - odpowiedź KEEPALIVE_ACK (wywołuje SystemFrameParser)
 	bool linkIsUp(void);		// true: łącze ze STM32 UP (bit I2C_LINK_UP_BIT)
 	void linkWaitForUp(void);	// task śpi, aż łącze ze STM32 będzie UP (np. start BT w app_main)
 	
@@ -76,5 +77,7 @@ private:
 	};
 	void linkPrintDroppedSummary(void);	// wypisuje podsumowanie ramek odrzuconych przez bramkę i zeruje licznik
 	i2cLinkControl i2cLink;
-	BaseType_t linkSendSystemFrame(uint8_t systemSubcommand, uint16_t echoBootId);	// wysyła do STM32 ramkę SYSTEM z danymi łącza (SYNC_ACK, w S4 KEEPALIVE_ACK)
+	BaseType_t linkSendSystemFrame(uint8_t systemSubcommand, uint16_t echoBootId);	// wysyła do STM32 ramkę SYSTEM z danymi łącza (SYNC_ACK, KEEPALIVE_ACK)
+	volatile bool txQuietFrame = false;	// bieżąca ramka TX to KEEPALIVE_ACK - bez logów DIAG (i2cSlaveTransmit, "Transmition from me" w i2cSlaveReceive); tylko do logów
+	static bool isKeepaliveFrame(const void *frame, size_t frameSize);	// ramka SYSTEM KEEPALIVE / KEEPALIVE_ACK - pomijana w logach DIAG (opis w .cpp)
 };

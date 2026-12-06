@@ -18,7 +18,8 @@
 #define I2C_DEVICE_READY_TIMEOUT_MS			2		//[ms] limit pojedynczego pingu w i2cMaster::isDeviceReady() (sam adres przy 100/400 kHz to < 0,1 ms)
 #define ESP32_READY_POLL_PERIOD_MS			150		//[ms] co ile startUpTask_initTaskFunctions() pinguje ESP32 (isDeviceReady), dopóki nie odpowie ACK
 #define ESP32_READY_SETTLE_MS				150		//[ms] odczekanie po pierwszym ACK ESP32: ACK daje już sprzęt i2c (konstruktor i2cEngin_slave), a taski ESP32 (uzbrojenie odbioru) startują chwilę później
-#define I2C_LINK_SYNC_PERIOD_MS				1000	//[ms] co ile task i2cLink wywołuje nadzór łącza z ESP32 (S1: SYNC, dopóki ESP32 nie odpowie SYNC_ACK) - opis protokołu: comunicationProtocol.h, SYSTEM_I2C_*
+#define I2C_LINK_SYNC_PERIOD_MS				1000	//[ms] okres nadzoru łącza z ESP32 (task i2cLink): łącze DOWN -> SYNC, UP -> KEEPALIVE; musi być dłuższy niż ESP32_I2C_TX_TIMEOUT_MS - opis: comunicationProtocol.h "ŁĄCZE STM32 <-> ESP32"
+#define I2C_LINK_KEEPALIVE_MISSES_TO_DOWN	5		//ile KEEPALIVE z rzędu bez KEEPALIVE_ACK -> łącze DOWN (~5 s przy I2C_LINK_SYNC_PERIOD_MS)
 
 
 

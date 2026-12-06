@@ -2,8 +2,8 @@
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. Co jest do zrobienia, zasady pracy, na końcu fakty z rzeczy zrobionych, potrzebne dalej (sekcja **ZROBIONE**).
 > Numery linii są orientacyjne – przed każdą zmianą przeczytaj aktualny plik.
-> Stan na: **2026-12-06** – gałąź `poprawa-i2c`; synchronizacja łącza STM32 ↔ ESP32: **S1 i S2 zrobione i przetestowane, następny S3 (STM32)**.
-> **CZYM SIĘ TERAZ ZAJMUJEMY (2026-12-06):** synchronizacja łącza STM32 ↔ ESP32 (sekcja BIEŻĄCE). S1 i S2 zrobione, przetestowane na sprzęcie i w commicie. **Następny krok: S3 (STM32)** – `linkSupervise()` z DOWN/UP (`SYNC` co 1 s w DOWN), grupa zdarzeń, bramka w wysyłce/odbiorze, menu czeka na łącze, NACK / błędy odczytu / zły stan odbioru bez `assert`, nowy boot ID ESP32 → init + post-init aktywnego urządzenia. Zacząć od pokazania diffu S3.
+> Stan na: **2026-12-06** – gałąź `poprawa-i2c`; synchronizacja łącza STM32 ↔ ESP32: **S1, S2, M1, S3 zrobione i przetestowane, następny S4a (power off)**.
+> **CZYM SIĘ TERAZ ZAJMUJEMY (2026-12-06):** synchronizacja łącza STM32 ↔ ESP32 (sekcja BIEŻĄCE). S1, S2, M1 (ReturnInit peryferiów), S3 (keep-alive + re-init po UP na STM32) zrobione i przetestowane. **Następny krok: S4a – procedura power off** (osobne pliki power off na obu chipach, PA0 na STM32 już skonfigurowany w CubeMX – następny jest diff S4a). Potem S4b → S4c → S5 → scalenie do `main`. **Bluetooth (sterowanie ze STM32) – osobny wątek/gałąź po scaleniu, osobny plik `KONTEKST_BLUETOOTH.md`.**
 > Lokalne, niecommitowane: log IDE (`languageServers-log`). Testy sprzętowe robi Claude (procedura w sekcji 1) – IDE muszą być ZAMKNIĘTE.
 > Plik odchudzony 2026-12-05 (usunięte zamknięte tematy). Pełne wcześniejsze wersje: historia gita tego pliku (np. `git show 235d0220:KONTEKST_MUSTANG_RADIO.md`); stary kontekst I2C: `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`.
 
@@ -25,18 +25,22 @@ Panic ESP32 przy starcie z BT (`TIMEOUT_IN_TRANSMITION`, `assert` w `i2c_engine_
   ESP32 w DOWN: klawiatura odrzucana od razu; BT = informacja o STANIE → nic do kolejki, po UP jedna migawka (`sendToMaster*()`). Uwaga: `bt_audio.cpp` `sendToMaster*()` (~49/58/67/76) mają `assert(frameQueued == pdTRUE)` → przy bramce / pełnej kolejce panic – w S2 nie wysyłać w DOWN (stan jest w strukturze), a `assert` → log i pominięcie (`pData` zwalnia `QueueSend`).
 - **Po (ponownym) UP** z nowym boot ID ESP32 (restart / reset / programowanie ESP32): STM32 **koniecznie wykonuje init i post-init aktywnego urządzenia** (`deviceInit()` itd.) – diody, silnik itd. się zgadzają. Nowy boot ID STM32 → ESP32 wysyła migawkę stanu BT.
 - **Zerwanie łącza w trakcie transmisji – minimalna obsługa błędów już w krokach S:** błąd transportu (STM32: NACK, szyna zajęta, timeout DMA; ESP32: timeout wysyłki) → log, odrzucenie ramki (`pData` wg mapy niżej), zgłoszenie do nadzoru łącza; kolejne błędy → DOWN → `SYNC` → re-init. ESP32 dodatkowo: reset TX FIFO + `idle` (bez tego wysyłka stoi na zawsze; przy ramkach 32 B ring buffer jest wtedy pusty – wystarczy reset sprzętowego FIFO, potwierdzić na sprzęcie). STM32 przy DOWN: zerować stan odbioru i semafor zliczający INT.
-- **Akcja STM32 przy DOWN (po 5 brakach):** ta sama funkcja co `POWER_ON_OFF_LONG_RELEASED` + GPIO wyłączające (GPIO – użytkownik poda); w tym miejscu `//todo: reset ESP32 linią GPIO (HW do dorobienia) – N prób; jeśli nie pomoże – power off`.
-  UWAGA: dziś STM32 nie ma własnej linii power off (`main.h`: UART, INT PB5, I2C1) – power off idzie ramką `MOTOR_SUBCOMMAND_POWER_OFF` przez ESP32 (MCP23008) → zadziała tylko, gdy ESP32 przyjmuje zapisy.
-- **ESP32 w DOWN:** karuzela kolorów na 3. diodzie (`errorLed`, R → G → B → biały …; „fałszywe” ramki `i2cFrame_hmiLeds` do kolejki LED – `pLedDisplay->QueueSendDataToLedTask`, jak parser przy `I2C_COMMAND_GROUP_LEDS`); **`POWER_ON_OFF_LONG_RELEASED` (`0xfe`) → ESP32 sam robi power off** (GPIO – użytkownik poda, na razie `pMotor->radioPowerOff()`; podobnie dziś awaryjny reset przy `Queue feeding error`, `tasksFunctions.cpp` ~186-195).
+- **Linie power off (ustalone 2026-12-06, schemat `01 Hardware - developement/08 All_togother`):** obie sterują tym samym podtrzymaniem zasilania (`PS_Sustain`, przekaźnik K1). **STM32: PA0 = `PS_Sust_STM32`** (skonfigurowany w CubeMX 2026-12-06, w commicie M1+S3: `GPIO_Output`, Push-Pull, **Pull-down** (NIE pull-up), output level **Low**, speed Low; `main.h`: `PS_Sust_STM32_Pin` / `PS_Sust_STM32_GPIO_Port`, `gpio.c`; na razie nieużywany w kodzie). **ESP32: MCP23008 GP1** (`POWER_SUPPLU_SUSTAIN_MASK (1<<1)`, `radioPowerOff()`). **Polaryzacja: High = wyłączenie, Low / wysoka impedancja = podtrzymanie** (`MCU_PS_SUSTAIN` → R6 1k → D8 → baza Q2, R7 10k do masy trzyma Q2 zatkany; Q2 otwarty ściąga bazę Q1 → K1 puszcza). Przy resecie / programowaniu STM32 pin wisi – radio trzyma R7; wewnętrzny pull-up (~40k) otwierałby Q2 na granicy – nie używać.
+- **Procedura power off (ustalenia użytkownika 2026-12-06):** na KAŻDYM chipie **osobny plik `.h` + `.c/.cpp` z JEDNĄ funkcją power off**. STM32 (kolejność): DestroyInit bieżącego menu – jeśli `curretDevice != audioDevices` (peryferia), to DestroyInit peryferium I bieżącego urządzenia audio → **jeśli łącze UP:** przesłanie danych do zapisania w NVS ESP32 (docelowo; komenda do ustalenia) → na końcu PA0 = High. ESP32: GP1 = 1.
+- **Akcja STM32 przy DOWN (po 5 brakach) – S4c:** wersja **Debug**: log (ew. `assert`) – żeby wgrywanie / debug ESP32 nie wyłączało radia; wersja **Release**: log i power off (funkcja z S4a; bez NVS, bo łącze DOWN). **Czas do power off NIE 3-5 s** – ESP32 musi zdążyć się zbootować (z logów: od resetu do `link UP` ok. 1,5-2 s) + kilka ponowień `SYNC`; osobny `#define` (propozycja: kilkanaście-30 s w DOWN, do ustalenia przy diffie S4c). Miejsce na `//todo: reset ESP32 linią GPIO (HW do dorobienia) – N prób; jeśli nie pomoże – power off`.
+- **ESP32 w DOWN (S4b):** karuzela kolorów na 3. diodzie (`errorLed`, R → G → B → biały …; „fałszywe” ramki `i2cFrame_hmiLeds` do kolejki LED – `pLedDisplay->QueueSendDataToLedTask`, jak parser przy `I2C_COMMAND_GROUP_LEDS`). **ESP32 NIGDY nie wyłącza się sam** – w DOWN tylko użytkownik: długie POWER (`POWER_ON_OFF_LONG_RELEASED`, `0xfe`) → lokalny power off (GP1). **W UP** długie POWER idzie jak dziś do STM32, a STM32 wykonuje całą procedurę (S4a). Po powrocie łącza karuzela znika, stan diod przywraca ReturnInit ze STM32.
 - **Kroki (każdy z testem na sprzęcie):**
   - **S1 – ZROBIONE i PRZETESTOWANE** (ZROBIONE).
   - **S2 – ZROBIONE i PRZETESTOWANE 2026-12-06** (ZROBIONE). Ograniczenie do S3: restart samego ESP32 przy działającym STM32 → ESP32 czeka w DOWN (STM32 nie ponawia `SYNC`).
-  - **S3 – NASTĘPNY** – STM32: `linkSupervise()` z DOWN/UP (`SYNC` co 1 s w DOWN), grupa zdarzeń, bramka w wysyłce/odbiorze, menu czeka na `I2C_LINK_UP`; NACK / błędy odczytu / zły stan odbioru → log, odrzucenie, reset stanu, zgłoszenie do nadzoru; nowy boot ID ESP32 → init + post-init aktywnego urządzenia. Test: programowanie / reset ESP32 przy działającym STM32 – bez assertu, wszystko wraca samo.
-    (Dziś przy restarcie ESP32 z zakłóceniami na INT: STM32 `assert` NACK w `masterReceiveFromESP32_DMA` + `esp32I2cIntrrruptRequest` stan 3.)
-  - **S4** – keep-alive co 3 s, DOWN po 5 brakach; STM32: akcja przy DOWN (power off, `//todo` reset); ESP32: karuzela + POWER long release → power off; nowy boot ID STM32 → migawka BT. Test: reset i zatrzymanie każdej ze stron w trakcie pracy.
+  - **M1 – ZROBIONE i PRZETESTOWANE 2026-12-06** (ZROBIONE).
+  - **S3 – ZROBIONE i PRZETESTOWANE 2026-12-06** (ZROBIONE).
+  - **S4 – podzielone na mniejsze kroki (decyzja 2026-12-06), każdy z testem:**
+    - **S4a – NASTĘPNY:** procedura power off (opis wyżej) – STM32: nowy plik z funkcją power off; `menuFunction_volButLongRelease()` (`menu_radioMenu.cpp` ~303, dziś log „Dorobic power off radio” + `assert(0)`) woła tę funkcję; `setRadioPowerOff()` (`device_StepperOptoPowerOFF.h:29`) zadeklarowane bez implementacji – do decyzji przy diffie. ESP32: nowy plik z funkcją power off (GP1); przy okazji poprawka `radioPowerOffInSecond()` (`StepperOptoPowerOFF.cpp` ~476: pętla `for (i = seconds; i--; i = 0)` wykonuje się raz, `pdTICKS_TO_MS(1000)` zamiast `pdMS_TO_TICKS(1000)`, `/r/n` zamiast `\r\n`) – w diffie. PA0 już skonfigurowany (`gpio.c`).
+    - **S4b:** ESP32 – DOWN po ~5 s bez `KEEPALIVE`, karuzela na 3. diodzie, długie POWER w DOWN → lokalny power off; nowy boot ID STM32 → migawka BT (ew. wątek BT).
+    - **S4c:** STM32 – akcja przy DOWN (Debug: log/`assert`, Release: log + power off po dłuższym czasie, `//todo` reset ESP32 GPIO).
+    - Test: reset i zatrzymanie każdej ze stron w trakcie pracy, power off z menu audio i z peryferiów.
   - **S5** – usunięcie obejść czasowych (`vTaskDelay(100)` w `app_main.cpp`, ewent. `esp32I2cInitialised` / `ESP32_READY_SETTLE_MS` / pętla pingu) – za zgodą użytkownika.
   - Potem: pełna obsługa błędów (niżej).
-- **Do ustalenia przy S4:** czy na ESP32 w DOWN POWER działa na długie (`0xfe`, ustalone) – potwierdzić przy diffie.
 
 ### USUWANIE `assert` – mapa `pData` i stanu (przegląd 2026-12-05; zasada 13)
 Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym sprawdzić: kto zwalnia `pData`, czy nie ma podwójnego zwolnienia, czy stan wraca do `idle`.
@@ -56,24 +60,6 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 6. Miejsca `assert` do objęcia: STM32 `comunication_i2cEngine.cpp` (BUSY/START/STALL, `ping()`), sterownik ESP32 (TX/RX), nieznany adres w taskach (`tasksFunctions.cpp`); ESP32 parser, ISR (pełna kolejka), `i2c_engine_master.cpp` (MCP23008).
 7. **Pytanie otwarte:** błędy programu (brak pamięci, za długa ramka, nieznany adres w kodzie) też przez handler z akcją FATAL (log + `assert`)? (rekomendacja: tak).
 - Później: zapis STM32 → ESP32 może przepaść bez śladu (okno nieuzbrojonego odbioru ESP32, STM32 dostał ACK) – potwierdzenia / odświeżanie stanu; `case` si468x / TDA741x / 24C16.
-
----
-
-## PRIORYTET 1 (odłożony na po synchronizacji) – STM32: dioda statusu (`errorLed`) dla BT
-
-Marker: `//#error Tutaj dać świecenie LED trzeciego` (zakomentowany przez użytkownika) w `device_btAudio.cpp` ~94 (`case BT_SUBCOMMAND_STATE_CONNECTION`). Trzecia dioda (`ledsController::errorLed`) = **dioda statusu**: BT → stan połączenia; AM/FM/DAB → „Active antena”; SD/USB → „Media In” (komentarze w `radioMenuAudio*_ReturnInit`).
-**Zasada:** dioda statusu pokazuje stan TYLKO aktualnie granego źródła. Ramka stanu od nieaktywnego źródła zapisuje się do struktury, diody NIE zmienia. Przy przełączeniu źródła dioda ustawiana od nowa (`ReturnInit`/`Init`).
-Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (sekcja BIEŻĄCE).
-**Kolejność obiektów w `initTaskFunctions()` (`tasksFunctions.cpp`):** `pi2cMaster` (w `startUpTask_initTaskFunctions`) → `pESP32` → `pHmiLeds` → `pStepperMotor` → `pBtAudio` → taski I2C (odbiór, nadawanie, `esp32IntReq`, parser, `i2cLink`) → `pRadioMenu` + jego taski. Najpierw WSZYSTKIE obiekty urządzeń ESP32, potem taski; przyszłe AM/FM/DAB/SD/USB – za BT. Konstruktory `ledsController`, `StepperOptoPowerOFF`, `btAudioDevice` są pasywne.
-**Kroki (każdy osobno: diff → akceptacja):**
-2. **NASTĘPNY:** mutex w `ledsController` – ustawienie diody + wysyłka chronione razem (menu i parser). Nazwy z „Mutex”. API: A – publiczne take/give z timeoutem (rekomendacja), B – metody z mutexem w środku.
-3. Timeout wysyłki diod jako parametr (domyślnie dzisiejszy), parser woła z 0.
-4. Konstruktor `btAudioDevice(btAudioState*, ledsController*)` + `assert` + wywołanie w `tasksFunctions.cpp`.
-5. Flaga „BT aktywnym źródłem” w `btAudioDevice`: true w `radioMenuAudioBluetooth_Init`, false w `_DestroyInit` (do ustalenia: własna flaga czy bieżący węzeł audio w `radioMenu`).
-6. `device_btAudio.cpp` ~94: gdy BT aktywny – dioda wg stanu połączenia, wysyłka z timeoutem 0, błąd → log; usunąć marker `//#error`.
-7. `radioMenuAudioBluetooth_ReturnInit`: dioda wg `isConnectionState()`.
-8. Później ten sam wzorzec: Active antena (AM/FM/DAB), Media In (SD/USB).
-- `errorLed` → `statusLed`: pominąć albo na końcu, osobny krok. Kolory (potwierdzić przy kroku 6): CONNECTED – niebieski ciągły; CONNECTING / DISCONNECTING – miga niebieski/czarny; DISCONNECTED – zgaszona.
 
 ---
 
@@ -107,42 +93,16 @@ Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (sekcja BIEŻĄCE).
 | Pliki wspólne | `HMI_and_bluetooth/main/common/` (`comunicationProtocol.h`, `comunicationStructures.h`, `i2c_slave_master_queueClass`, checksum) – kompilowane w obu projektach (STM32 – pliki podlinkowane w `.project`). Uwaga: plik otwarty w IDE ze starą treścią potrafi nadpisać zmiany – zamknąć przed edycją |
 | Debug ESP32 | J-Link CE + OpenOCD; gdb 12.1 wpisany ręcznie (`${GDB_CLIENT_EXECUTABLE}` = gdb 16.3 → „Process not Terminated”); ESP-IDF Serial Monitor wymaga wybranego projektu, baud z `sdkconfig` (115200) |
 | Build z terminala | STM32: `make -j8 all` w `Radio_main/Debug` (toolchain + make z pluginów `C:\ST\STM32CubeIDE_2.0.0`; nowy plik .c/.cpp trafia do makefile dopiero po Refresh + Build w CubeIDE). ESP32: `ninja` w `HMI_and_bluetooth/build` z `PATH` (ccache, xtensa `esp-13.2.0_20250707`, cmake 3.30.2, ninja 1.12.1 z `C:\Espressif\tools`, python venv `release-v5.2`) oraz `IDF_PATH=C:/esp/release-v5.2/esp-idf`, `IDF_PYTHON_ENV_PATH` (`export.ps1` nie działa z terminala) |
-| Testy sprzętowe (Claude) | COM10 = ESP32 (CP210x, 115200, reset linią RTS), COM5 = STM32 (ST-Link VCP, 115200). **Oba IDE ZAMKNIĘTE** (inaczej J-Link: `Unexpected idcode after end of chain … double-check your JTAG setup`). STM32: `STM32_Programmer_CLI -c port=SWD mode=HOTPLUG` (`-w elf -v`, `-rst`) – **`-halt` NIE trzyma rdzenia** (rusza po rozłączeniu CLI); trwały halt = OpenOCD w tle: `openocd -f interface/stlink.cfg -f target/stm32h7x.cfg -c "gdb_port disabled" -c "telnet_port disabled" -c "tcl_port disabled" -c init -c halt`, potem zamknąć proces i `-rst`. ESP32: wgrywanie przez **J-Link + OpenOCD** z katalogu `build` (`program_esp_bins . flasher_args.json verify reset exit`, `adapter speed 2000`) – esptool przez COM10 NIE działa (brak auto-download). **Przed wgraniem ESP32 – trwały halt STM32** (programowanie sieje na I2C/INT). Skrypty testów: scratchpad sesji (`link_test*.py`, pyserial z venv ESP-IDF) |
+| Testy sprzętowe (Claude) | COM10 = ESP32 (CP210x, 115200, reset linią RTS), COM5 = STM32 (ST-Link VCP, 115200). **Oba IDE ZAMKNIĘTE** (inaczej J-Link: `Unexpected idcode after end of chain … double-check your JTAG setup`). STM32: `STM32_Programmer_CLI -c port=SWD mode=HOTPLUG` (`-w elf -v`, `-rst`) – **`-halt` NIE trzyma rdzenia** (rusza po rozłączeniu CLI); trwały halt = OpenOCD w tle: `openocd -f interface/stlink.cfg -f target/stm32h7x.cfg -c "gdb_port disabled" -c "telnet_port disabled" -c "tcl_port disabled" -c init -c halt`, potem zamknąć proces i `-rst`. ESP32: wgrywanie przez **J-Link + OpenOCD** z katalogu `build` (`program_esp_bins . flasher_args.json verify reset exit`, `adapter speed 2000`) – esptool przez COM10 bez auto-download. **Przed wgraniem ESP32 – trwały halt STM32** (programowanie sieje na I2C/INT). **NIGDY nie wgrywać przy otwartym IDE** – przerwane wgrywanie (2026-12-06) zostawiło pustą aplikację → pętla restartów (`Factory app partition is not bootable`), a JTAG nie dał rady jej zapisać (`cpu1 Examination failed`, `Failed to transfer flash data block`). **Odzyskanie (działa):** użytkownik trzyma BOOT, naciska EN, puszcza BOOT → `python -m esptool --chip esp32 -p COM10 -b 460800 --before no_reset --after hard_reset write_flash --erase-all @flash_args` w `build` (`--erase-all` kasuje też NVS – parowanie BT). **pyserial: przed `open()` ustawić `rts=False`, `dtr=False`** – domyślne otwarcie COM10 trzyma ESP32 w resecie (wygląda jak martwy / ciągle restartujący się ESP32). Skrypty testów: scratchpad sesji (`link_test*.py`, pyserial z venv ESP-IDF) |
 | Słownik pisowni (Eclipse) | `C:\Users\dbank\eclipse_slownik_pl.txt` (słowa z komentarzy, bez literówek) – Preferences → Spelling → User defined dictionary, kodowanie UTF-8 |
 
 ---
 
-## 4. DO ZROBIENIA – Bluetooth
+## 4. Bluetooth – OSOBNY PLIK `KONTEKST_BLUETOOTH.md`
+- Sterowanie BT ze STM32 (komendy, zasada „BT gra tylko na polecenie STM32”, kroki B1–B4, zasady pisania funkcji BT, testy), dioda statusu BT (dawny PRIORYTET 1), usunięcie BTstack, fakty o zrobionym BT.
+- Wątek BT – osobna gałąź z `main` PO scaleniu `poprawa-i2c`; na `poprawa-i2c` BT nie robimy.
 
-### 4.1 TEST NA SPRZĘCIE (do zrobienia przy okazji)
-- Start radia: printf, ping ESP32, LED, stepper, klawiatura/enkodery, menu, NVS na ESP32.
-- Klawisz/enkoder w trakcie startu STM32: log `keyboard frame dropped - radioMenu not created yet`, bez crasha.
-- Mutexy: EQ → powrót po ~12 s do tego samego urządzenia; długie EQ (powrót od razu); krótkie VOL w EQ (następne urządzenie); kilka cykli; ESP32: podświetlenie, mignięcie przy klawiszu, diody po ramkach LED.
-- BT odbiór na STM32: log `BT audio device log: ...` przy On, połączeniu telefonu, play/pause, rozłączeniu.
-- BT na ESP32: On → telefon łączy się → Off (telefon traci radio z listy, STM32 dostaje DISCONNECTED/STOPPED/piny/OFF); On ponownie (auto-reconnect); podwójne On / Off; kolejność high-Z → OFF.
-- Przy każdym teście: brak `TIMEOUT_IN_TRANSMITION` i `RX/TX frame length out of range` w logach.
-
-### 4.2 ESP32 – obsługa komend od STM32 (połączenie, granie)
-- **Brak ścieżki odbioru ramek BT na ESP32:** parser `i2cReceivedDataParser` nie ma `case I2C_COMMAND_GROUP_BTAUDIO`; `bt_audio_sink` nie ma kolejki ani taska. Wzorzec: LED – `Leds_backlight` (`ParserDataToLedsDataQueue`, `QueueSendDataToLedTask()`, w parserze + `vTaskResume(handlerTask_ledDisplay)`); silnik – `StepperOptoPowerOFF` + task `stepperMotorDataParser`.
-- Dodać: On / Off BT (`btAudioDeviceOn/Off`), komendy odtwarzania (`audioSinkCommand` → metody `btAudio*`, dziś `protected`), **żądania stanu** (STM32 pyta → `sendToMaster*()`; subcommand(y) „request” do zaprojektowania).
-- Obiekt `testBT` **lokalny w `app_main`** – parser nie ma dostępu → `static bt_audio_sink btAudioObject(...); pBtAudio = &btAudioObject;` (jak `pMotor`/`pLedDisplay`). Uwaga S2: start BT czeka na `I2C_LINK_UP`.
-- `testBT.btAudioDeviceOn()` przy starcie – docelowo On/Off decyduje STM32 (menu).
-- Błędy połączenia z telefonem (nieudany reconnect, `ESP_AVRC_PLAYBACK_ERROR`, rozłączenie w trakcie grania) – co raportować do STM32.
-- Opcjonalnie: pozostałe pola stanu (metadane, głośność, pozycja) – nowe subcommandy, jeśli STM32 potrzebuje.
-
-### 4.3 STM32 – obsługa komunikatów BT (odbiór ZROBIONY)
-- Wysyłka STM32 → ESP32 (On/Off, Play/Next…, żądania `get...()`) w `btAudioDevice` przez `pi2cMaster->getTransmitQueue()`. `get...()` = TYLKO żądanie; odpowiedź asynchronicznie przez parser → struktura → `is...()`; jak potwierdzić odpowiedź – do ustalenia.
-- Reakcja na rozłączenie telefonu; odpytywanie stanu BT przy braku połączenia; przełączanie źródła dopiero po `highZenabled` / OFF (wspólna szyna I2S do DAC).
-
-### 4.4 STM32 – menu Bluetooth: Init / ReturnInit / DestroyInit + klawisze
-- Węzeł „Bluetooth” (`menu_radioMenu.cpp` ~75) → `radioMenuAudioBluetooth_Init / _ReturnInit / _DestroyInit` (`menu_radioMenu_audio_bluetooth.cpp`, szkielet).
-- Init → On BT; DestroyInit → Off (czekać na high-Z/OFF); ReturnInit → stan odświeżony. Klawisze: Play/Pause, Next, Previous, FF/Rew.
-- Zabezpieczenia komend odtwarzania po OBU stronach; błędy połączenia BT (menu / LED?).
-
-### 4.5 Na koniec: usunięcie BTstack – **ZAPYTAJ UŻYTKOWNIKA**
-- `app_main.cpp` (`#if USED_BLUETOOTH_STACK == USE_BTSTACK …`, `//TODO: ten stosu susunąć`), include `a2dpSikn/…`, `hwConfigFile.h` (`USE_BTSTACK`), `Components/btstack/`, `main/a2dpSikn/`, `main/CMakeLists.txt`. Zapytać: usunąć / zakomentować / zostawić za `#if`.
-
-### 4.6 Drobne (zgłoszone, czekają na decyzję)
+### Drobne (zgłoszone, czekają na decyzję)
 - ESP32: destruktor `i2cEngin_slave` nie usuwa kolejek (obiekt `static`, bez skutku).
 - ESP32 `NVSeeprom.cpp` ~570: nieaktualny numer linii w komentarzu.
 - `bt_audio.cpp`: wcięcie w `btAudioNext()`; literówki w nazwach (`Transision`, `Intrrrupt`, `EXECUTALBE_…`, `ereaseAndInit`, `EQUIALISER`, `INTERRUP_REQUEST`, `highZenablet`) – tylko jeśli użytkownik zechce.
@@ -151,7 +111,8 @@ Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (sekcja BIEŻĄCE).
 - **STM32 – parser może stać do 700 ms:** `keyboardToRadioMeny()` ignoruje wynik `queueRadioMenuKbrdSend()` (czeka do 700 ms).
 - STM32 `device_StepperOptoPowerOFF.cpp` ~59-74: luźne deklaracje funkcji i powtórzone `#define MOTOR_SUBCOMMAND_*`.
 - ESP32 `keyboard.cpp`: `vTaskSuspend()` z ISR (`#warning`, bug z dawnej analizy) – otwarte.
-- **SPRZĘT (następna wersja płytki):** BUT_1 = GPIO36, BUT_2 = GPIO39 – errata ESP32 (szpilki przy BT); programowo odfiltrowane; docelowo inne GPIO albo filtr RC (np. 10 kΩ / 10 nF). Linia resetu ESP32 ze STM32 i GPIO power off – użytkownik dorobi.
+- **SPRZĘT (następna wersja płytki):** BUT_1 = GPIO36, BUT_2 = GPIO39 – errata ESP32 (szpilki przy BT); programowo odfiltrowane; docelowo inne GPIO albo filtr RC (np. 10 kΩ / 10 nF). Linia resetu ESP32 ze STM32 – użytkownik dorobi (power off STM32 = PA0, już na schemacie).
+- ESP32 po `--erase-all` (2026-12-06): `BT_AV: NVS OPEN ERROR` przy starcie BT – NVS wyczyszczone, parowanie BT od nowa; obserwować (wątek BT).
 
 ---
 
@@ -162,12 +123,23 @@ Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (sekcja BIEŻĄCE).
 - ESP32 (znane): okno między callbackiem a ponownym `i2c_slave_receive()` dla RX (stąd `ESP_I2C_BUS_DELAY`).
 - Migracja ESP32 na ESP-IDF 6.x – **na sam koniec** (usuwa błąd sterownika I2C slave 5.2 i obejście: ramka max 32 B).
 - Decyzje użytkownika: printfy DIAG ESP32 zostają; IWDG – nic nie robimy; `adapter speed` 12000 (przy problemach 2000).
-- **Ostatni krok projektu:** usunąć ten plik z repozytorium.
+- **Ostatni krok projektu:** usunąć pliki `KONTEKST_*.md` z repozytorium.
 
 ---
 ---
 
 ## ZROBIONE – fakty potrzebne dalej (szczegóły: historia gita)
+
+### Łącze STM32 ↔ ESP32 – S3: keep-alive i nadzór łącza na STM32, re-init po UP (2026-12-06, PRZETESTOWANE)
+- Wspólne: `SYSTEM_I2C_KEEPALIVE 0x03` / `_KEEPALIVE_ACK 0x04`; pełny opis mechanizmu (role, ramki, boot ID, maszyny stanów, scenariusze, czasy, logi) – blok „ŁĄCZE STM32 <-> ESP32 - SYNCHRONIZACJA (SYNC) I KEEP-ALIVE” w `comunicationProtocol.h`. `HMI_INPUT_VIRTUAL 'N'` – kod klawiatury wirtualnej („null keyboard”).
+- STM32 (`comunication_esp32i2cComunicationDriver`): `i2cLinkControl` + `linkEvents` (`I2C_LINK_UP_BIT`), `keepaliveMisses`; `linkSupervise()` (co `I2C_LINK_SYNC_PERIOD_MS` = 1 s: DOWN → `SYNC`; UP → `KEEPALIVE`, po `I2C_LINK_KEEPALIVE_MISSES_TO_DOWN` = 5 brakach DOWN), `linkSetDown(reason)` (kasuje bit, `xQueueReset` semafora INT, log tylko przy przejściu), `linkSendSystemFrame()`, `linkHandleSyncAck()` (DOWN → UP + `parserFunction::esp32LinkUpToRadioMenu()`), `linkHandleKeepaliveAck()` (inny boot ID → `esp32 restarted` + DOWN). Bramki: `masterTransmitData` (DOWN → `HAL_ERROR`, `pData` zwalnia task TX), `parseReceivedData` (DOWN → tylko `SYSTEM`). NACK / błąd odczytu / zła długość / zły stan → log, zwolnienie bufora, `idle`, `linkSetDown` (bez `assert`); `esp32I2cIntrrruptRequest` `default` – tylko log.
+- Task `i2cLinkSupervisor` tworzony NA KOŃCU `initTaskFunctions()`.
+- **Re-init po UP:** wirtualny klawisz `ESP32_LINK_RESTORED` (`{HMI_INPUT_VIRTUAL, 0x01}`) do kolejki menu → `radioMenu::menuFunction_esp32LinkRestored()` → `curretDevice->execCurrentReturnInit(this)` (stan menu tylko w tasku menu, bez mutexu). Tablica klawiszy: `EXECUTALBE_BUTTONS_ARRAY_SIZE` 26 (fizyczne) + `EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE` 1 = `EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE`; wirtualne sloty za fizycznymi, bindowane RAZ (blok `radioMenuButtonsAssignedInMainMenu == false`), jak klawisze głównego menu.
+- ESP32: `linkHandleKeepalive()` → `KEEPALIVE_ACK` z echo; ramki keep-alive bez logów DIAG (`isKeepaliveFrame()`, `txQuietFrame`).
+- Test 2026-12-06: 25 s pracy – cisza w logach, 0 restartów ✅; reset ESP32 (RTS) → NACK → DOWN → SYNC → `esp32 restarted` → UP → ReturnInit (USB / Bluetooth) ✅; ESP32 6 s w resecie → `SYNC` co 1 s z NACK, bez `assert`, powrót ✅; reset STM32 → ESP32 dostaje `SYNC` z nowym boot ID, bez restartu ✅; reset ESP32 w menu peryferiów → `Left<->Right ReturnInit`, diody i wskazówka wracają (potwierdził użytkownik) ✅.
+
+### Menu STM32 – M1: `ReturnInit` dla peryferiów (2026-12-06, PRZETESTOWANE razem z S3)
+- 11 peryferiów (`menu_radioMenu_periphery_*`: antena, backlight, bass, frontRear, leftRight, lhBoost, middle, subwoofer, treble, tipCalibrationLeft/Right): `..._Init` = log + inicjalizacja urządzenia + wywołanie `..._ReturnInit(context)`; `..._ReturnInit` = bindowanie klawiatury, stepper, LED (przeniesione z `Init`); `menu_radioMenu.cpp` binduje `ReturnInit` zamiast `nullptr`. Wzór jak w urządzeniach audio.
 
 ### Łącze STM32 ↔ ESP32 – S2: stan łącza na ESP32, BT czeka na łącze, bramka, timeout bez `assert` (2026-12-06, PRZETESTOWANE)
 - `i2cLinkControl` (ESP32) + `linkEvents` (grupa zdarzeń, `I2C_LINK_UP_BIT`), `txErrorsInRow`, `droppedFrames` / `droppedLastGroup` / `droppedLogTick`; `linkIsUp()`, `linkWaitForUp()`, `linkPrintDroppedSummary()`. Łącze startuje DOWN, pierwszy `SYNC` → UP (przy UP: podsumowanie odrzuconych, zerowanie `txErrorsInRow` i `droppedLastGroup`).
@@ -202,16 +174,5 @@ Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (sekcja BIEŻĄCE).
 - Obiekty urządzeń: `static` lokalny w funkcji + globalny wskaźnik `pX = &obiekt` (task `startUpTask_initTaskFunctions` usuwa się sam); NIE obiekty globalne.
 - Parser może dostać ramkę klawiatury przed utworzeniem `pRadioMenu` – `keyboardToRadioMeny()` odrzuca ją z logiem (bez `assert`). EXTI ma guard `esp32I2cInitialised && pESP32 != nullptr`.
 
-### STM32 – odbiór ramek stanu BT z ESP32 (2026-11-23)
-- Stan BT w `radioStruct.audioDevices.bluetooth` (`btAudioState`), pisze WYŁĄCZNIE `btAudioDevice` (`device_btAudio.{h,cpp}`, `processReceivedData()` – `switch` po `BT_SUBCOMMAND_STATE_*`).
-- **Konwencja:** `is...()` = od razu ostatni stan z lokalnej struktury; `get...()` = (4.3) tylko żądanie do ESP32.
-- Parser: `case I2C_COMMAND_GROUP_BTAUDIO` → `parserFunction::btAudioToBtAudioDevice()` – przetwarzanie w locie, tylko zapis stanu i log; reakcje – w menu (4.4).
-
-### ESP32 – Bluetooth `bt_audio_sink` (2026-11-21/22, `bt_audio.{h,cpp}`)
-- `btConnectionState` (prywatna) – cały stan BT; callbacki biblioteki = prywatne metody statyczne (`static bt_audio_sink* instance`), tylko zapis do struktury + metoda wysyłająca.
-- Publiczne `sendToMasterDeviceOnOffState()`, `...ConnectionState()`, `...AVRCPlayStatus()`, `...I2sPinsState()` (ramki zerowane `= {}`); `setI2sPinsState()` – jedyne miejsce zmiany stanu pinów.
-- On/Off: sink i I2S tworzone RAZ, potem `start()` / `end(false)`; guardy podwójnego On/Off.
-  **Off:** `end(false)` → `esp_bt_gap_set_scan_mode(NON_CONNECTABLE, NON_DISCOVERABLE)` → brakujące DISCONNECTED / STOPPED → zerowanie sesji → `i2sNotConfigured` → **high-Z** → `highZenabled` → **OFF** (high-Z ZAWSZE przed OFF – wspólna szyna I2S do DAC).
-  **On:** high-Z off → `i2sNotConfigured` → `begin(cfg)` → `i2sConfigured` → `start()` → ON → migawka. Konstruktor: high-Z jako PIERWSZE, potem `btAudioDeviceOff()`.
-- Auto-reconnect tylko podczas On (`BluetoothA2DPSinkExt` przywraca adres przed `start()`); guardy komend AVRC przy BT wyłączonym.
-- Protokół: `i2sPinStates : uint8_t` + `static_assert`; `BT_SUBCOMMAND_STATE_DEVICE_ON_OFF 0x00`, `_CONNECTION 0x01`, `_AVRC_PLAY_STATUS 0x02`, `_I2S_PINS 0x03`. HFP wyłączony w `sdkconfig`, GAP musi zostać.
+### Bluetooth
+- `bt_audio_sink` (ESP32) i odbiór stanu BT na STM32 – `KONTEKST_BLUETOOTH.md`, „ZROBIONE – BT”.

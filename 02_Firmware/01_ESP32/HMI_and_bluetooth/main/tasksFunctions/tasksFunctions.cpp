@@ -628,6 +628,9 @@ static void SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
 	case SYSTEM_I2C_SYNC:		// STM32 synchronizuje łącze
 		p_i2cSlave->linkHandleSync(systemFrame);
 		break;
+	case SYSTEM_I2C_KEEPALIVE:	// STM32 sprawdza łącze (co 1 s) - odpowiedź KEEPALIVE_ACK z boot ID ESP32
+		p_i2cSlave->linkHandleKeepalive(systemFrame);
+		break;
 	default:
 		printf("I2C SYSTEM parser: unexpected subcommand: 0x%02x\n", (unsigned int)systemFrame->systemData.systemSubcommand);
 		break;
