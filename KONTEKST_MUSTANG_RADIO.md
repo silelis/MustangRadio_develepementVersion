@@ -2,9 +2,9 @@
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. Co jest do zrobienia, zasady pracy, na końcu fakty z rzeczy zrobionych, potrzebne dalej (sekcja **ZROBIONE**).
 > Numery linii są orientacyjne – przed każdą zmianą przeczytaj aktualny plik.
-> Stan na: **2026-12-05** – gałąź `poprawa-i2c`; synchronizacja łącza STM32 ↔ ESP32: **S1 zrobiony i przetestowany, następny S2**.
-> **CZYM SIĘ TERAZ ZAJMUJEMY (koniec sesji 2026-12-05):** synchronizacja łącza STM32 ↔ ESP32 (sekcja BIEŻĄCE). S1 (`SYNC`/`SYNC_ACK` z boot ID) zrobiony, przetestowany na sprzęcie i w commicie. **Następny krok: S2 (ESP32)** – stan łącza DOWN/UP + grupa zdarzeń `I2C_LINK_UP`, bramka w `i2cSendDataToTransisionQueue()`, start BT czeka na łącze (usuwa panic startu z BT), migawka BT po UP, `sendToMaster*()` i timeout wysyłki bez `assert`. Zacząć od pokazania diffu S2.
-> Uwaga przy S2: u użytkownika w `app_main.cpp` jest lokalnie (poza commitem) wyłączony BT – do testu S2 BT musi być włączony. Lokalne, niecommitowane: `app_main.cpp`, log IDE (`languageServers-log`).
+> Stan na: **2026-12-06** – gałąź `poprawa-i2c`; synchronizacja łącza STM32 ↔ ESP32: **S1 i S2 zrobione i przetestowane, następny S3 (STM32)**.
+> **CZYM SIĘ TERAZ ZAJMUJEMY (2026-12-06):** synchronizacja łącza STM32 ↔ ESP32 (sekcja BIEŻĄCE). S1 i S2 zrobione, przetestowane na sprzęcie i w commicie. **Następny krok: S3 (STM32)** – `linkSupervise()` z DOWN/UP (`SYNC` co 1 s w DOWN), grupa zdarzeń, bramka w wysyłce/odbiorze, menu czeka na łącze, NACK / błędy odczytu / zły stan odbioru bez `assert`, nowy boot ID ESP32 → init + post-init aktywnego urządzenia. Zacząć od pokazania diffu S3.
+> Lokalne, niecommitowane: log IDE (`languageServers-log`). Testy sprzętowe robi Claude (procedura w sekcji 1) – IDE muszą być ZAMKNIĘTE.
 > Plik odchudzony 2026-12-05 (usunięte zamknięte tematy). Pełne wcześniejsze wersje: historia gita tego pliku (np. `git show 235d0220:KONTEKST_MUSTANG_RADIO.md`); stary kontekst I2C: `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`.
 
 ---
@@ -17,7 +17,7 @@ Panic ESP32 przy starcie z BT (`TIMEOUT_IN_TRANSMITION`, `assert` w `i2c_engine_
 
 - **Ramki `I2C_COMMAND_GROUP_SYSTEM`** (ZROBIONE w S1): `i2cFrame_system` = nagłówek + `systemStruct` (podkomenda + unia `systemUnion`; pole `linkData`: `senderBootId`, `echoBootId`); kolejne komendy systemowe (np. power off) – kolejne pola unii i kolejne `case` w `SystemFrameParser()` po obu stronach.
   `SYSTEM_I2C_SYNC 0x01` (STM32 → ESP32), `_SYNC_ACK 0x02`, `_KEEPALIVE 0x03` (STM32 → ESP32), `_KEEPALIVE_ACK 0x04`. Boot ID: losowe 16 bit przy starcie (STM32 – RNG, ESP32 – `esp_random()`), 0 = nieznany; `echoBootId` w ACK = boot ID z ramki, na którą odpowiada (stare ACK odrzucane).
-- **Inicjuje zawsze STM32** (master). **Czasy:** `KEEPALIVE` co **3 s**; STM32 → DOWN po **5 kolejnych brakach** `KEEPALIVE_ACK` (~15 s); ESP32 → DOWN po 5 okresach (15 s) bez `KEEPALIVE`; `SYNC` w DOWN co 1 s (`I2C_LINK_SYNC_PERIOD_MS`). Wszystkie czasy jako `#define`.
+- **Inicjuje zawsze STM32** (master). **Czasy (zmiana 2026-12-06):** `KEEPALIVE` co **1 s**; STM32 → DOWN po **5 kolejnych brakach** `KEEPALIVE_ACK` (~5 s); ESP32 → DOWN po 5 okresach (~5 s) bez `KEEPALIVE`; `SYNC` w DOWN co 1 s (`I2C_LINK_SYNC_PERIOD_MS`). Wszystkie czasy jako `#define`. **Logi:** NIE logować pojedynczych `KEEPALIVE`/`KEEPALIVE_ACK` – tylko zmiany stanu (UP/DOWN, restart drugiej strony) i braki odpowiedzi; odrzucone ramki – podsumowanie co 1 s.
 - **Stan łącza = struktura `i2cLinkControl` w obiekcie I2C** (STM32 `esp32_i2cComunicationDriver`, ESP32 `i2cEngin_slave`): stan DOWN/UP, własny boot ID, boot ID drugiej strony, licznik braków, czas ostatniego keep-alive + **grupa zdarzeń FreeRTOS z bitem `I2C_LINK_UP`**.
   STM32: task `i2cLink` tylko woła `pESP32->linkSupervise()`. ESP32: timer/mały task co okres (wiek `KEEPALIVE`, karuzela w DOWN); `*_ACK` wysyła parser ESP32 (`linkSendSystemFrame()`).
 - **Wstrzymanie tasków do UP – w samych taskach, przed `while`:** `xEventGroupWaitBits(..., I2C_LINK_UP, ..., portMAX_DELAY)`. ESP32: start BT (`bt_audio_sink` + `btAudioDeviceOn()` w `app_main`) czeka na bit → przy starcie nie leci żadna ramka BT. STM32: task menu (`manageRadioButtonsAndMenu`) czeka na bit. NIE czekają: klawiatura ESP32 (POWER w DOWN), taski I2C.
@@ -30,8 +30,8 @@ Panic ESP32 przy starcie z BT (`TIMEOUT_IN_TRANSMITION`, `assert` w `i2c_engine_
 - **ESP32 w DOWN:** karuzela kolorów na 3. diodzie (`errorLed`, R → G → B → biały …; „fałszywe” ramki `i2cFrame_hmiLeds` do kolejki LED – `pLedDisplay->QueueSendDataToLedTask`, jak parser przy `I2C_COMMAND_GROUP_LEDS`); **`POWER_ON_OFF_LONG_RELEASED` (`0xfe`) → ESP32 sam robi power off** (GPIO – użytkownik poda, na razie `pMotor->radioPowerOff()`; podobnie dziś awaryjny reset przy `Queue feeding error`, `tasksFunctions.cpp` ~186-195).
 - **Kroki (każdy z testem na sprzęcie):**
   - **S1 – ZROBIONE i PRZETESTOWANE** (ZROBIONE).
-  - **S2 – NASTĘPNY** – ESP32: stan DOWN/UP, grupa zdarzeń, bramka w `i2cSendDataToTransisionQueue`, BT czeka na `I2C_LINK_UP`, po UP migawka BT, `sendToMaster*()` bez `assert`; timeout wysyłki → reset FIFO, `idle`, zgłoszenie do nadzoru (zamiast `assert` ~604). Test (BT WŁĄCZONY w `app_main.cpp`): brak panicu startu z BT; zatrzymanie STM32 w debuggerze nie wywraca ESP32.
-  - **S3** – STM32: `linkSupervise()` z DOWN/UP (`SYNC` co 1 s w DOWN), grupa zdarzeń, bramka w wysyłce/odbiorze, menu czeka na `I2C_LINK_UP`; NACK / błędy odczytu / zły stan odbioru → log, odrzucenie, reset stanu, zgłoszenie do nadzoru; nowy boot ID ESP32 → init + post-init aktywnego urządzenia. Test: programowanie / reset ESP32 przy działającym STM32 – bez assertu, wszystko wraca samo.
+  - **S2 – ZROBIONE i PRZETESTOWANE 2026-12-06** (ZROBIONE). Ograniczenie do S3: restart samego ESP32 przy działającym STM32 → ESP32 czeka w DOWN (STM32 nie ponawia `SYNC`).
+  - **S3 – NASTĘPNY** – STM32: `linkSupervise()` z DOWN/UP (`SYNC` co 1 s w DOWN), grupa zdarzeń, bramka w wysyłce/odbiorze, menu czeka na `I2C_LINK_UP`; NACK / błędy odczytu / zły stan odbioru → log, odrzucenie, reset stanu, zgłoszenie do nadzoru; nowy boot ID ESP32 → init + post-init aktywnego urządzenia. Test: programowanie / reset ESP32 przy działającym STM32 – bez assertu, wszystko wraca samo.
     (Dziś przy restarcie ESP32 z zakłóceniami na INT: STM32 `assert` NACK w `masterReceiveFromESP32_DMA` + `esp32I2cIntrrruptRequest` stan 3.)
   - **S4** – keep-alive co 3 s, DOWN po 5 brakach; STM32: akcja przy DOWN (power off, `//todo` reset); ESP32: karuzela + POWER long release → power off; nowy boot ID STM32 → migawka BT. Test: reset i zatrzymanie każdej ze stron w trakcie pracy.
   - **S5** – usunięcie obejść czasowych (`vTaskDelay(100)` w `app_main.cpp`, ewent. `esp32I2cInitialised` / `ESP32_READY_SETTLE_MS` / pętla pingu) – za zgodą użytkownika.
@@ -107,7 +107,7 @@ Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (sekcja BIEŻĄCE).
 | Pliki wspólne | `HMI_and_bluetooth/main/common/` (`comunicationProtocol.h`, `comunicationStructures.h`, `i2c_slave_master_queueClass`, checksum) – kompilowane w obu projektach (STM32 – pliki podlinkowane w `.project`). Uwaga: plik otwarty w IDE ze starą treścią potrafi nadpisać zmiany – zamknąć przed edycją |
 | Debug ESP32 | J-Link CE + OpenOCD; gdb 12.1 wpisany ręcznie (`${GDB_CLIENT_EXECUTABLE}` = gdb 16.3 → „Process not Terminated”); ESP-IDF Serial Monitor wymaga wybranego projektu, baud z `sdkconfig` (115200) |
 | Build z terminala | STM32: `make -j8 all` w `Radio_main/Debug` (toolchain + make z pluginów `C:\ST\STM32CubeIDE_2.0.0`; nowy plik .c/.cpp trafia do makefile dopiero po Refresh + Build w CubeIDE). ESP32: `ninja` w `HMI_and_bluetooth/build` z `PATH` (ccache, xtensa `esp-13.2.0_20250707`, cmake 3.30.2, ninja 1.12.1 z `C:\Espressif\tools`, python venv `release-v5.2`) oraz `IDF_PATH=C:/esp/release-v5.2/esp-idf`, `IDF_PYTHON_ENV_PATH` (`export.ps1` nie działa z terminala) |
-| Testy sprzętowe (Claude) | COM10 = ESP32 (CP210x, 115200), COM5 = STM32 (ST-Link VCP, 115200); STM32 – `STM32_Programmer_CLI` (`-halt`, `-w elf -v`, `-rst`); ESP32 wgrywać przez **J-Link + OpenOCD** (`program_esp_bins . flasher_args.json verify reset exit`, `adapter speed 2000`) – esptool przez COM10 NIE działa (brak auto-download); reset ESP32 linią RTS na COM10. **Przed wgraniem ESP32 – halt STM32** (programowanie sieje na I2C/INT). IDE (sesje debug, monitory, PuTTY) muszą zwolnić sondy i porty |
+| Testy sprzętowe (Claude) | COM10 = ESP32 (CP210x, 115200, reset linią RTS), COM5 = STM32 (ST-Link VCP, 115200). **Oba IDE ZAMKNIĘTE** (inaczej J-Link: `Unexpected idcode after end of chain … double-check your JTAG setup`). STM32: `STM32_Programmer_CLI -c port=SWD mode=HOTPLUG` (`-w elf -v`, `-rst`) – **`-halt` NIE trzyma rdzenia** (rusza po rozłączeniu CLI); trwały halt = OpenOCD w tle: `openocd -f interface/stlink.cfg -f target/stm32h7x.cfg -c "gdb_port disabled" -c "telnet_port disabled" -c "tcl_port disabled" -c init -c halt`, potem zamknąć proces i `-rst`. ESP32: wgrywanie przez **J-Link + OpenOCD** z katalogu `build` (`program_esp_bins . flasher_args.json verify reset exit`, `adapter speed 2000`) – esptool przez COM10 NIE działa (brak auto-download). **Przed wgraniem ESP32 – trwały halt STM32** (programowanie sieje na I2C/INT). Skrypty testów: scratchpad sesji (`link_test*.py`, pyserial z venv ESP-IDF) |
 | Słownik pisowni (Eclipse) | `C:\Users\dbank\eclipse_slownik_pl.txt` (słowa z komentarzy, bez literówek) – Preferences → Spelling → User defined dictionary, kodowanie UTF-8 |
 
 ---
@@ -168,6 +168,15 @@ Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (sekcja BIEŻĄCE).
 ---
 
 ## ZROBIONE – fakty potrzebne dalej (szczegóły: historia gita)
+
+### Łącze STM32 ↔ ESP32 – S2: stan łącza na ESP32, BT czeka na łącze, bramka, timeout bez `assert` (2026-12-06, PRZETESTOWANE)
+- `i2cLinkControl` (ESP32) + `linkEvents` (grupa zdarzeń, `I2C_LINK_UP_BIT`), `txErrorsInRow`, `droppedFrames` / `droppedLastGroup` / `droppedLogTick`; `linkIsUp()`, `linkWaitForUp()`, `linkPrintDroppedSummary()`. Łącze startuje DOWN, pierwszy `SYNC` → UP (przy UP: podsumowanie odrzuconych, zerowanie `txErrorsInRow` i `droppedLastGroup`).
+- Bramka w `i2cSendDataToTransisionQueue()`: w DOWN ramki inne niż `SYSTEM` odrzucane (`delete[] pData`, `pdFALSE`; wywołujący nie zwalnia), log – podsumowanie co `I2C_LINK_DROPPED_LOG_PERIOD_MS` (1 s).
+- `app_main.cpp`: `p_i2cSlave->linkWaitForUp()` przed `bt_audio_sink testBT(...)` (+ `#include "i2c_engine/i2c_engine_slave.h"`) – **koniec panicu startu z BT**; `vTaskDelay(100)` jeszcze zostaje (S5).
+- `bt_audio.cpp` `sendToMaster*()`: `assert(frameQueued == pdTRUE)` → log `BT audio: … state frame not sent`.
+- `i2cSlaveTransmit` timeout / błąd: log `… - frame dropped, TX FIFO flushed (n in a row)` + `DIAG TX FAIL`, `i2c_ll_txfifo_rst(&I2C0)`, zwolnienie `pData`, powrót do `idle` (dawniej `assert(0)`); `txErrorsInRow` zerowany po udanej wysyłce.
+- Test: 3× start obu z BT (BT rusza po `link UP`, STM32 dostaje ramki BT) ✅; reset STM32 ✅; STM32 zatrzymany 6 s w trakcie startu BT → 4× `TIMEOUT … frame dropped, TX FIFO flushed`, bez panicu, po wznowieniu wysyłka działa ✅; reset samego ESP32 → czeka w DOWN (S3).
+
 
 ### Łącze STM32 ↔ ESP32 – S1: `SYNC` / `SYNC_ACK` z boot ID (2026-12-05, `235d0220`, PRZETESTOWANE)
 - Wspólne: `systemStruct` / `i2cFrame_system` (10 B) + `static_assert`, `SYSTEM_I2C_*`, opis protokołu w `comunicationProtocol.h`.

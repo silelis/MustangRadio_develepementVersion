@@ -12,6 +12,7 @@ extern i2c_dev_t I2C0;
 #include <new>	// std::nothrow
 #include "esp_random.h"	// esp_random() - boot ID łącza ze STM32
 #include "common/comunication_calculate_checksum/comunication_calculate_checksum.h"	// calculate_checksum() - CRC ramek SYSTEM (linkSendSystemFrame)
+#include "hal/i2c_ll.h"	// i2c_ll_txfifo_rst() - czyszczenie TX FIFO po timeoucie / błędzie wysyłki
 
 // Callback i maszyna stanów TX czytają rejestry I2C0 bezpośrednio - działa tylko, gdy slave jest na porcie 0
 static_assert(I2C_SLAVE_PORT == 0, "i2c_engine_slave.cpp czyta rejestry I2C0 - przy zmianie I2C_SLAVE_PORT trzeba zmienić I2C0 na I2C1");
@@ -355,6 +356,8 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	this->i2cLink.ownBootId = (uint16_t)esp_random();	// boot ID ESP32 - losowany przy każdym starcie (zmiana = ESP32 się zrestartował)
 	if (this->i2cLink.ownBootId == 0) { this->i2cLink.ownBootId = 1; }	// 0 zarezerwowane jako "nieznany"
 	printf("%s link boot ID: 0x%04x\n", this->TAG, (unsigned int)this->i2cLink.ownBootId);
+	this->i2cLink.linkEvents = xEventGroupCreate();	// łącze startuje jako DOWN (bity skasowane) - UP po pierwszym SYNC od STM32
+	configASSERT(this->i2cLink.linkEvents);
 }
 
 BaseType_t i2cEngin_slave::i2cMasterCrcSumCounterErrorIncrement(void)
@@ -488,7 +491,43 @@ BaseType_t i2cEngin_slave::i2cSendDataToTransisionQueue(i2cFrame_transmitQueue *
 		tempFrameToParserQueue->pData = nullptr;
 		return pdFALSE;
 	}
+	// bramka łącza: w stanie DOWN do STM32 idą tylko ramki SYSTEM (SYNC_ACK / KEEPALIVE_ACK); pozostałe odrzucane - STM32 i tak by ich nie odczytał,
+	// a w kolejce zebrałaby się seria nieaktualnych ramek. Log - podsumowanie najwyżej co I2C_LINK_DROPPED_LOG_PERIOD_MS (linkPrintDroppedSummary)
+	uint8_t frameGroup = ((i2cFrame_commonHeader *)tempFrameToParserQueue->pData)->commandGroup;	// dataSize >= nagłówek - sprawdzone wyżej
+	if ((this->linkIsUp() == false) && (frameGroup != I2C_COMMAND_GROUP_SYSTEM))
+	{
+		delete[] static_cast<char *>(tempFrameToParserQueue->pData);	// ramka odrzucona - pData zwalniany tutaj (wywołujący dostaje pdFALSE i nie zwalnia)
+		tempFrameToParserQueue->pData = nullptr;
+		this->i2cLink.droppedFrames++;	// wołane z kilku tasków (klawiatura, BT) - licznik tylko do logu, wyścig bez znaczenia
+		this->i2cLink.droppedLastGroup = frameGroup;
+		if ((xTaskGetTickCount() - this->i2cLink.droppedLogTick) >= pdMS_TO_TICKS(I2C_LINK_DROPPED_LOG_PERIOD_MS))
+		{
+			this->linkPrintDroppedSummary();
+		}
+		return pdFALSE;
+	}
 	return this->i2cSlaveTransmitDataQueue->QueueSend(tempFrameToParserQueue, pdMS_TO_TICKS(10));	//kontekst taska (klawiatura, callbacki BT) - nie ISR; max 10 ms czekania
+}
+
+/*---------------------------------------------------------------
+ * Wypisuje na UART podsumowanie ramek odrzuconych przez bramkę
+ * łącza (i2cSendDataToTransisionQueue, łącze DOWN) i zeruje
+ * licznik. Wołana z bramki najwyżej co
+ * I2C_LINK_DROPPED_LOG_PERIOD_MS oraz przy przejściu łącza w UP
+ * (reszta ramek odrzuconych w ostatnim okresie).
+ * Parameters:
+ * NONE
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void i2cEngin_slave::linkPrintDroppedSummary(void)
+{
+	if (this->i2cLink.droppedFrames != 0)
+	{
+		printf("%s link DOWN - %u frame(s) dropped (last group 0x%02x)\n", this->TAG, (unsigned int)this->i2cLink.droppedFrames, (unsigned int)this->i2cLink.droppedLastGroup);
+		this->i2cLink.droppedFrames = 0;
+	}
+	this->i2cLink.droppedLogTick = xTaskGetTickCount();
 }
 
 /*---------------------------------------------------------------
@@ -516,7 +555,50 @@ void i2cEngin_slave::linkHandleSync(i2cFrame_system *systemFrame)
 		printf("%s STM32 restarted (bootId changed).\n", this->TAG);
 	}
 	this->i2cLink.peerBootId = senderBootId;
+	if (this->linkIsUp() == false)
+	{
+		this->linkPrintDroppedSummary();	// reszta ramek odrzuconych w stanie DOWN
+		this->i2cLink.txErrorsInRow = 0;	// nowa sesja łącza - błędy wysyłki z poprzedniej nie liczą się do przejścia w DOWN (S4)
+		this->i2cLink.droppedLastGroup = 0;	// porządek - podsumowanie odrzuconych ramek wypisane wyżej
+		xEventGroupSetBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);	// pierwszy SYNC = łącze UP (budzi taski czekające w linkWaitForUp, np. start BT)
+		printf("%s link UP\n", this->TAG);
+	}
 	this->linkSendSystemFrame(SYSTEM_I2C_SYNC_ACK, senderBootId);
+}
+
+/*---------------------------------------------------------------
+ * Stan łącza ze STM32 (bit I2C_LINK_UP_BIT w i2cLink.linkEvents).
+ * Łącze UP od pierwszego SYNC od STM32 (linkHandleSync); w S4 DOWN
+ * po braku KEEPALIVE. Używane przez bramkę w
+ * i2cSendDataToTransisionQueue().
+ * Parameters:
+ * NONE
+ * Returns:
+ * bool - true: łącze UP, false: DOWN
+ *---------------------------------------------------------------*/
+bool i2cEngin_slave::linkIsUp(void)
+{
+	return (xEventGroupGetBits(this->i2cLink.linkEvents) & I2C_LINK_UP_BIT) != 0;
+}
+
+/*---------------------------------------------------------------
+ * Usypia wywołujący task, aż łącze ze STM32 będzie UP (bez
+ * odpytywania - xEventGroupWaitBits, bit nie jest kasowany przy
+ * wyjściu). Dla tasków, które mają ruszyć dopiero przy działającym
+ * łączu, np. start BT w app_main: pierwsze ramki BT powstają, gdy
+ * STM32 na pewno czyta (koniec panicu startu z BT).
+ * Parameters:
+ * NONE
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void i2cEngin_slave::linkWaitForUp(void)
+{
+	if (this->linkIsUp() == false)
+	{
+		printf("%s waiting for link UP (SYNC from STM32)\n", this->TAG);
+	}
+	xEventGroupWaitBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT, pdFALSE, pdTRUE, portMAX_DELAY);
 }
 
 /*---------------------------------------------------------------
@@ -652,34 +734,28 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 				printf("%s i2c slave transmit PACKAGE_DATA_TRANSMITED\n", this->TAG);
 				delete[] static_cast<char *>(dataToTransmit.pData);
 				dataToTransmit.pData = nullptr;
+				this->i2cLink.txErrorsInRow = 0;	// udana wysyłka - koniec serii błędów
 				this->i2cTxSlaveState = i2cTransmitionState::idle;
 				break;
 			case i2cTransmitionState::timeoutInTransmition:
 			case i2cTransmitionState::errorInTransmition:
-				if (isTimeToPrintTxState(i2cTransmitionState::errorInTransmition)){
-					switch(this->i2cTxSlaveState){
-					case i2cTransmitionState::errorInTransmition:
-						printf("%s i2c slave transmit ERROR_IN_TRANSMITION\n", this->TAG);
-						break;
-					case i2cTransmitionState::timeoutInTransmition:
-					printf("%s i2c slave transmit TIMEOUT_IN_TRANSMITION\n", this->TAG);
-						break;
-					default:
-						break;
-					};
-					// DIAGNOSTYKA: stan przed błędem + rejestry I2C0 (odczyt pełnych słów .val; NIE czytać fifo_data - odczyt zdejmuje bajt z RX FIFO)
-					printf("%s DIAG TX FAIL: stateBefore:%d retVal:0x%x status_reg:0x%08lx fifo_st:0x%08lx int_raw:0x%08lx int_ena:0x%08lx | tx_fifo_start:%u tx_fifo_end:%u rx_fifo_end:%u slave_rw:%u\n",
-						   this->TAG, (int)txStateBeforeError, (unsigned int)retVal,
-						   (unsigned long)I2C0.status_reg.val, (unsigned long)I2C0.fifo_st.val, (unsigned long)I2C0.int_raw.val, (unsigned long)I2C0.int_ena.val,
-						   (unsigned int)I2C0.fifo_st.tx_fifo_start_addr, (unsigned int)I2C0.fifo_st.tx_fifo_end_addr, (unsigned int)I2C0.fifo_st.rx_fifo_end_addr, (unsigned int)I2C0.status_reg.slave_rw);
-					//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-					assert(0);
-				}
+				// błąd / timeout wysyłki (np. STM32 zatrzymany, restartuje się, nie złapał impulsu INT) - ramka odrzucona, wysyłka wraca do idle (dawniej assert(0))
+				this->i2cLink.txErrorsInRow++;
+				printf("%s i2c slave transmit %s - frame dropped, TX FIFO flushed (%u in a row)\n", this->TAG,
+					   (this->i2cTxSlaveState == i2cTransmitionState::timeoutInTransmition) ? "TIMEOUT_IN_TRANSMITION" : "ERROR_IN_TRANSMITION", (unsigned int)this->i2cLink.txErrorsInRow);
+				// DIAGNOSTYKA: stan przed błędem + rejestry I2C0 (odczyt pełnych słów .val; NIE czytać fifo_data - odczyt zdejmuje bajt z RX FIFO)
+				printf("%s DIAG TX FAIL: stateBefore:%d retVal:0x%x status_reg:0x%08lx fifo_st:0x%08lx int_raw:0x%08lx int_ena:0x%08lx | tx_fifo_start:%u tx_fifo_end:%u rx_fifo_end:%u slave_rw:%u\n",
+					   this->TAG, (int)txStateBeforeError, (unsigned int)retVal,
+					   (unsigned long)I2C0.status_reg.val, (unsigned long)I2C0.fifo_st.val, (unsigned long)I2C0.int_raw.val, (unsigned long)I2C0.int_ena.val,
+					   (unsigned int)I2C0.fifo_st.tx_fifo_start_addr, (unsigned int)I2C0.fifo_st.tx_fifo_end_addr, (unsigned int)I2C0.fifo_st.rx_fifo_end_addr, (unsigned int)I2C0.status_reg.slave_rw);
+				// czyszczenie TX FIFO: nieodczytana ramka nie może zostać odczytana przez STM32 jako następna. Przy ramkach 32 B ring buffer sterownika
+				// jest wtedy pusty (cała ramka już w FIFO). Wyjątek: błąd przed załadowaniem FIFO (stateBefore idle) - ramka może zostać w ring bufferze (rzadkie).
+				i2c_ll_txfifo_rst(&I2C0);
 				if (dataToTransmit.pData != nullptr){
-					delete[] static_cast<char *>(dataToTransmit.pData);
+					delete[] static_cast<char *>(dataToTransmit.pData);	// jedyne zwolnienie pData tej ramki
 					dataToTransmit.pData = nullptr;
 				}
-				vTaskDelay(1);
+				this->i2cTxSlaveState = i2cTransmitionState::idle;	// ISR nie zmienia stanu poza packageDataInTransmition - zapis bez sekcji krytycznej (jak w packageDataTransmited)
 				break;
 		}
 	}

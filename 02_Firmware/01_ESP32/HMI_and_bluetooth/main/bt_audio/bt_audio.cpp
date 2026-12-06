@@ -46,7 +46,9 @@ void bt_audio_sink::sendToMasterDeviceOnOffState(void){
     temp_btAudioFrame.btAudioData.btAudioUnion.btAudioDeviceOn_Off = this->btConnectionState.btAudioDeviceOn_Off;
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
-    assert(frameQueued == pdTRUE);
+    if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
+        printf("BT audio: DEVICE_ON_OFF state frame not sent\n");
+    }
 }
 
 void bt_audio_sink::sendToMasterConnectionState(void){
@@ -55,7 +57,9 @@ void bt_audio_sink::sendToMasterConnectionState(void){
     temp_btAudioFrame.btAudioData.btAudioUnion.onConnCallbackStates = this->btConnectionState.onConnCallbackStates;
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
-    assert(frameQueued == pdTRUE);
+    if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
+        printf("BT audio: CONNECTION state frame not sent\n");
+    }
 }
 
 void bt_audio_sink::sendToMasterAVRCPlayStatus(void){
@@ -64,7 +68,9 @@ void bt_audio_sink::sendToMasterAVRCPlayStatus(void){
     temp_btAudioFrame.btAudioData.btAudioUnion.onAVRCPlayStatusCallbackStates = this->btConnectionState.onAVRCPlayStatusCallbackStates;
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
-    assert(frameQueued == pdTRUE);
+    if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
+        printf("BT audio: AVRC_PLAY_STATUS state frame not sent\n");
+    }
 }
 
 void bt_audio_sink::sendToMasterI2sPinsState(void){
@@ -73,7 +79,9 @@ void bt_audio_sink::sendToMasterI2sPinsState(void){
     temp_btAudioFrame.btAudioData.btAudioUnion.highZstateState = this->btConnectionState.highZstateState;
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
-    assert(frameQueued == pdTRUE);
+    if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
+        printf("BT audio: I2S_PINS state frame not sent\n");
+    }
 }
 
 void bt_audio_sink::setI2sPinsState(i2sPinStates newState){
