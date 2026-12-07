@@ -37,6 +37,9 @@ stm32Link::stm32Link(i2cEngin_slave *pointer_to_i2cSlave)
 	printf("%s link boot ID: 0x%04x\n", this->TAG, (unsigned int)this->i2cLink.ownBootId);
 	this->i2cLink.linkEvents = xEventGroupCreate();	// łącze startuje jako DOWN (bity skasowane) - UP po pierwszym SYNC od STM32
 	configASSERT(this->i2cLink.linkEvents);
+	this->i2cLink.keepaliveTimer = xTimerCreate("linkKeepalive", pdMS_TO_TICKS(I2C_LINK_KEEPALIVE_TIMEOUT_MS),
+			pdFALSE, this, stm32Link::keepaliveTimeoutCallback);	// jednorazowy; ID = this (callback statyczny); startuje dopiero przy pierwszym SYNC
+	configASSERT(this->i2cLink.keepaliveTimer);
 }
 
 /*---------------------------------------------------------------
@@ -112,6 +115,7 @@ void stm32Link::handleSync(i2cFrame_system *systemFrame)
 		xEventGroupSetBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);	// pierwszy SYNC = łącze UP (budzi taski czekające w waitForUp, np. start BT)
 		printf("%s link UP\n", this->TAG);
 	}
+	this->keepaliveTimerRestart();	// STM32 żyje - odliczanie I2C_LINK_KEEPALIVE_TIMEOUT_MS od nowa
 	this->sendSystemFrame(SYSTEM_I2C_SYNC_ACK, senderBootId);
 }
 
@@ -124,9 +128,17 @@ void stm32Link::handleSync(i2cFrame_system *systemFrame)
  * (SYNC -> SYNC_ACK -> ReturnInit bieżącego urządzenia na STM32).
  * Bez logu - KEEPALIVE przychodzi co sekundę (log tylko, gdy odpowiedź
  * zginie: timeout wysyłki w i2cSlaveTransmit).
- * W kroku S4b: zapamiętanie czasu ostatniego KEEPALIVE (ESP32 -> DOWN
- * po ~5 s bez KEEPALIVE).
- * Opis mechanizmu: comunicationLink.h, pkt 5.
+ * Restart timera keep-alive (keepaliveTimerRestart): brak SYNC /
+ * KEEPALIVE przez I2C_LINK_KEEPALIVE_TIMEOUT_MS -> łącze DOWN.
+ * Łącze DOWN po utracie (boot ID STM32 znany): BEZ odpowiedzi - STM32
+ * (np. wznowiony po zatrzymaniu) uważa łącze za UP i nie wysłałby
+ * SYNC; bez KEEPALIVE_ACK po I2C_LINK_KEEPALIVE_MISSES_TO_DOWN brakach
+ * przejdzie w DOWN i wyśle SYNC -> UP po obu stronach + ReturnInit na
+ * STM32 (odtworzenie diod / BT po DOWN ESP32). Ok. 6 s.
+ * Łącze DOWN po starcie ESP32 (boot ID STM32 jeszcze nieznany):
+ * odpowiedź jak przy UP - STM32 zobaczy nowy boot ID ESP32 w
+ * KEEPALIVE_ACK i zsynchronizuje łącze od razu (~1 s).
+ * Opis mechanizmu: comunicationLink.h, pkt 5 i 8.
  * Parameters:
  * i2cFrame_system *systemFrame - ramka KEEPALIVE (długość sprawdzona
  *		w SystemFrameParser); pData zwalnia parser po powrocie
@@ -137,6 +149,12 @@ void stm32Link::handleSync(i2cFrame_system *systemFrame)
  *---------------------------------------------------------------*/
 void stm32Link::handleKeepalive(i2cFrame_system *systemFrame)
 {
+	if ((this->isUp() == false) && (this->i2cLink.peerBootId != 0))	// DOWN po utracie łącza: bez KEEPALIVE_ACK - STM32 po brakach przejdzie w DOWN i wyśle SYNC (UP + ReturnInit); start ESP32 (peerBootId 0) - odpowiedź, STM32 wykryje restart po boot ID
+	{
+		printf("%s KEEPALIVE in link DOWN - no ACK, waiting for SYNC\n", this->TAG);
+		return;
+	}
+	this->keepaliveTimerRestart();	// STM32 żyje - odliczanie I2C_LINK_KEEPALIVE_TIMEOUT_MS od nowa
 	this->sendSystemFrame(SYSTEM_I2C_KEEPALIVE_ACK, systemFrame->systemData.systemUnion.linkData.senderBootId);
 }
 
@@ -259,8 +277,8 @@ void stm32Link::reportTxSuccess(void)
  * Timeout / błąd wysyłki ramki do STM32 (i2cSlaveTransmit:
  * timeoutInTransmition / errorInTransmition - STM32 zatrzymany,
  * restartuje się, nie złapał impulsu INT). Zwiększa licznik błędów
- * z rzędu. Dziś tylko do logu transportu; w S4b podstawa przejścia
- * łącza w DOWN.
+ * z rzędu. Dziś tylko do logu transportu; w S4b3 próg
+ * I2C_LINK_TX_ERRORS_TO_DOWN -> łącze DOWN (STM32 nie czyta ramek ESP32).
  * Parameters:
  * NONE
  * Returns:
@@ -312,4 +330,62 @@ BaseType_t stm32Link::sendSystemFrame(uint8_t systemSubcommand, uint16_t echoBoo
 		printf("%s SYSTEM 0x%02x %s, echo: 0x%04x\n", this->TAG, (unsigned int)systemSubcommand, (frameQueued == pdTRUE) ? "queued" : "NOT queued", (unsigned int)echoBootId);
 	}
 	return frameQueued;
+}
+
+/*---------------------------------------------------------------
+ * Start / restart timera keep-alive. Wołana przy każdym SYNC i
+ * KEEPALIVE od STM32 (task parsera): STM32 żyje, odliczanie
+ * I2C_LINK_KEEPALIVE_TIMEOUT_MS od nowa. Pierwszy SYNC uruchamia
+ * timer (przed nim łącze i tak jest DOWN).
+ * Parameters:
+ * NONE
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void stm32Link::keepaliveTimerRestart(void)
+{
+	if (xTimerReset(this->i2cLink.keepaliveTimer, 0) != pdPASS)	// 0: bez czekania na kolejkę poleceń timerów - przy pełnej kolejce restart przy następnym KEEPALIVE (za 1 s)
+	{
+		printf("%s keep-alive timer restart failed\n", this->TAG);
+	}
+}
+
+/*---------------------------------------------------------------
+ * Upływ timera keep-alive: od I2C_LINK_KEEPALIVE_TIMEOUT_MS nie
+ * przyszedł SYNC ani KEEPALIVE - STM32 zawieszony, zatrzymany lub
+ * wyłączony -> łącze DOWN. Od tej chwili bramka transportu
+ * odrzuca klawisze, a długie POWER idzie ścieżką awaryjną:
+ * keyboardQueueParameters_isEmergencyResetRequired() ->
+ * radioPowerOff() (MCP23008 GP1, bez I2C do STM32).
+ * Powrót: SYNC od STM32 -> handleSync -> UP.
+ * Kontekst: task timerów FreeRTOS (krótko, bez blokowania).
+ * Parameters:
+ * TimerHandle_t timer - timer keep-alive (ID = obiekt stm32Link)
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void stm32Link::keepaliveTimeoutCallback(TimerHandle_t timer)
+{
+	stm32Link *link = static_cast<stm32Link *>(pvTimerGetTimerID(timer));
+	link->setDown("no KEEPALIVE from STM32");
+}
+
+/*---------------------------------------------------------------
+ * Przejście łącza w DOWN (kasuje bit I2C_LINK_UP_BIT). Log tylko
+ * przy zmianie UP -> DOWN. Bezpieczne z dowolnego tasku (grupa
+ * zdarzeń).
+ * todo (S4b1a): od razu high-Z pinów I2S + BT Off - ochrona wspólnej
+ *       szyny I2S -> DAC (KONTEKST_BLUETOOTH.md, 1.0).
+ * Parameters:
+ * const char *reason - przyczyna (do logu)
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void stm32Link::setDown(const char *reason)
+{
+	if (this->isUp())
+	{
+		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
+		printf("%s link DOWN (%s)\n", this->TAG, reason);
+	}
 }

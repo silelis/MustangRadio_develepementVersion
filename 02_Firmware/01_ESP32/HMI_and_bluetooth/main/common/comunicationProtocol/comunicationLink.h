@@ -100,10 +100,16 @@
  *     app_main).
  *   - SYNC: zapamiętuje boot ID STM32 (inny niż zapamiętany = STM32
  *     się zrestartował), przechodzi w UP, odpowiada SYNC_ACK.
- *   - KEEPALIVE: odpowiada KEEPALIVE_ACK (z własnym boot ID).
- *   - (krok S4b) brak KEEPALIVE przez ~5 s -> DOWN: karuzela na 3.
- *     diodzie, długie POWER wyłącza radio (tylko na żądanie
- *     użytkownika - ESP32 nigdy nie wyłącza się sam).
+ *   - KEEPALIVE: odpowiada KEEPALIVE_ACK (z własnym boot ID) - przy
+ *     UP i po starcie ESP32; w DOWN po utracie łącza NIE odpowiada:
+ *     STM32 (np. wznowiony po zatrzymaniu, dla niego łącze UP) po
+ *     5 brakach przejdzie w DOWN i wyśle SYNC -> UP + ReturnInit.
+ *   - brak SYNC / KEEPALIVE przez I2C_LINK_KEEPALIVE_TIMEOUT_MS (5 s,
+ *     timer w stm32Link) -> DOWN: bramka odrzuca klawisze, długie
+ *     POWER -> lokalny power off (powerOff.cpp, MCP23008 GP1) - tylko
+ *     na żądanie użytkownika, ESP32 nigdy nie wyłącza się sam;
+ *     (S4b1a) high-Z I2S + BT Off, (S4b2) karuzela na 3. diodzie.
+ *     SYNC od STM32 -> UP.
  *
  * 6. CO SIĘ DZIEJE W STANIE DOWN
  *  - Taski I2C działają dalej (inaczej łącze nie mogłoby wrócić).
@@ -148,7 +154,12 @@
  *  - ESP32 zawieszony: 5 braków KEEPALIVE_ACK (~5 s) -> DOWN;
  *    (krok S4c) STM32 po dłuższym DOWN - akcja ostateczna (Release:
  *    power off PA0, docelowo najpierw reset ESP32 linią GPIO).
- *  - STM32 zawieszony: (krok S4b) ESP32 po ~5 s bez KEEPALIVE -> DOWN.
+ *  - STM32 zatrzymany i wznowiony (debugger, chwilowe zawieszenie):
+ *    ESP32 po 5 s -> DOWN; STM32 po wznowieniu wysyła KEEPALIVE, ESP32
+ *    nie odpowiada -> STM32 po 5 brakach DOWN -> SYNC -> UP po obu
+ *    stronach + ReturnInit (~6 s).
+ *  - STM32 zawieszony / wyłączony: ESP32 po 5 s bez KEEPALIVE -> DOWN;
+ *    długie POWER wyłącza radio przez MCP23008 GP1.
  *
  * 9. CZASY I STAŁE
  *  I2C_LINK_SYNC_PERIOD_MS (STM32, hwConfigFile.h) - okres SYNC i

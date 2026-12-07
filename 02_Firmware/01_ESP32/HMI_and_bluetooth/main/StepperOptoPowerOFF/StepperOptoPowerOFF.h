@@ -33,7 +33,7 @@ class StepperOptoPowerOFF//:private MCP23008
 public:
 	StepperOptoPowerOFF(MCP23008* pointer_MCP23008);
 	~StepperOptoPowerOFF();
-	void radioPowerOff(void);
+	esp_err_t radioPowerOff(void);	// GP1 = 1 (power off) - niepodzielnie (MCP23008::updateOLAT); zwraca wynik zapisu I2C
 	void radioPowerOffInSecond(uint8_t seconds);
 	void measureSliderRange(uint16_t begginOffset, uint16_t endOffset);
 	void moveXSteps(int32_t stepAmount);

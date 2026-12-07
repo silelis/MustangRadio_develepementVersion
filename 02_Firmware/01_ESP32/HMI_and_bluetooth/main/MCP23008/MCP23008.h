@@ -33,6 +33,7 @@ public:
 	//esp_err_t writeINTCAP(uint8_t);		// INTCAP register read-only
 	esp_err_t writeGPIO(uint8_t value);
 	esp_err_t writeOLAT(uint8_t value);
+	esp_err_t updateOLAT(uint8_t setMask, uint8_t clearMask, uint8_t toggleMask);	// niepodzielne: odczyt + zmiana bitów + zapis OLAT pod JEDNĄ blokadą szyny (opis w .cpp)
 	
 	
 	uint8_t readIODIR();
