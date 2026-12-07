@@ -26,6 +26,10 @@ static void stepperMotorCalibration(void* nothing)
 		{
 			pMotor->measureSliderRange(beginOffest, endOffset);
 		}
+		else
+		{
+			vTaskSuspend(NULL);	// skalibrowany: task zawiesza się SAM - poza transakcją I2C (zawieszenie z zewnątrz w trakcie transakcji zostawiało zajętą blokadę szyny MCP23008 na zawsze); wznawia stepperMotorDataParser
+		}
 	}
 }
 
@@ -37,6 +41,10 @@ static void stepperMotorMove(void* nothing)
 		if (pMotor->isPositionReached() != pdTRUE)
 		{
 			pMotor->moveToVolatileDestinationPosition();
+		}
+		else
+		{
+			vTaskSuspend(NULL);	// pozycja osiągnięta: task zawiesza się SAM - poza transakcją I2C (jak wyżej); wznawia stepperMotorDataParser
 		}
 	}
 }
@@ -93,28 +101,22 @@ void stepperMotorDataParser(void *TaskParameters)
 		
 		
 		//sprawdza czy slider jest skalibrowany (je�li NIE TO:)
+		// Taski kalibracji i ruchu zawieszają się SAME (vTaskSuspend(NULL) w swojej pętli, poza transakcją I2C);
+		// tutaj tylko je wznawiamy. Dawniej ten task zawieszał je z zewnątrz - trafienie w trwającą transakcję
+		// I2C do MCP23008 zostawiało zajętą blokadę szyny na zawsze (silnik i power off ESP32 stawały).
+		// Task, który zawiesił się tuż po ustawieniu nowego celu, zostanie wznowiony w kolejnym obiegu (co 10 ms).
 		if (pMotor->isCalibrated() == pdFALSE)
 		{
-			// Sprawd�, czy task kalibracji nie jest zawieszony															
 			if (eTaskGetState(handlerTask_stepperMotorCalibration) == eSuspended)
 			{
 				vTaskResume(handlerTask_stepperMotorCalibration);
 			}
 		}
-		else //((pMotor->isCalibrated() == pdTRUE)
+		else if ((eTaskGetState(handlerTask_stepperMotorCalibration) == eSuspended)	// kalibracja zakończona (task już się zawiesił)
+				&& (pMotor->isPositionReached() != pdTRUE)
+				&& (eTaskGetState(handlerTask_stepperMotorMove) == eSuspended))
 		{
-			if (eTaskGetState(handlerTask_stepperMotorCalibration) != eSuspended)
-			{
-				vTaskSuspend(handlerTask_stepperMotorCalibration);
-			}
-			else if (!pMotor->isPositionReached() && eTaskGetState(handlerTask_stepperMotorMove) == eSuspended)
-			{
-				vTaskResume(handlerTask_stepperMotorMove);
-			}
-			else if (pMotor->isPositionReached() && (eTaskGetState(handlerTask_stepperMotorMove) != eSuspended))
-			{
-				vTaskSuspend(handlerTask_stepperMotorMove);
-			}
+			vTaskResume(handlerTask_stepperMotorMove);
 		}
 	}
 }

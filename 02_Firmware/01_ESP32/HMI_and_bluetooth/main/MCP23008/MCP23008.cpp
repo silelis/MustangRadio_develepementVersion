@@ -243,6 +243,38 @@ esp_err_t MCP23008::writeOLAT(uint8_t value)
 	return this->writeData(data, 2);
 }
 
+/*---------------------------------------------------------------
+ * Niepodzielna zmiana bitów rejestru OLAT: odczyt, zmiana i zapis
+ * pod JEDNĄ blokadą szyny I2C master. Kilka tasków zmienia różne
+ * bity OLAT (silnik: krok, kierunek, sleep; power off: GP1) - przy
+ * osobnym readOLAT() / writeOLAT() task mógł nadpisać bit ustawiony
+ * przez inny task między odczytem a zapisem (np. power off cofnięty
+ * przez krok silnika).
+ * Kolejność: (OLAT | setMask) & ~clearMask, potem ^ toggleMask.
+ * Błąd odczytu - BEZ zapisu (nie zapisuje przypadkowej wartości).
+ * Parameters:
+ * uint8_t setMask - bity do ustawienia na 1
+ * uint8_t clearMask - bity do wyzerowania
+ * uint8_t toggleMask - bity do odwrócenia
+ * Returns:
+ * esp_err_t retVal - ESP_OK albo błąd odczytu / zapisu I2C
+ *---------------------------------------------------------------*/
+esp_err_t MCP23008::updateOLAT(uint8_t setMask, uint8_t clearMask, uint8_t toggleMask)
+{
+	uint8_t registerAddress = MCP23008_OLAT;
+	uint8_t value = 0;
+	pI2cMasterBus->semaphoreTake();
+	esp_err_t retVal = i2c_master_transmit_receive(MCP23008_dev_handle, &registerAddress, sizeof(uint8_t), &value, sizeof(uint8_t), 150);
+	if (retVal == ESP_OK)
+	{
+		value = ((value | setMask) & ~clearMask) ^ toggleMask;
+		uint8_t data[2] = { MCP23008_OLAT, value };
+		retVal = i2c_master_transmit(MCP23008_dev_handle, data, sizeof(data), 150);
+	}
+	pI2cMasterBus->semaphoreGive();
+	return retVal;
+}
+
 
 /*---------------------------------------------------------------
  * Metoda odczytuje wartości z rejestru IODIR.

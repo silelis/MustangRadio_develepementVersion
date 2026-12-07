@@ -4,6 +4,7 @@
 #include "tasksFunctions/tasksFunctionsStorage.h"
 #include "i2c_engine/i2c_engine_slave.h"
 #include "i2c_engine/i2c_link_stm32.h"	// łącze ze STM32 (SYNC / KEEPALIVE) - parser ramek SYSTEM, app_main (waitForUp)
+#include "powerOff/powerOff.h"	// radioPowerOff() - długie POWER, gdy klawisza nie da się wysłać (łącze DOWN)
 #include <new>	// std::nothrow
 
 static BaseType_t esp32PrepareKbrdDataAndSent_to_QueueSend(const i2cFrame_keyboardFrame * pvItemToQueue, size_t itemSize);
@@ -203,7 +204,7 @@ static void keyboardQueueParameters_isEmergencyResetRequired(keyboardUnion keybo
 		//case (LONG_PRESS_BIT_MASK | (0xff & ~(1 << 0))):			//BUT0	presses	= emergency reset aka {'B', 0xfe}
 			printf("Emergency hardware restart\n");
 			//hardwarePowerOFF();
-			pMotor->radioPowerOff();
+			radioPowerOff("POWER long press, key not sent to STM32 (link DOWN)");	//lokalny power off - powerOff.cpp
 			break;
 		case (0xa3):			// BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED = musi być taki sam jak w keyboardToFunction_buttonDefinitions.h STM32 dla RESET_TO_DEFAULT 
 			//case (LONG_PRESS_BIT_MASK | (0xff & ~(1 << 2) & ~(1 << 3) & ~(1 << 4) & ~(1 << 6))): //BUT0+BUT6 presses = NVS reset + emergency reset  aka {'b', 0xa3}     BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED

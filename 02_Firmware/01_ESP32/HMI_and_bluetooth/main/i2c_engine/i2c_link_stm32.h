@@ -16,10 +16,12 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"	// grupa zdarzeń stanu łącza (I2C_LINK_UP_BIT)
+#include "freertos/timers.h"		// timer keep-alive (DOWN po braku KEEPALIVE od STM32)
 #include "common/comunicationProtocol/comunicationProtocol.h"	// i2cFrame_system, SYSTEM_I2C_*, i2cFrame_transmitQueue
 #include "common/comunicationProtocol/comunicationLink.h"		// opis mechanizmu, I2C_LINK_UP_BIT
 
 #define I2C_LINK_DROPPED_LOG_PERIOD_MS	1000		// [ms] bramka łącza: podsumowanie odrzuconych ramek na UART najwyżej raz na ten okres
+#define I2C_LINK_KEEPALIVE_TIMEOUT_MS	5000		// [ms] brak SYNC / KEEPALIVE od STM32 przez ten czas -> łącze DOWN (STM32 wysyła KEEPALIVE co I2C_LINK_SYNC_PERIOD_MS = 1 s - 5 braków, jak po stronie STM32)
 
 class i2cEngin_slave;	// transport (i2c_engine_slave.h) - tylko wskaźnik, include w .cpp
 
@@ -47,7 +49,7 @@ public:
 	void waitForUp(void);		// task śpi, aż łącze ze STM32 będzie UP (np. start BT w app_main)
 	void reportDroppedFrame(uint8_t frameGroup);	// bramka transportu odrzuciła ramkę (łącze DOWN) - licznik + podsumowanie co I2C_LINK_DROPPED_LOG_PERIOD_MS
 	void reportTxSuccess(void);	// udana wysyłka do STM32 - koniec serii błędów
-	uint8_t reportTxError(void);	// timeout / błąd wysyłki do STM32 - zwraca liczbę błędów z rzędu (do logu transportu); S4b: podstawa przejścia w DOWN
+	uint8_t reportTxError(void);	// timeout / błąd wysyłki do STM32 - zwraca liczbę błędów z rzędu (do logu transportu); dziś tylko log, S4b3: >= I2C_LINK_TX_ERRORS_TO_DOWN -> DOWN
 	static bool isKeepaliveFrame(const void *frame, size_t frameSize);	// ramka SYSTEM KEEPALIVE / KEEPALIVE_ACK - pomijana w logach DIAG (opis w .cpp)
 
 private:
@@ -56,10 +58,11 @@ private:
 		uint16_t ownBootId = 0;		// boot ID ESP32 - esp_random() w konstruktorze, stały do restartu
 		uint16_t peerBootId = 0;	// boot ID STM32 z ostatniego SYNC (0 = jeszcze nieznany)
 		EventGroupHandle_t linkEvents = nullptr;	// stan łącza: bit I2C_LINK_UP_BIT (DOWN = bit skasowany) - tworzona w konstruktorze
-		uint8_t txErrorsInRow = 0;			// kolejne błędy/timeouty wysyłki do STM32 (zerowany po udanej wysyłce); dziś tylko log, S4b: podstawa przejścia w DOWN
+		uint8_t txErrorsInRow = 0;			// kolejne błędy/timeouty wysyłki do STM32 (zerowany po udanej wysyłce); dziś tylko log, S4b3: podstawa przejścia w DOWN (STM32 nie czyta ramek ESP32)
 		uint16_t droppedFrames = 0;			// ramki odrzucone przez bramkę (łącze DOWN) od ostatniego podsumowania na UART
 		uint8_t droppedLastGroup = 0;		// commandGroup ostatniej odrzuconej ramki (do podsumowania)
 		TickType_t droppedLogTick = 0;		// tick ostatniego podsumowania odrzuconych ramek
+		TimerHandle_t keepaliveTimer = nullptr;	// timer jednorazowy I2C_LINK_KEEPALIVE_TIMEOUT_MS - start / restart przy każdym SYNC i KEEPALIVE, po upływie: łącze DOWN (keepaliveTimeoutCallback)
 	};
 	const char *TAG = "STM32 link log:";
 	i2cLinkControl i2cLink;
@@ -68,4 +71,7 @@ private:
 	void handleKeepalive(i2cFrame_system *systemFrame);	// SYSTEM_I2C_KEEPALIVE od STM32 - odpowiedź KEEPALIVE_ACK
 	void printDroppedSummary(void);	// wypisuje podsumowanie ramek odrzuconych przez bramkę i zeruje licznik
 	BaseType_t sendSystemFrame(uint8_t systemSubcommand, uint16_t echoBootId);	// wysyła do STM32 ramkę SYSTEM z danymi łącza (SYNC_ACK, KEEPALIVE_ACK)
+	void setDown(const char *reason);	// przejście łącza w DOWN (brak KEEPALIVE od STM32) - log tylko przy zmianie stanu
+	void keepaliveTimerRestart(void);	// start / restart timera keep-alive (handleSync, handleKeepalive)
+	static void keepaliveTimeoutCallback(TimerHandle_t timer);	// upływ timera keep-alive (task timerów FreeRTOS) -> setDown
 };

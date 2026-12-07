@@ -57,9 +57,7 @@ StepperOptoPowerOFF::~StepperOptoPowerOFF()
  *---------------------------------------------------------------*/
 esp_err_t StepperOptoPowerOFF::enableStepperMotor()
 {
-	uint8_t data = this->pMCP23008->readOLAT();
-	data |= MOTOR_NOT_SLEEP_MASK;						//set bit ONE
-	esp_err_t retVal = this->pMCP23008->writeOLAT(data);
+	esp_err_t retVal = this->pMCP23008->updateOLAT(MOTOR_NOT_SLEEP_MASK, 0, 0);	//set bit ONE - niepodzielnie (updateOLAT)
 	if (retVal == ESP_OK)
 	{
 		this->isStepperDriverEnabled = pdTRUE;
@@ -80,10 +78,8 @@ esp_err_t StepperOptoPowerOFF::enableStepperMotor()
  *---------------------------------------------------------------*/
 esp_err_t StepperOptoPowerOFF::disableStepperMotor()
 {
-	uint8_t data = this->pMCP23008->readOLAT();
 	//data ^= MOTOR_NOT_SLEEP_MASK;
-	data &= ~MOTOR_NOT_SLEEP_MASK; //set bit ZERO
-	esp_err_t retVal = this->pMCP23008->writeOLAT(data);
+	esp_err_t retVal = this->pMCP23008->updateOLAT(0, MOTOR_NOT_SLEEP_MASK, 0); //set bit ZERO - niepodzielnie (updateOLAT)
 	if (retVal == ESP_OK)
 	{
 		this->isStepperDriverEnabled = pdFALSE;
@@ -198,20 +194,21 @@ void StepperOptoPowerOFF::measureSliderRange(uint16_t begginOffset, uint16_t end
  *---------------------------------------------------------------*/
 esp_err_t StepperOptoPowerOFF::setDirection(bool direction)
 {
-	uint8_t data = this->pMCP23008->readOLAT();
+	uint8_t setMask = 0;
+	uint8_t clearMask = 0;
 	switch ((uint8_t)direction)
 	{
 	case MOVE_BACKWARD:
-		data &= ~MOTOR_DIRECTION_MAKS;		//set bit ZERO
+		clearMask = MOTOR_DIRECTION_MAKS;		//set bit ZERO
 		this->whichDirection = MOVE_BACKWARD;
 		break;
 	case MOVE_FORWARD:
-		data |= MOTOR_DIRECTION_MAKS;		//set bit ONE
+		setMask = MOTOR_DIRECTION_MAKS;		//set bit ONE
 		this->whichDirection = MOVE_FORWARD;
 		break;		
 	}
 	//vTaskDelay(pdMS_TO_TICKS(350));
-	esp_err_t retVal = this->pMCP23008->writeOLAT(data);
+	esp_err_t retVal = this->pMCP23008->updateOLAT(setMask, clearMask, 0);	//niepodzielnie (updateOLAT)
 	vTaskDelay(pdMS_TO_TICKS(350));
 	return retVal;
 }
@@ -226,10 +223,8 @@ esp_err_t StepperOptoPowerOFF::setDirection(bool direction)
  *---------------------------------------------------------------*/
 esp_err_t StepperOptoPowerOFF::makeStep()
 {
-	uint8_t data = this->pMCP23008->readOLAT();
-	data ^= MOTOR_STEP_MASK;
-	vTaskDelay(pdMS_TO_TICKS(1));
-	return this->pMCP23008->writeOLAT(data);
+	vTaskDelay(pdMS_TO_TICKS(1));	//odstęp kroków jak dotąd (dawniej między odczytem a zapisem OLAT - okno wyścigu z innymi taskami)
+	return this->pMCP23008->updateOLAT(0, 0, MOTOR_STEP_MASK);	//odwrócenie bitu STEP - niepodzielnie (updateOLAT)
 	
 }
 
@@ -466,11 +461,9 @@ void StepperOptoPowerOFF::setValue_motorParameters(const void *src)
 	memcpy(&this->motorParameters, src, sizeof(this->motorParameters));
 }
 
-void StepperOptoPowerOFF::radioPowerOff(void)
+esp_err_t StepperOptoPowerOFF::radioPowerOff(void)
 {
-	uint8_t data = this->pMCP23008->readOLAT();
-	data |= POWER_SUPPLU_SUSTAIN_MASK; //set bit ONE
-	/*return*/ this->pMCP23008->writeOLAT(data);
+	return this->pMCP23008->updateOLAT(POWER_SUPPLU_SUSTAIN_MASK, 0, 0); //set bit ONE - niepodzielnie (updateOLAT): krok silnika nie nadpisze GP1
 }
 
 void StepperOptoPowerOFF::radioPowerOffInSecond(uint8_t seconds)
