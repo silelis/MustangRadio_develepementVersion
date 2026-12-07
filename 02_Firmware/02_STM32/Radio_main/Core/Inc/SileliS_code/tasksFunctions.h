@@ -34,6 +34,7 @@
 //static void i2cMaster_pReceiveQueueObjectParser(void *pNothing);
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin);
 void startUpTask(void *noThing);
+bool isEsp32LinkUp(void);	//stan łącza z ESP32 dla innych modułów (np. radioPowerOff) - pESP32Link zostaje prywatny w tasksFunctions.cpp
 //#ifdef __cplusplus
 //}
 //#endif

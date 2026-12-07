@@ -20,6 +20,8 @@
 #define ESP32_READY_SETTLE_MS				150		//[ms] odczekanie po pierwszym ACK ESP32: ACK daje już sprzęt i2c (konstruktor i2cEngin_slave), a taski ESP32 (uzbrojenie odbioru) startują chwilę później
 #define I2C_LINK_SYNC_PERIOD_MS				1000	//[ms] okres nadzoru łącza z ESP32 (task i2cLink): łącze DOWN -> SYNC, UP -> KEEPALIVE; musi być dłuższy niż ESP32_I2C_TX_TIMEOUT_MS - opis: comunicationLink.h
 #define I2C_LINK_KEEPALIVE_MISSES_TO_DOWN	5		//ile KEEPALIVE z rzędu bez KEEPALIVE_ACK -> łącze DOWN (~5 s przy I2C_LINK_SYNC_PERIOD_MS)
+#define POWER_OFF_TX_EMPTY_TIMEOUT_MS		1000	//[ms] radioPowerOff(): najdłuższe czekanie na pustą kolejkę TX I2C (ramki z DestroyInit) - potem wyłączenie mimo to (log)
+#define POWER_OFF_FLUSH_DELAY_MS			100		//[ms] radioPowerOff(): po zakończeniu wysyłki I2C - ESP32 przetwarza ostatnią ramkę (diody, BT off), task printf wypisuje logi
 
 
 

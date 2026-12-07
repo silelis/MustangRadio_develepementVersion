@@ -76,6 +76,7 @@ private:
 	uint8_t peripheryMenu_TimeoutCounterIncrement(void);
 	void peripheryMenu_TimeoutCounterReset(void);
 	friend void peripheryMenuTimeoutFunction(void *thing);
+	friend void radioPowerOff(radioMenu *pMenu, const char *reason);	//procedura power off (device_powerOff.cpp): kolejka klawiszy, natychmiastowy timeout peryferiów i DestroyInit bieżącego audio - prywatne listy i metody
 };
 
 #endif /* INC_SILELIS_CODE_MENU_RADIOMENU_H_ */

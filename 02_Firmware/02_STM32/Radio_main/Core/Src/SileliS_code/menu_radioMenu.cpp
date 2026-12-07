@@ -18,6 +18,7 @@
 #include <SileliS_code/menu_radioMenu_periphery_middle.h>
 #include <SileliS_code/menu_radioMenu_periphery_bass.h>
 #include <SileliS_code/menu_radioMenu_periphery_subwoofer.h>
+#include <SileliS_code/device_powerOff.h>	//radioPowerOff() - długie puszczenie POWER
 #include <SileliS_code/menu_radioMenu_periphery_lhBoost.h>
 #include <SileliS_code/menu_radioMenu_periphery_leftRight.h>
 #include <SileliS_code/menu_radioMenu_periphery_frontRear.h>
@@ -301,10 +302,7 @@ void radioMenu::menuFunction_equButShortPressed(void) {
 
 
 void radioMenu::menuFunction_volButLongRelease(void){
-	pPrintf->feedPrintf("%s Dorobic power off radio",
-			this->radioMainMenu->getCurrentNodeTag());
-	vTaskDelay(pdMS_TO_TICKS(2000));
-	assert(0);
+	radioPowerOff(this, "POWER long press");	//cała procedura w device_powerOff.cpp; przy poprawnym wyłączeniu nie wraca (zasilanie znika)
 }
 
 void radioMenu::menuFunction_volIncrement(void){

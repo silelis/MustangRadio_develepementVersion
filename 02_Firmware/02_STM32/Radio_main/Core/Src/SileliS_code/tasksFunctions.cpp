@@ -210,6 +210,25 @@ static void i2cLinkSupervisor(void *pNothing) {
 	}
 }
 
+/********************************************************************
+ * @brief  Stan łącza z ESP32 dla modułów spoza tasksFunctions.cpp
+ *
+ * Wskaźnik pESP32Link zostaje prywatny (static) - inne moduły pytają
+ * o stan łącza tylko przez tę funkcję.
+ *
+ * @param  NONE
+ *
+ * @return [bool]
+ * @retval [true] łącze z ESP32 UP
+ * @retval [false] łącze DOWN albo obiekt łącza jeszcze nieutworzony
+ * 			(start radia, przed initTaskFunctions())
+ *
+ * @note   Bezpieczne z dowolnego tasku (esp32Link::isUp - grupa zdarzeń).
+ *******************************************************************/
+bool isEsp32LinkUp(void) {
+	return (pESP32Link != nullptr) && pESP32Link->isUp();
+}
+
 static void initTaskFunctions(void) {
 
 	//pi2cMaster tworzony wcześniej - w startUpTask_initTaskFunctions() (potrzebny do pingu ESP32 przed startem)

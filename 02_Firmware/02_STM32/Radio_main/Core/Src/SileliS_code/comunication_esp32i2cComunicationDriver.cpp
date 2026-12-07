@@ -453,6 +453,7 @@ enum esp32_i2cComunicationDriver::i2cReceiveStates esp32_i2cComunicationDriver::
 
 #include <SileliS_code/menu_radioMenu.h>
 #include <SileliS_code/device_btAudio.h>
+#include <SileliS_code/device_powerOff.h>	//isRadioPowerOffInProgress() - klawisze odrzucane w trakcie wyłączania
 
 extern radioMenu *pRadioMenu;		//from tasksFunctions.cpp
 extern btAudioDevice *pBtAudio;		//from tasksFunctions.cpp
@@ -460,6 +461,10 @@ namespace parserFunction {
 void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame) {
 	if (pRadioMenu == nullptr) {	//radioMenu tworzone w initTaskFunctions() PO tasku parsera (konstruktor startuje urządzenie -> LED przez kolejkę TX) - klawisz z czasu startu odrzucony; pData zwalnia task parsera
 		pPrintf->feedPrintf("parserFunction: keyboard frame dropped - radioMenu not created yet.");
+		return;
+	}
+	if (isRadioPowerOffInProgress()) {	//task menu w radioPowerOff() - nie wróci do kolejki; bez czekania do 700 ms na pełnej kolejce; pData zwalnia task parsera
+		pPrintf->feedPrintf("parserFunction: keyboard frame dropped - power off in progress.");
 		return;
 	}
 	pRadioMenu->queueRadioMenuKbrdSend(kbrdFrame->keyboardData.array);
@@ -491,7 +496,7 @@ void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame) {
  * 			nic nie robi; konstruktor menu i tak inicjuje urządzenie.
  *******************************************************************/
 void esp32LinkUpToRadioMenu(void) {
-	if (pRadioMenu == nullptr) {
+	if ((pRadioMenu == nullptr) || isRadioPowerOffInProgress()) {	//power off w toku - ReturnInit niepotrzebny, menu go już nie obsłuży
 		return;
 	}
 	keyboardUnion linkRestoredKey = { ESP32_LINK_RESTORED };
