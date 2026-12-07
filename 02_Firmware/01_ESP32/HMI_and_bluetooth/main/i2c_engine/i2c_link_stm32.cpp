@@ -8,6 +8,11 @@
  *---------------------------------------------------------------*/
 #include "i2c_link_stm32.h"
 #include "i2c_engine_slave.h"	// transport: i2cSendDataToTransisionQueue()
+#include "bt_audio/bt_audio.h"	// bt_audio_sink::i2sHighImpedanceEnabled() - high-Z pinów I2S przy DOWN (setDown)
+#include "Leds/Leds_backlight.h"	// LEDS_BACKLIGHT - kolejka taska diod (karuzela DOWN, downLedsTask)
+
+extern LEDS_BACKLIGHT *pLedDisplay;			// tasksFunctionsLeds.cpp - obiekt diod (tworzony PO stm32Link - używany dopiero w DOWN po UP)
+extern TaskHandle_t handlerTask_ledDisplay;	// app_main.cpp - task diod (humanMahineDisplayLeds), wznawiany po włożeniu ramki
 #include "assert.h"
 #include <stdio.h>
 #include <string.h>
@@ -40,6 +45,8 @@ stm32Link::stm32Link(i2cEngin_slave *pointer_to_i2cSlave)
 	this->i2cLink.keepaliveTimer = xTimerCreate("linkKeepalive", pdMS_TO_TICKS(I2C_LINK_KEEPALIVE_TIMEOUT_MS),
 			pdFALSE, this, stm32Link::keepaliveTimeoutCallback);	// jednorazowy; ID = this (callback statyczny); startuje dopiero przy pierwszym SYNC
 	configASSERT(this->i2cLink.keepaliveTimer);
+	BaseType_t taskCreated = xTaskCreate(stm32Link::downLedsTask, "linkDownLeds", 2048, this, tskIDLE_PRIORITY + 1, nullptr);	// karuzela DOWN na diodach (S4b2); operacja poza makrem asercji
+	configASSERT(taskCreated == pdPASS);
 }
 
 /*---------------------------------------------------------------
@@ -374,8 +381,14 @@ void stm32Link::keepaliveTimeoutCallback(TimerHandle_t timer)
  * Przejście łącza w DOWN (kasuje bit I2C_LINK_UP_BIT). Log tylko
  * przy zmianie UP -> DOWN. Bezpieczne z dowolnego tasku (grupa
  * zdarzeń).
- * todo (S4b1a): od razu high-Z pinów I2S + BT Off - ochrona wspólnej
- *       szyny I2S -> DAC (KONTEKST_BLUETOOTH.md, 1.0).
+ * Od razu high-Z pinów I2S (S4b1a): ochrona wspólnej szyny I2S -> DAC
+ * - STM32 mógł się podnieść / działać dalej i przełączyć na INNE
+ * źródło nadające po I2S (KONTEKST_BLUETOOTH.md, 1.0). Statyczna
+ * metoda bt_audio_sink - gpio_config, bezpieczne z dowolnego tasku;
+ * ramka stanu pinów do STM32 odpada na bramce (łącze już DOWN).
+ * Piny I2S włącza ponownie TYLKO STM32 (BT On w ReturnInit - wątek BT,
+ * krok B2); do tego czasu po powrocie łącza BT zostaje wyciszony.
+ * todo (wątek BT, B2): także BT Off (A2DP) - przez task BT, nie tutaj.
  * Parameters:
  * const char *reason - przyczyna (do logu)
  * Returns:
@@ -387,5 +400,72 @@ void stm32Link::setDown(const char *reason)
 	{
 		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
 		printf("%s link DOWN (%s)\n", this->TAG, reason);
+		bt_audio_sink::i2sHighImpedanceEnabled(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);	// ochrona wspólnej szyny I2S -> DAC: STM32 mógł przełączyć się na inne źródło I2S (KONTEKST_BLUETOOTH.md, 1.0); BT Off (A2DP) - wątek BT (B2)
+	}
+}
+
+/*---------------------------------------------------------------
+ * Kolory diody error w karuzeli DOWN (downLedsTask): R -> G -> B ->
+ * biały -> R ... Jasność jak domyślny kolor błędu w tasku diod (128).
+ *---------------------------------------------------------------*/
+static const ws2812Color downCarouselColors[] = {
+	{128, 0, 0}, {0, 128, 0}, {0, 0, 128}, {128, 128, 128}
+};
+
+/*---------------------------------------------------------------
+ * Task sygnalizacji utraty łącza na diodach - karuzela DOWN (S4b2).
+ * Co I2C_LINK_DOWN_CAROUSEL_STEP_MS: jeśli łącze DOWN PO wcześniejszym
+ * UP (utrata łącza) - ramka LED do kolejki taska diod (jak parser przy
+ * I2C_COMMAND_GROUP_LEDS): source i equaliser ZGASZONE (diody audio /
+ * peryferiów gasną przy pierwszej ramce i takie zostają - jedna ramka
+ * zawsze ustawia wszystkie 3 diody), error = kolejny kolor karuzeli
+ * (primary == secondary - bez mrugania).
+ * Przy UP nic - diody audio / peryferiów zapala ReturnInit ze STM32
+ * (STM32 wysyła ramki LED dopiero po SYNC_ACK, więc ostatnia ramka
+ * karuzeli trafia do kolejki diod PRZED nimi).
+ * Przy starcie ESP32 (DOWN przed pierwszym SYNC) karuzela działa od
+ * utworzenia obiektu diod do pierwszego SYNC - zamiast stałej czerwonej
+ * diody error z taska diod; widać, że ESP32 czeka na STM32.
+ * Task, a nie timer FreeRTOS: wkładanie do kolejki diod może czekać do
+ * 700 ms (QueueSend) - w callbacku timera zablokowałoby task timerów
+ * (także timer keep-alive).
+ * pData ramki: alokowane tutaj (char[]), zwalnia task diod po odczycie
+ * (QueueDeleteDataFormI2cParsingTask), przy pełnej kolejce - QueueSend.
+ * Parameters:
+ * void *thisLink - obiekt stm32Link
+ * Returns:
+ * NONE (task nie kończy się)
+ *---------------------------------------------------------------*/
+void stm32Link::downLedsTask(void *thisLink)
+{
+	stm32Link *link = static_cast<stm32Link *>(thisLink);
+	uint8_t colorIndex = 0;
+	for (;;)
+	{
+		vTaskDelay(pdMS_TO_TICKS(I2C_LINK_DOWN_CAROUSEL_STEP_MS));
+		if (link->isUp() || (pLedDisplay == nullptr) || (handlerTask_ledDisplay == nullptr))	// UP / diody jeszcze nie utworzone (start) - bez karuzeli; łącze DOWN - także przy starcie, do pierwszego SYNC (zamiast stałej czerwonej diody error)
+		{
+			colorIndex = 0;	// kolejna utrata łącza zaczyna od czerwonego
+			continue;
+		}
+		i2cFrame_hmiLeds ledsFrame = {};	// source i equaliser = 0 (zgaszone)
+		ledsFrame.i2cframeCommandHeader.commandGroup = I2C_COMMAND_GROUP_LEDS;
+		ledsFrame.i2cframeCommandHeader.dataSize = sizeof(i2cFrame_hmiLeds);
+		ledsFrame.ledsData.errorLed.primary = downCarouselColors[colorIndex];
+		ledsFrame.ledsData.errorLed.secondary = downCarouselColors[colorIndex];	// primary == secondary - bez mrugania
+		colorIndex = (colorIndex + 1) % (sizeof(downCarouselColors) / sizeof(downCarouselColors[0]));
+
+		i2cFrame_transmitQueue ledsQueueItem;
+		ledsQueueItem.pData = new (std::nothrow) char[sizeof(i2cFrame_hmiLeds)];	// char[] - zasada alokacji pData (comunicationProtocol.h)
+		assert(ledsQueueItem.pData);
+		if (ledsQueueItem.pData == nullptr)
+		{
+			continue;
+		}
+		memcpy(ledsQueueItem.pData, &ledsFrame, sizeof(i2cFrame_hmiLeds));
+		ledsQueueItem.dataSize = sizeof(i2cFrame_hmiLeds);
+		pLedDisplay->QueueSendDataToLedTask(&ledsQueueItem);	// jak parser przy I2C_COMMAND_GROUP_LEDS; pełna kolejka - QueueSend zwalnia pData
+		pLedDisplay->blinkTimeMultiplierSetMaxValue();	// przerwanie ewentualnej pętli mrugania
+		vTaskResume(handlerTask_ledDisplay);
 	}
 }

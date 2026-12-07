@@ -21,6 +21,7 @@
 #include "common/comunicationProtocol/comunicationLink.h"		// opis mechanizmu, I2C_LINK_UP_BIT
 
 #define I2C_LINK_DROPPED_LOG_PERIOD_MS	1000		// [ms] bramka łącza: podsumowanie odrzuconych ramek na UART najwyżej raz na ten okres
+#define I2C_LINK_DOWN_CAROUSEL_STEP_MS	500			// [ms] karuzela DOWN (downLedsTask): co tyle zmiana koloru diody error (R -> G -> B -> biały)
 #define I2C_LINK_KEEPALIVE_TIMEOUT_MS	5000		// [ms] brak SYNC / KEEPALIVE od STM32 przez ten czas -> łącze DOWN (STM32 wysyła KEEPALIVE co I2C_LINK_SYNC_PERIOD_MS = 1 s - 5 braków, jak po stronie STM32)
 
 class i2cEngin_slave;	// transport (i2c_engine_slave.h) - tylko wskaźnik, include w .cpp
@@ -74,4 +75,5 @@ private:
 	void setDown(const char *reason);	// przejście łącza w DOWN (brak KEEPALIVE od STM32) - log tylko przy zmianie stanu
 	void keepaliveTimerRestart(void);	// start / restart timera keep-alive (handleSync, handleKeepalive)
 	static void keepaliveTimeoutCallback(TimerHandle_t timer);	// upływ timera keep-alive (task timerów FreeRTOS) -> setDown
+	static void downLedsTask(void *thisLink);	// task karuzeli DOWN na diodach (S4b2): source / equaliser zgaszone, error R -> G -> B -> biały (opis w .cpp)
 };

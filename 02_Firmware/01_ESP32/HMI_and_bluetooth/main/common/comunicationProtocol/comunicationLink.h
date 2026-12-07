@@ -108,7 +108,11 @@
  *     timer w stm32Link) -> DOWN: bramka odrzuca klawisze, długie
  *     POWER -> lokalny power off (powerOff.cpp, MCP23008 GP1) - tylko
  *     na żądanie użytkownika, ESP32 nigdy nie wyłącza się sam;
- *     (S4b1a) high-Z I2S + BT Off, (S4b2) karuzela na 3. diodzie.
+ *     od razu high-Z pinów I2S (ochrona szyny I2S -> DAC; BT Off -
+ *     wątek BT); karuzela na diodach (stm32Link::downLedsTask, co
+ *     I2C_LINK_DOWN_CAROUSEL_STEP_MS): source / equaliser zgaszone,
+ *     error R -> G -> B -> biały - przy każdym DOWN, także od startu
+ *     ESP32 do pierwszego SYNC; po UP diody zapala ReturnInit ze STM32.
  *     SYNC od STM32 -> UP.
  *
  * 6. CO SIĘ DZIEJE W STANIE DOWN
