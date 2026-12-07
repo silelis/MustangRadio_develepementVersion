@@ -23,6 +23,7 @@
 #define I2C_LINK_DROPPED_LOG_PERIOD_MS	1000		// [ms] bramka łącza: podsumowanie odrzuconych ramek na UART najwyżej raz na ten okres
 #define I2C_LINK_DOWN_CAROUSEL_STEP_MS	500			// [ms] karuzela DOWN (downLedsTask): co tyle zmiana koloru diody error (R -> G -> B -> biały)
 #define I2C_LINK_KEEPALIVE_TIMEOUT_MS	5000		// [ms] brak SYNC / KEEPALIVE od STM32 przez ten czas -> łącze DOWN (STM32 wysyła KEEPALIVE co I2C_LINK_SYNC_PERIOD_MS = 1 s - 5 braków, jak po stronie STM32)
+#define I2C_LINK_TX_ERRORS_TO_DOWN		7			// S4b3a: tyle błędów / timeoutów wysyłki do STM32 z rzędu -> łącze DOWN (STM32 nie czyta ramek ESP32, choć KEEPALIVE dochodzi) -> resync; bez powrotu: STM32 power off po 30 s (Release), ESP32 karuzela + power off na długie POWER
 
 class i2cEngin_slave;	// transport (i2c_engine_slave.h) - tylko wskaźnik, include w .cpp
 
@@ -49,8 +50,8 @@ public:
 	bool isUp(void);			// true: łącze ze STM32 UP (bit I2C_LINK_UP_BIT)
 	void waitForUp(void);		// task śpi, aż łącze ze STM32 będzie UP (np. start BT w app_main)
 	void reportDroppedFrame(uint8_t frameGroup);	// bramka transportu odrzuciła ramkę (łącze DOWN) - licznik + podsumowanie co I2C_LINK_DROPPED_LOG_PERIOD_MS
-	void reportTxSuccess(void);	// udana wysyłka do STM32 - koniec serii błędów
-	uint8_t reportTxError(void);	// timeout / błąd wysyłki do STM32 - zwraca liczbę błędów z rzędu (do logu transportu); dziś tylko log, S4b3: >= I2C_LINK_TX_ERRORS_TO_DOWN -> DOWN
+	void reportTxSuccess(const void *frame, size_t frameSize);	// udana wysyłka do STM32 (STM32 odczytał ramkę) - koniec serii błędów; odczytany SYNC_ACK przy syncAckPending -> UP (opis w .cpp)
+	uint8_t reportTxError(void);	// timeout / błąd wysyłki do STM32 - zwraca liczbę błędów z rzędu (do logu transportu); >= I2C_LINK_TX_ERRORS_TO_DOWN -> DOWN
 	static bool isKeepaliveFrame(const void *frame, size_t frameSize);	// ramka SYSTEM KEEPALIVE / KEEPALIVE_ACK - pomijana w logach DIAG (opis w .cpp)
 
 private:
@@ -59,7 +60,8 @@ private:
 		uint16_t ownBootId = 0;		// boot ID ESP32 - esp_random() w konstruktorze, stały do restartu
 		uint16_t peerBootId = 0;	// boot ID STM32 z ostatniego SYNC (0 = jeszcze nieznany)
 		EventGroupHandle_t linkEvents = nullptr;	// stan łącza: bit I2C_LINK_UP_BIT (DOWN = bit skasowany) - tworzona w konstruktorze
-		uint8_t txErrorsInRow = 0;			// kolejne błędy/timeouty wysyłki do STM32 (zerowany po udanej wysyłce); dziś tylko log, S4b3: podstawa przejścia w DOWN (STM32 nie czyta ramek ESP32)
+		uint8_t txErrorsInRow = 0;			// kolejne błędy/timeouty wysyłki do STM32 (zerowany po udanej wysyłce); >= I2C_LINK_TX_ERRORS_TO_DOWN -> DOWN (STM32 nie czyta ramek ESP32)
+		volatile bool syncAckPending = false;	// S4b3a: SYNC odebrany w DOWN, SYNC_ACK wysłany - UP dopiero po ODCZYCIE SYNC_ACK przez STM32 (reportTxSuccess); task parsera ustawia, task wysyłki kasuje
 		uint16_t droppedFrames = 0;			// ramki odrzucone przez bramkę (łącze DOWN) od ostatniego podsumowania na UART
 		uint8_t droppedLastGroup = 0;		// commandGroup ostatniej odrzuconej ramki (do podsumowania)
 		TickType_t droppedLogTick = 0;		// tick ostatniego podsumowania odrzuconych ramek

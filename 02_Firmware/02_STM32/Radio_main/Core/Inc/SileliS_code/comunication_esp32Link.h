@@ -52,6 +52,8 @@ private:
 		volatile uint16_t peerBootId = 0;	//boot ID ESP32 z ostatniego poprawnego SYNC_ACK (0 = jeszcze nieznany); volatile - pisany przez task parsera, czytany przez task i2cLink
 		EventGroupHandle_t linkEvents = nullptr;	//stan łącza: bit I2C_LINK_UP_BIT (DOWN = bit skasowany) - tworzona w konstruktorze; operacje bezpieczne między taskami
 		volatile uint8_t keepaliveMisses = 0;		//KEEPALIVE z rzędu bez KEEPALIVE_ACK: task i2cLink zwiększa (supervise), task parsera zeruje (handleKeepaliveAck); utracone zerowanie = 1 brak więcej - bez znaczenia przy progu
+		volatile TickType_t downSinceTick = 0;		//S4c: tick wejścia w DOWN (konstruktor - start radia, setDown - przejście UP -> DOWN); pisany z tasków TX/RX/parsera/i2cLink, czytany przez task i2cLink (supervise) - zapis 32 bit atomowy
+		volatile bool powerOffRequested = false;	//S4c: akcja po I2C_LINK_DOWN_TO_POWER_OFF_MS wykonana w tym okresie DOWN (raz); zerowana przy wejściu w DOWN
 	};
 	const char *TAG = "ESP32 link log:";
 	i2cLinkControl i2cLink;							//stan łącza z esp32
@@ -61,6 +63,7 @@ private:
 	BaseType_t sendSystemFrame(uint8_t systemSubcommand);	//wysyła do esp32 ramkę SYSTEM z danymi łącza (SYNC, KEEPALIVE) przez kolejkę TX
 	void handleSyncAck(i2cFrame_system *systemFrame);		//SYSTEM_I2C_SYNC_ACK - zapamiętanie boot ID esp32, przejście w UP, odtworzenie stanu bieżącego urządzenia
 	void handleKeepaliveAck(i2cFrame_system *systemFrame);	//SYSTEM_I2C_KEEPALIVE_ACK - zerowanie braków, wykrycie restartu esp32
+	void checkDownTooLong(void);	//S4c: łącze DOWN dłużej niż I2C_LINK_DOWN_TO_POWER_OFF_MS -> Debug: log, Release: zlecenie power off (opis w .cpp)
 };
 
 #endif /* INC_SILELIS_CODE_COMUNICATION_ESP32LINK_H_ */

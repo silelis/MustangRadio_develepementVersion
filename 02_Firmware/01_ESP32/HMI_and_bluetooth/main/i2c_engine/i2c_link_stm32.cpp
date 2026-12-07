@@ -96,7 +96,9 @@ void stm32Link::SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
  *     zrestartował (dziś tylko log; S4b: migawka stanu BT),
  *  3. zapamiętanie boot ID STM32,
  *  4. przy łączu DOWN: podsumowanie odrzuconych ramek, zerowanie
- *     liczników, przejście w UP (budzi taski czekające w waitForUp),
+ *     liczników, syncAckPending (S4b3a) - przejście w UP dopiero, gdy
+ *     STM32 ODCZYTA SYNC_ACK (reportTxSuccess; budzi taski czekające w
+ *     waitForUp) - łącze działa w obie strony,
  *  5. odpowiedź SYNC_ACK (echoBootId = boot ID z SYNC).
  * Opis mechanizmu: comunicationLink.h, pkt 5.
  * Parameters:
@@ -117,10 +119,9 @@ void stm32Link::handleSync(i2cFrame_system *systemFrame)
 	if (this->isUp() == false)
 	{
 		this->printDroppedSummary();	// reszta ramek odrzuconych w stanie DOWN
-		this->i2cLink.txErrorsInRow = 0;	// nowa sesja łącza - błędy wysyłki z poprzedniej nie liczą się do przejścia w DOWN (S4b)
+		this->i2cLink.txErrorsInRow = 0;	// nowa sesja łącza - błędy wysyłki z poprzedniej nie liczą się do przejścia w DOWN
 		this->i2cLink.droppedLastGroup = 0;	// porządek - podsumowanie odrzuconych ramek wypisane wyżej
-		xEventGroupSetBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);	// pierwszy SYNC = łącze UP (budzi taski czekające w waitForUp, np. start BT)
-		printf("%s link UP\n", this->TAG);
+		this->i2cLink.syncAckPending = true;	// UP dopiero, gdy STM32 ODCZYTA SYNC_ACK (reportTxSuccess) - łącze działa w obie strony; inaczej przy "STM32 nie czyta" łącze skakałoby DOWN/UP co SYNC
 	}
 	this->keepaliveTimerRestart();	// STM32 żyje - odliczanie I2C_LINK_KEEPALIVE_TIMEOUT_MS od nowa
 	this->sendSystemFrame(SYSTEM_I2C_SYNC_ACK, senderBootId);
@@ -269,23 +270,44 @@ void stm32Link::printDroppedSummary(void)
 
 /*---------------------------------------------------------------
  * Udana wysyłka ramki do STM32 (i2cSlaveTransmit,
- * packageDataTransmited) - koniec serii błędów wysyłki.
+ * packageDataTransmited - STM32 ODCZYTAŁ ramkę): koniec serii błędów
+ * wysyłki. Jeśli to SYNC_ACK, a łącze czeka na jego odczyt
+ * (syncAckPending, ustawiane w handleSync przy DOWN) - przejście w UP:
+ * łącze działa w obie strony (budzi taski czekające w waitForUp, np.
+ * start BT; zatrzymuje karuzelę DOWN).
  * Parameters:
- * NONE
+ * const void *frame - wysłana ramka (pData; zwalnia wywołujący PO
+ *		powrocie)
+ * size_t frameSize - jej długość
  * Returns:
  * NONE
  *---------------------------------------------------------------*/
-void stm32Link::reportTxSuccess(void)
+void stm32Link::reportTxSuccess(const void *frame, size_t frameSize)
 {
 	this->i2cLink.txErrorsInRow = 0;
+	if (this->i2cLink.syncAckPending && (frame != nullptr) && (frameSize == sizeof(i2cFrame_system)))
+	{
+		const i2cFrame_system *systemFrame = (const i2cFrame_system *)frame;
+		if ((systemFrame->i2cframeCommandHeader.commandGroup == I2C_COMMAND_GROUP_SYSTEM) &&
+			(systemFrame->systemData.systemSubcommand == SYSTEM_I2C_SYNC_ACK))
+		{
+			this->i2cLink.syncAckPending = false;
+			xEventGroupSetBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
+			printf("%s link UP (SYNC_ACK read by STM32)\n", this->TAG);
+		}
+	}
 }
 
 /*---------------------------------------------------------------
  * Timeout / błąd wysyłki ramki do STM32 (i2cSlaveTransmit:
  * timeoutInTransmition / errorInTransmition - STM32 zatrzymany,
- * restartuje się, nie złapał impulsu INT). Zwiększa licznik błędów
- * z rzędu. Dziś tylko do logu transportu; w S4b3 próg
- * I2C_LINK_TX_ERRORS_TO_DOWN -> łącze DOWN (STM32 nie czyta ramek ESP32).
+ * restartuje się, nie złapał impulsu INT, nie czyta). Zwiększa licznik
+ * błędów z rzędu (log robi transport). Po I2C_LINK_TX_ERRORS_TO_DOWN
+ * błędach przy łączu UP - DOWN: działa tylko kierunek STM32 -> ESP32
+ * (KEEPALIVE dochodzi, więc timer keep-alive tego nie wykryje).
+ * Powrót: SYNC -> SYNC_ACK ODCZYTANY przez STM32 -> UP. Bez powrotu:
+ * STM32 power off po 30 s DOWN (Release), ESP32 karuzela + power off
+ * na długie POWER.
  * Parameters:
  * NONE
  * Returns:
@@ -293,7 +315,14 @@ void stm32Link::reportTxSuccess(void)
  *---------------------------------------------------------------*/
 uint8_t stm32Link::reportTxError(void)
 {
-	this->i2cLink.txErrorsInRow++;
+	if (this->i2cLink.txErrorsInRow < UINT8_MAX)
+	{
+		this->i2cLink.txErrorsInRow++;
+	}
+	if (this->i2cLink.txErrorsInRow >= I2C_LINK_TX_ERRORS_TO_DOWN)
+	{
+		this->setDown("STM32 not reading ESP32 frames");	// log tylko przy zmianie UP -> DOWN
+	}
 	return this->i2cLink.txErrorsInRow;
 }
 

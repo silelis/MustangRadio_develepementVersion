@@ -99,7 +99,11 @@
  *   - start: DOWN; start BT czeka na UP (stm32Link::waitForUp w
  *     app_main).
  *   - SYNC: zapamiętuje boot ID STM32 (inny niż zapamiętany = STM32
- *     się zrestartował), przechodzi w UP, odpowiada SYNC_ACK.
+ *     się zrestartował), odpowiada SYNC_ACK; w UP przechodzi dopiero,
+ *     gdy STM32 ODCZYTA SYNC_ACK (S4b3a - łącze działa w obie strony).
+ *   - I2C_LINK_TX_ERRORS_TO_DOWN (7) błędów / timeoutów wysyłki do
+ *     STM32 z rzędu -> DOWN ("STM32 not reading ESP32 frames"; KEEPALIVE
+ *     dochodzi, ale STM32 nie czyta ramek ESP32) -> resync jak wyżej.
  *   - KEEPALIVE: odpowiada KEEPALIVE_ACK (z własnym boot ID) - przy
  *     UP i po starcie ESP32; w DOWN po utracie łącza NIE odpowiada:
  *     STM32 (np. wznowiony po zatrzymaniu, dla niego łącze UP) po
@@ -120,7 +124,10 @@
  *  - Bramki (po jednej na kierunek i stronę, w klasach transportu):
  *    przechodzą tylko ramki SYSTEM. STM32: masterTransmitData()
  *    (wysyłka) i parseReceivedData() (odbiór); ESP32:
- *    i2cSendDataToTransisionQueue() (wysyłka). Odrzucona ramka NIE
+ *    i2cSendDataToTransisionQueue() (wkładanie do kolejki TX) ORAZ
+ *    i2cSlaveTransmit() (wyjmowanie z kolejki - ramki włożone jeszcze
+ *    przy UP nie blokują SYNC_ACK timeoutami i nie docierają do STM32
+ *    jako "spóźnione" klawisze po powrocie łącza). Odrzucona ramka NIE
  *    jest kolejkowana na później - stan (diody, silnik, BT) jest
  *    odtwarzany w całości po UP, więc stare ramki nie są potrzebne.
  *  - pData odrzuconych ramek (bez wycieków, bez podwójnego zwolnienia):
@@ -156,8 +163,11 @@
  *  - programowanie / restart ESP32 z zakłóceniami: NACK albo śmieci
  *    -> DOWN bez assert; SYNC co 1 s, aż ESP32 wstanie.
  *  - ESP32 zawieszony: 5 braków KEEPALIVE_ACK (~5 s) -> DOWN;
- *    (krok S4c) STM32 po dłuższym DOWN - akcja ostateczna (Release:
- *    power off PA0, docelowo najpierw reset ESP32 linią GPIO).
+ *    STM32 po I2C_LINK_DOWN_TO_POWER_OFF_MS (30 s) nieprzerwanego DOWN
+ *    (esp32Link::checkDownTooLong): Debug (#ifdef DEBUG) - tylko log;
+ *    Release - klawisz wirtualny ESP32_LINK_LOST_POWER_OFF -> task menu
+ *    -> radioPowerOff() (PA0). Bez resetów MCU (decyzja 2026-12-07) -
+ *    synchronizacja wystarcza.
  *  - STM32 zatrzymany i wznowiony (debugger, chwilowe zawieszenie):
  *    ESP32 po 5 s -> DOWN; STM32 po wznowieniu wysyła KEEPALIVE, ESP32
  *    nie odpowiada -> STM32 po 5 brakach DOWN -> SYNC -> UP po obu

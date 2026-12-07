@@ -1,0 +1,43 @@
+# KONTEKST: Mustang Radio – NVS / zapisywanie ustawień radia (w tym reset do ustawień fabrycznych)
+
+> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_MUSTANG_RADIO.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32 – sekcje BIEŻĄCE / ZROBIONE). Zasady pracy z głównego pliku obowiązują także tutaj.
+> Utworzony 2026-12-07 na prośbę użytkownika. Wątek NIE jest jeszcze rozpoczęty – plik zbiera stan i miejsca w kodzie, które czekają na ten wątek.
+
+---
+
+## 1. STAN (2026-12-07)
+
+### 1.1 Reset do ustawień fabrycznych – NIE WDROŻONY (tylko `assert`)
+- **STM32:** `radioMenu::menuFunction_resetToDefaultLongPress()` (`Core/Src/SileliS_code/menu_radioMenu.cpp`, ~326) – dziś tylko log `Dorobic reset do ustawien fabrycznych` + `vTaskDelay(2000)` + **`assert(0)`** (zatrzymuje task menu STM32).
+  - Wywołanie: klawisz `RESET_TO_DEFAULT` = `BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED` = **`{'b', 0xa3}`** – przytrzymanie naraz BUT2 + BUT3 + BUT4 + EQ i puszczenie po long press (`menu_bindKeyboardToFunction_buttonDefinitions.h`), bindowany w konstruktorze `radioMenu`.
+  - **Decyzja użytkownika 2026-12-07: zostaje `assert` do czasu wdrożenia zapisu ustawień** (EEPROM 24C16 po stronie STM32 / NVS ESP32) – wtedy prawdziwy reset do ustawień fabrycznych.
+- **ESP32 – ścieżka awaryjna (istnieje):** `keyboardQueueParameters_isEmergencyResetRequired()` (`main/tasksFunctions/tasksFunctions.cpp`) – gdy klawisza nie da się wysłać do STM32 (np. łącze DOWN), ta sama kombinacja `{'b', 0xa3}` → `pSTORAGE->CAUTION_NVS_ereaseAndInit(10)` (kasuje NVS ESP32, log `Emergency NVS reset`, `Please restart device`). Przy łączu UP kombinacja idzie do STM32 (→ dziś `assert`).
+
+### 1.2 Zapis ustawień przy power off – `todo` (S4a)
+- STM32 `radioPowerOff()` (`Core/Src/SileliS_code/device_powerOff.cpp`), sekcja 2: przy łączu UP (`isEsp32LinkUp()`) – `todo: przesłanie danych do zapisu w NVS ESP32 (komenda do ustalenia)` + `todo: detekcja, że ESP32 zapisał NVS (potwierdzenie od ESP32)`. Dziś pusty blok `if`.
+- ESP32 `radioPowerOff()` (`main/powerOff/powerOff.cpp`) – `todo: przy łączu DOWN NVS ESP32 zapisuje sam ESP32 (bez STM32) – do ustalenia, co zapisywać`.
+
+### 1.3 Protokół I2C – grupa NVS zarezerwowana, nieobsługiwana
+- `I2C_COMMAND_GROUP_NVS 0x02` (`common/comunicationProtocol/comunicationProtocol.h`) – zdefiniowana, brak ramki / podkomend.
+- ESP32 parser (`i2cReceivedDataParser`, `tasksFunctions.cpp` ~644): `case I2C_COMMAND_GROUP_NVS: assert(0);` – **UWAGA (mapa `pData`, `KONTEKST_MUSTANG_RADIO.md`): `pData` NIE jest tu zwalniany** – przy wdrożeniu dodać zwolnienie / przekazanie dalej.
+
+### 1.4 Co już jest zapisywane (ESP32 NVS)
+- Klasa `NVS` (`main/NVSeeprom/NVSeeprom.{h,cpp}`) – `set_/get_` i8…u64, str, blob; `CAUTION_NVS_ereaseAndInit()`.
+- Klucze (`comunicationProtocol.h`): `NVS_KEY_MOTOR_BEGIN_OFFSET {0x01,0x02}`, `NVS_KEY_MOTOR_END_OFFSET {0x01,0x03}` – zakres wskazówki (kalibracja silnika, `tasksFunctionsStepperMotor.cpp`). Zakomentowane: `NVS_KEY_IS_INITIALISED`, `NVS_KEY_BLOB_MotorParameters`.
+- Biblioteka BT (ESP32-A2DP) używa NVS do parowania (po `--erase-all` 2026-12-06: `BT_AV: NVS OPEN ERROR` przy starcie – parowanie od nowa).
+
+### 1.5 STM32 – brak trwałego zapisu
+- Ustawienia radia (bieżące źródło, głośność, EQ, peryferia – `radioMegaStruct`) dziś tylko w RAM. Docelowo EEPROM **24C16** na I2C STM32 (osobny `case` w przyszłym `i2cErrorHandler()` – `KONTEKST_MUSTANG_RADIO.md`, „pełna obsługa błędów I2C”) albo przez ESP32 NVS (komenda `I2C_COMMAND_GROUP_NVS`) – do decyzji użytkownika.
+
+---
+
+## 2. DO USTALENIA przy starcie wątku
+1. Gdzie trzymać ustawienia radia: EEPROM 24C16 (STM32), NVS ESP32 (przez I2C), czy podział (np. ESP32: silnik, BT; STM32: audio / menu).
+2. Co zapisywać i kiedy (power off, zmiana ustawienia z opóźnieniem, oba).
+3. Format komendy `I2C_COMMAND_GROUP_NVS` (podkomendy, potwierdzenie zapisu – STM32 czeka na nie w `radioPowerOff()` zamiast stałego czasu).
+4. Reset do ustawień fabrycznych: co dokładnie kasuje (24C16, NVS ESP32 – czy także parowanie BT i kalibrację silnika), czy z potwierdzeniem użytkownika, co po resecie (restart radia?).
+
+---
+
+## 3. Powiązane miejsca z `assert` zostawione celowo (inne wątki)
+- `radioMenu::menuFunction_volIncrement()` / `menuFunction_volDecrement()` (`menu_radioMenu.cpp` ~312 / ~319) – obrót enkodera VOL = `assert(0)` (zatrzymuje task menu STM32). **Decyzja użytkownika 2026-12-07: zostają do wątku sterownika TDA7419 (procesor audio).**

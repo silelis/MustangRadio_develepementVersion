@@ -583,6 +583,22 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 			case i2cTransmitionState::idle:		
 				if (this->i2cSlaveTransmitDataQueue->QueueReceive(&dataToTransmit, portMAX_DELAY) == pdTRUE)
 				{
+					// DRUGA BRAMKA ŁĄCZA (przy WYJMOWANIU z kolejki) - po co: bramka w i2cSendDataToTransisionQueue() sprawdza stan
+					// łącza tylko przy WKŁADANIU ramki do kolejki. Ramki włożone jeszcze przy UP (np. seria ruchów enkodera) zostają
+					// w kolejce po przejściu w DOWN i bez tej bramki ESP32 próbowałby je wysłać - każda kończy się timeoutem
+					// (tx_timeout_ms = 500 ms), bo STM32 ich nie czyta. Skutki bez niej (test S4b3a 2026-12-07):
+					//  1. SYNC_ACK (potrzebny do powrotu łącza) czeka w kolejce ZA starymi ramkami - do 20 x 500 ms = ~10 s opóźnienia
+					//     synchronizacji,
+					//  2. po powrocie łącza do STM32 trafiają "spóźnione" klawisze sprzed kilku sekund (np. zmiana głośności / menu).
+					// Dlatego w DOWN do STM32 idą tylko ramki SYSTEM (SYNC_ACK, KEEPALIVE_ACK), stare ramki są od razu odrzucane.
+					uint8_t frameGroup = ((i2cFrame_commonHeader *)dataToTransmit.pData)->commandGroup;	// długość >= nagłówek - sprawdzona w i2cSendDataToTransisionQueue()
+					if ((this->pLink->isUp() == false) && (frameGroup != I2C_COMMAND_GROUP_SYSTEM))
+					{
+						delete[] static_cast<char *>(dataToTransmit.pData);	// jedyne zwolnienie pData tej ramki (nie trafia do wysyłki)
+						dataToTransmit.pData = nullptr;
+						this->pLink->reportDroppedFrame(frameGroup);	// licznik + podsumowanie co I2C_LINK_DROPPED_LOG_PERIOD_MS (jak bramka wejściowa)
+						break;	// zostaje idle - następna ramka z kolejki
+					}
 					this->txQuietFrame = stm32Link::isKeepaliveFrame(dataToTransmit.pData, dataToTransmit.dataSize);	// KEEPALIVE_ACK - bez logów DIAG (log tylko przy timeoucie / błędzie)
 					if (!this->txQuietFrame)
 					{
@@ -630,9 +646,9 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 				{
 					printf("%s i2c slave transmit PACKAGE_DATA_TRANSMITED\n", this->TAG);
 				}
+				this->pLink->reportTxSuccess(dataToTransmit.pData, dataToTransmit.dataSize);	// udana wysyłka - koniec serii błędów; odczytany SYNC_ACK -> UP (S4b3a); PRZED zwolnieniem pData (łącze czyta ramkę)
 				delete[] static_cast<char *>(dataToTransmit.pData);
 				dataToTransmit.pData = nullptr;
-				this->pLink->reportTxSuccess();	// udana wysyłka - koniec serii błędów
 				this->i2cTxSlaveState = i2cTransmitionState::idle;
 				break;
 			case i2cTransmitionState::timeoutInTransmition:
