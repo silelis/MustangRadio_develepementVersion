@@ -153,6 +153,9 @@ void radioMenu::createDeviceMenuList_mainMenu(void) {
 	this->appendButtonArrayWithFunctionPointer( { ESP32_LINK_RESTORED },	//klawisz WIRTUALNY (HMI_INPUT_VIRTUAL 'N') - wkłada go parser po przejściu łącza z ESP32 w UP; bindowany raz, jak klawisze głównego menu
 			std::bind(&radioMenu::menuFunction_esp32LinkRestored, this));
 
+	this->appendButtonArrayWithFunctionPointer( { ESP32_LINK_LOST_POWER_OFF },	//klawisz WIRTUALNY (S4c) - wkłada go task i2cLink po I2C_LINK_DOWN_TO_POWER_OFF_MS braku łącza (Release); bindowany raz
+			std::bind(&radioMenu::menuFunction_esp32LinkLostPowerOff, this));
+
 	this->radioMenuButtonsAssignedInMainMenu= true;
 }
 
@@ -375,6 +378,27 @@ void radioMenu::menuFunction_returnForEqualizerMenu(void) {
 void radioMenu::menuFunction_esp32LinkRestored(void) {
 	pPrintf->feedPrintf("%s ESP32 link UP - ReturnInit of current device.", this->TAG);
 	this->curretDevice->execCurrentReturnInit(this);
+}
+
+/********************************************************************
+ * @brief  S4c: power off radia po zbyt długim braku łącza z ESP32
+ * 			(klawisz wirtualny ESP32_LINK_LOST_POWER_OFF)
+ *
+ * Klawisz wkłada task i2cLink (esp32Link::checkDownTooLong, tylko
+ * wersja Release), gdy łącze z ESP32 jest DOWN nieprzerwanie dłużej
+ * niż I2C_LINK_DOWN_TO_POWER_OFF_MS (ESP32 zawieszony / odłączony).
+ * Wykonanie w tasku menu - jak każdy klawisz - ta sama procedura co
+ * długie POWER (radioPowerOff, device_powerOff.cpp); przy łączu DOWN
+ * zapis NVS jest pomijany.
+ *
+ * @param  NONE
+ *
+ * @return NONE - przy działającym sprzęcie nie wraca (zasilanie znika)
+ *
+ * @note   Kontekst: task menu. Bindowana raz w konstruktorze radioMenu.
+ *******************************************************************/
+void radioMenu::menuFunction_esp32LinkLostPowerOff(void) {
+	radioPowerOff(this, "ESP32 link DOWN too long");
 }
 
 void radioMenu::menuFunction_volButShortPressed(void) {

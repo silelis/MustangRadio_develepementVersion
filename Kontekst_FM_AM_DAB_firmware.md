@@ -1,0 +1,55 @@
+# KONTEKST: Mustang Radio – tunery FM / AM / DAB – FIRMWARE (Si468x / TEA5767 / inne – wymienne układy)
+
+> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_MUSTANG_RADIO.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32). Zasady pracy z głównego pliku obowiązują także tutaj.
+> Utworzony 2026-12-07 na prośbę użytkownika (wydzielony z kontekstu audio). Wątek NIE jest jeszcze rozpoczęty – plik zbiera stan, wymagania i pomysł architektury.
+> Powiązane: `KONTEKST_SI468X_POPRAWKI_HW.md` (SPRZĘT modułu Si4689 – schematy KiCad), `KONTEKST_AUDIO_TDA7419.md` (procesor audio – ten sam pomysł wymiennych układów i wspólny plik `radio_audio_peryferia_setup.h`), stary sterownik Si468x (projekt testowy): `02_Firmware/02_STM32/testowe/old/STM32_HAL_si468x-driver-main/Core/Src/Silelis_code/` (`si468xCore`, `si468xFM`, `si468xDAB`, `si468xAM`, `si468x_defines.h`, `RDSDecoder`, `SileliSMemDynamicAlocator`).
+
+---
+
+## 1. STAN (2026-12-07)
+- Menu audio STM32 ma węzły **FM, DAB+, AM** (`menu_radioMenu_audio_fm/dab/am.cpp/.h`) – szkielety (logi `Init` / `ReturnInit` / `DestroyInit`), **bez sterownika tunera**.
+- Sprzęt: moduł **Si4689** (DAB/FM/AM) – przegląd schematów w `KONTEKST_SI468X_POPRAWKI_HW.md`.
+- Stary sterownik Si468x istnieje tylko w projekcie testowym (`testowe/old/...`) – do przeniesienia / przepisania za interfejsem tunera (pkt 3).
+- Ładowanie obrazów Si4689 (~520 kB po I2C ~100 kHz → ~48 s) – uwaga w `KONTEKST_MUSTANG_RADIO.md` sekcja 5: `HOST_LOAD` porcjami, oddawanie mutexu szyny po porcji (szyna wspólna z ESP32 – łącze keep-alive nie może czekać ~48 s), rozważyć 400 kHz lub SPI flash.
+
+---
+
+## 2. WYMAGANIE (użytkownik 2026-12-07): wymienne tunery
+- Tuner wybierany przy kompilacji: **Si4689** (DAB/FM/AM) albo inny z rodziny **Si468x** (x – inny wariant; różne pasma), albo np. **TEA5767 – tylko FM**; docelowo także inne układy.
+- Pomysł użytkownika: **`#define` w `radio_audio_peryferia_setup.h`** (np. `TUNER_SI4689` / `TUNER_SI468x` / `TUNER_TEA5767`) – ten sam plik wybiera procesor audio (`KONTEKST_AUDIO_TDA7419.md`).
+- Różnice między układami (pasma, RDS / DLS, interfejs I2C / SPI, obrazy firmware, adresy) – **do sprawdzenia w kartach katalogowych** (nie z pamięci).
+
+---
+
+## 3. POMYSŁ ARCHITEKTURY (propozycja do uzgodnienia – nic nie jest jeszcze ustalone; sposób wyboru układu – pkt 4.2)
+
+### 3.1 Interfejs tunera + implementacje
+- **Interfejs tunera**: `init()` (np. ładowanie obrazu Si468x), `setBand(FM/DAB/AM)`, `tune()`, `seek()`, `getRds()` / metadane DAB, `getSignalQuality()`, `getCapabilities()` (jakie pasma obsługuje).
+- **Implementacje** – osobne pliki: `tuner_si468x.cpp/.h` (warianty Si468x – parametr / `#define`), `tuner_tea5767.cpp/.h` (tylko FM), kolejne.
+- Wybór w `radio_audio_peryferia_setup.h` (dokładnie jeden tuner, `#error` przy braku / kilku); obiekt tworzony w `initTaskFunctions()` (wzorzec `static` + wskaźnik).
+
+### 3.2 Menu dopasowane do możliwości tunera
+- `createDeviceMenuList_audio()` buduje węzły FM / DAB+ / AM tylko dla pasm, które tuner obsługuje (`getCapabilities()` / `#define`): przy TEA5767 tylko FM; przy wariancie Si468x bez DAB – bez DAB+.
+- Wskazówka (ESP32 – silnik) jako skala częstotliwości / listy stacji – mapowanie do ustalenia.
+
+### 3.3 I2C i obsługa błędów
+- Tuner = osobny `case` adresu w przyszłym `i2cMaster::i2cErrorHandler()` (plan „pełna obsługa błędów I2C”, `KONTEKST_MUSTANG_RADIO.md`).
+- Długie transfery (obrazy Si468x) porcjami, z oddawaniem mutexu szyny – nie blokować łącza z ESP32 (keep-alive co 1 s, DOWN po 5 s, power off po 30 s w Release).
+
+### 3.4 Kolejność kroków (propozycja)
+1. Ustalenia: lista obsługiwanych tunerów; interfejs tunera; wspólny `radio_audio_peryferia_setup.h` (z wątkiem audio).
+2. Przeniesienie / przepisanie sterownika Si468x ze starego projektu za interfejsem; ładowanie obrazów porcjami.
+3. FM → DAB → AM w menu (Init / ReturnInit / DestroyInit węzłów audio), test.
+4. Kolejne implementacje (TEA5767 itd.) – po wybraniu konkretnych układów.
+
+---
+
+## 4. DO USTALENIA przy starcie wątku
+1. Jakie konkretne tunery mają być obsługiwane (karty katalogowe, dostępność).
+2. **SPOSÓB WYBORU UKŁADU – DO POSTANOWIENIA (użytkownik 2026-12-07)** – trzy warianty (można łączyć):
+   - **(a) klasy + dziedziczenie, metody wirtualne** – wspólna klasa bazowa (interfejs), układ = klasa pochodna; menu woła metody przez wskaźnik na bazę. Plus: jeden kod menu dla wszystkich układów, łatwo dodać nowy układ. Minus: narzut wywołań wirtualnych (pomijalny), wszystkie sterowniki w binarce, jeśli wybór w czasie pracy.
+   - **(b) `#define` w `radio_audio_peryferia_setup.h` (wybór przy kompilacji)** – kompilowany tylko wybrany sterownik (`#if` / osobne pliki). Plus: najmniejszy kod, błędy wychodzą przy kompilacji (`#error` przy braku / kilku). Minus: inny sprzęt = inna kompilacja.
+   - **(c) wykrywanie przy starcie – STM32 pinguje adresy I2C** i sam ustala, jakie układy są na płytce (ewentualnie dodatkowo odczyt rejestru ID, gdzie jest). Plus: jedna binarka dla różnych wersji płytki. Minus: wymaga (a) – wszystkie sterowniki w binarce; układy na tym samym adresie trzeba rozróżnić rejestrem ID; brak odpowiedzi = brak układu czy awaria (decyzja: menu bez tej funkcji + log).
+   - Możliwe połączenia: (a)+(b) – interfejs wirtualny, a `#define` wybiera, która klasa pochodna jest kompilowana / tworzona; (a)+(c) – interfejs wirtualny, obiekt tworzony po wykryciu pingiem.
+3. Interfejs Si468x (I2C czy SPI) i sposób ładowania obrazów (z flash STM32 / z zewnętrznej SPI flash).
+4. Mapowanie częstotliwości / stacji na wskazówkę i diody ESP32.

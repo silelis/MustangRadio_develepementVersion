@@ -42,6 +42,7 @@ esp32Link::esp32Link(i2cQueue4DynamicData *pointer_to_transmitQueue,
 	this->i2cLink.ownBootId = this->generateBootId();	//MX_RNG_Init() wywołane w main() przed startem schedulera
 	this->i2cLink.linkEvents = xEventGroupCreate();	//łącze startuje jako DOWN (bit I2C_LINK_UP_BIT skasowany) - UP po pierwszym SYNC_ACK
 	configASSERT(this->i2cLink.linkEvents);
+	this->i2cLink.downSinceTick = xTaskGetTickCount();	//S4c: łącze startuje jako DOWN - liczenie czasu do power off od startu (ESP32 nie odpowiada od początku)
 }
 
 /********************************************************************
@@ -103,6 +104,7 @@ uint16_t esp32Link::generateBootId(void) {
  *******************************************************************/
 void esp32Link::supervise(void) {
 	if (this->isUp() == false) {	//DOWN: SYNC co okres, aż esp32 odpowie SYNC_ACK z tej sesji
+		this->checkDownTooLong();	//S4c: DOWN zbyt długo -> Debug: log, Release: power off
 		this->sendSystemFrame(SYSTEM_I2C_SYNC);
 		return;
 	}
@@ -166,6 +168,8 @@ bool esp32Link::isUp(void) {
 void esp32Link::setDown(const char *reason) {
 	if (this->isUp()) {
 		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
+		this->i2cLink.downSinceTick = xTaskGetTickCount();	//S4c: początek okresu DOWN
+		this->i2cLink.powerOffRequested = false;			//S4c: nowy okres DOWN - akcja po I2C_LINK_DOWN_TO_POWER_OFF_MS jeszcze nie wykonana
 		this->pESP32Driver->discardPendingInterruptRequests();	//zaległe impulsy INT z poprzedniej sesji - do odrzucenia
 		pPrintf->feedPrintf("%s link DOWN (%s)", this->TAG, reason);
 	}
@@ -325,4 +329,46 @@ void esp32Link::handleKeepaliveAck(i2cFrame_system *systemFrame) {
 		return;
 	}
 	this->i2cLink.keepaliveMisses = 0;
+}
+
+/********************************************************************
+ * @brief  S4c: akcja ostateczna przy zbyt długim braku łącza z esp32
+ *
+ * Wołana przez supervise() (task i2cLink, co I2C_LINK_SYNC_PERIOD_MS)
+ * w stanie DOWN. Gdy łącze jest DOWN nieprzerwanie dłużej niż
+ * I2C_LINK_DOWN_TO_POWER_OFF_MS (od startu radia albo od przejścia
+ * UP -> DOWN) - raz na okres DOWN (powerOffRequested):
+ * - wersja Debug (zdefiniowane DEBUG - konfiguracja Debug CubeIDE):
+ *   tylko log - wgrywanie / debugowanie / zatrzymanie esp32 nie
+ *   wyłącza radia,
+ * - inne konfiguracje (Release): log + zlecenie power off - klawisz
+ *   wirtualny ESP32_LINK_LOST_POWER_OFF do kolejki menu
+ *   (parserFunction::esp32LinkLostToRadioMenu); task menu wykona
+ *   radioPowerOff() (stan menu zmienia tylko task menu). Zapis NVS
+ *   pominięty (łącze DOWN), ramki DestroyInit odpadną na bramce.
+ * Czas 30 s: esp32 po restarcie / programowaniu zdąży się zbootować
+ * i odpowiedzieć na SYNC - wtedy łącze UP i licznik od nowa.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Kontekst: task i2cLink. Opis mechanizmu: comunicationLink.h.
+ *******************************************************************/
+void esp32Link::checkDownTooLong(void) {
+	if (this->i2cLink.powerOffRequested) {
+		return;	//akcja w tym okresie DOWN już wykonana
+	}
+	if ((xTaskGetTickCount() - this->i2cLink.downSinceTick) < pdMS_TO_TICKS(I2C_LINK_DOWN_TO_POWER_OFF_MS)) {
+		return;
+	}
+	this->i2cLink.powerOffRequested = true;	//bez resetu ESP32 (decyzja 2026-12-07 - synchronizacja wystarcza)
+#ifdef DEBUG
+	pPrintf->feedPrintf("%s ESP32 link DOWN for %u s - power off SKIPPED (Debug build)", this->TAG,
+			(unsigned int) (I2C_LINK_DOWN_TO_POWER_OFF_MS / 1000));
+#else
+	pPrintf->feedPrintf("%s ESP32 link DOWN for %u s - power off", this->TAG,
+			(unsigned int) (I2C_LINK_DOWN_TO_POWER_OFF_MS / 1000));
+	parserFunction::esp32LinkLostToRadioMenu();
+#endif
 }

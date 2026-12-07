@@ -33,6 +33,7 @@ void bindKeyboardToFunction::buildExecutableButtonsArrayEmpty(void) {
 		//klawisze całego menu - bindowane raz w konstruktorze radioMenu, dlatego w tym bloku (nie czyszczone); liczba pozycji =
 		//EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE (opis i zasady: menu_bindKeyboardToFunction_buttonDefinitions.h)
 		this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 0] = { ESP32_LINK_RESTORED, nullptr };	//łącze z ESP32 UP -> ReturnInit bieżącego urządzenia
+		this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 1] = { ESP32_LINK_LOST_POWER_OFF, nullptr };	//łącze z ESP32 DOWN zbyt długo (S4c, Release) -> radioPowerOff()
 	}
 
 

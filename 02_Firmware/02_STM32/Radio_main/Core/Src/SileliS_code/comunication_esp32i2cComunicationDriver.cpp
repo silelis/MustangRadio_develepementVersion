@@ -503,4 +503,30 @@ void esp32LinkUpToRadioMenu(void) {
 	pRadioMenu->queueRadioMenuKbrdSend(&linkRestoredKey);
 }
 
+/********************************************************************
+ * @brief  S4c: zlecenie power off radia po zbyt długim braku łącza z
+ * 			esp32 (wkłada klawisz wirtualny do menu)
+ *
+ * Wołana z esp32Link::checkDownTooLong() (task i2cLink, tylko wersja
+ * Release). Wkłada klawisz wirtualny ESP32_LINK_LOST_POWER_OFF (kod
+ * HMI_INPUT_VIRTUAL 'N') do kolejki klawiszy radioMenu; task menu
+ * wykona radioMenu::menuFunction_esp32LinkLostPowerOff() ->
+ * radioPowerOff(). Opis mechanizmu: comunicationLink.h.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Kontekst: task i2cLink. queueRadioMenuKbrdSend() czeka do
+ * 			700 ms przy pełnej kolejce menu. Power off już w toku albo
+ * 			brak radioMenu - nic nie robi.
+ *******************************************************************/
+void esp32LinkLostToRadioMenu(void) {
+	if ((pRadioMenu == nullptr) || isRadioPowerOffInProgress()) {
+		return;
+	}
+	keyboardUnion linkLostKey = { ESP32_LINK_LOST_POWER_OFF };
+	pRadioMenu->queueRadioMenuKbrdSend(&linkLostKey);
+}
+
 }
