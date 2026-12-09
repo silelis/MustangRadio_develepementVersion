@@ -48,6 +48,8 @@ public:
 	stm32Link(i2cEngin_slave *pointer_to_i2cSlave);
 	void SystemFrameParser(i2cFrame_transmitQueue *systemFrameData);	// ramki I2C_COMMAND_GROUP_SYSTEM od STM32 (po CRC) - switch po podkomendzie
 	bool isUp(void);			// true: łącze ze STM32 UP (bit I2C_LINK_UP_BIT)
+	void reportRxCrcOk(void);		// S4b3b: ramka od STM32 z poprawnym CRC - zerowanie licznika błędów CRC z rzędu
+	void reportRxCrcError(void);	// S4b3b: ramka od STM32 z błędnym CRC - log z licznikiem; I2C_LINK_CRC_ERRORS_TO_DOWN z rzędu -> DOWN
 	void waitForUp(void);		// task śpi, aż łącze ze STM32 będzie UP (np. start BT w app_main)
 	void reportDroppedFrame(uint8_t frameGroup);	// bramka transportu odrzuciła ramkę (łącze DOWN) - licznik + podsumowanie co I2C_LINK_DROPPED_LOG_PERIOD_MS
 	void reportTxSuccess(const void *frame, size_t frameSize);	// udana wysyłka do STM32 (STM32 odczytał ramkę) - koniec serii błędów; odczytany SYNC_ACK przy syncAckPending -> UP (opis w .cpp)
@@ -62,6 +64,7 @@ private:
 		EventGroupHandle_t linkEvents = nullptr;	// stan łącza: bit I2C_LINK_UP_BIT (DOWN = bit skasowany) - tworzona w konstruktorze
 		uint8_t txErrorsInRow = 0;			// kolejne błędy/timeouty wysyłki do STM32 (zerowany po udanej wysyłce); >= I2C_LINK_TX_ERRORS_TO_DOWN -> DOWN (STM32 nie czyta ramek ESP32)
 		volatile bool syncAckPending = false;	// S4b3a: SYNC odebrany w DOWN, SYNC_ACK wysłany - UP dopiero po ODCZYCIE SYNC_ACK przez STM32 (reportTxSuccess); task parsera ustawia, task wysyłki kasuje
+		uint8_t rxCrcErrorsInRow = 0;	// S4b3b: ramki od STM32 z błędnym CRC z rzędu (task parsera); poprawna ramka zeruje
 		uint16_t droppedFrames = 0;			// ramki odrzucone przez bramkę (łącze DOWN) od ostatniego podsumowania na UART
 		uint8_t droppedLastGroup = 0;		// commandGroup ostatniej odrzuconej ramki (do podsumowania)
 		TickType_t droppedLogTick = 0;		// tick ostatniego podsumowania odrzuconych ramek

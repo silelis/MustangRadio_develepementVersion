@@ -18,7 +18,6 @@
 
 
 radioMegaStruct radioStruct;
-static volatile bool esp32I2cInitialised = false; //true: esp32 potwierdził start (ACK na ping i2c w startUpTask_initTaskFunctions) - od tej chwili EXTI zlicza interrupt request; volatile - czytana w ISR
 static TaskHandle_t taskHandle_i2cMasterReceiveFromSlaveDataTask = nullptr;	//task obsługujący czytanie danych z urządzeń slave i2c
 static TaskHandle_t taskHandle_i2cMasterTransmitToSlaveDataTask = nullptr;//task wysyła dane do i2c slave
 static TaskHandle_t taskHandle_esp32I2cIntrrruptRequest = nullptr;//uchwyt taska obsługującego komunikację (odczytywanie danych) z esp32, po pojawieniu się sygnału esp32 interrupt request
@@ -281,15 +280,10 @@ static void startUpTask_initTaskFunctions(void *noThing) {
 			I2C1_SCL_Pin, I2C1_SDA_GPIO_Port, I2C1_SDA_Pin);	//piny SCL/SDA z main.h (etykiety CubeMX) - diagnostyka zawieszonej transmisji; static KONIECZNE: task usuwa się sam (vTaskDelete) - jego stos jest zwalniany
 	pi2cMaster = &i2cMasterObject;
 
-	//czeka, aż esp32 odpowie ACK na ping i2c - wtedy wiadomo, że jego i2c slave działa (ESP32 nie odpowiada ACK w bootloaderze /
-	//resecie / flashowaniu). Dawniej sygnałem było pierwsze zbocze interrupt request, ale każde dodatkowe zbocze na GPIO0 ESP32
-	//(reset brown-out, flashowanie, zakłócenia) psuło synchronizację.
-	while (pi2cMaster->isDeviceReady(I2C_SLAVE_ADDRESS_ESP32) == false) {
-		pPrintf->feedPrintf("waiting for esp32 i2c bus to be initialized.");
-		vTaskDelay(pdMS_TO_TICKS(ESP32_READY_POLL_PERIOD_MS));
-	}
-	vTaskDelay(pdMS_TO_TICKS(ESP32_READY_SETTLE_MS));	//ESP32 kończy start (taski, uzbrojenie odbioru)
-	esp32I2cInitialised = true;	//od teraz EXTI zlicza interrupt request (HAL_GPIO_EXTI_Callback)
+	//S5 (2026-12-09): bez czekania na ESP32 przy starcie (dawniej pętla pingu isDeviceReady + ESP32_READY_SETTLE_MS + flaga
+	//esp32I2cInitialised w EXTI). Start w dowolnej kolejności obsługuje łącze (esp32Link): DOWN od startu, SYNC co 1 s aż do
+	//SYNC_ACK, potem UP + ReturnInit; NACK / śmieci z ESP32 w trakcie jego startu / programowania - log + DOWN (bez assert);
+	//zaległe impulsy INT kasowane przy DOWN. ESP32 nieobecny dłużej niż 30 s - Release: power off (S4c).
 
 	//vTaskDelay(pdMS_TO_TICKS(2500));
 	initTaskFunctions();
@@ -323,7 +317,7 @@ void startUpTask(void *noThing) {
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
 	switch (GPIO_Pin) {
 	case esp32i2cInterruptReqest_Pin:		//esp32 interrupt request
-		if ((esp32I2cInitialised == true) && (pESP32 != nullptr)) {	//zbocza przed potwierdzeniem startu ESP32 pingiem ignorowane (reset brown-out, flashowanie, zakłócenia GPIO0); pESP32 powstaje chwilę po esp32I2cInitialised (bez printf - feedPrintf nie jest ISR-safe)
+		if (pESP32 != nullptr) {	//przed utworzeniem obiektu esp32 (initTaskFunctions) zbocza ignorowane; potem każde zbocze liczone - fałszywe (reset brown-out, flashowanie, zakłócenia GPIO0) obsługuje łącze: odczyt -> NACK / zła długość -> DOWN, zaległe INT kasowane (S5; bez printf - feedPrintf nie jest ISR-safe)
 			pESP32->incrementInterruptRequestCountingSemaphore();//inkrementacja semafora daje sygnał ,dla metody esp32_i2sComunicationDriver::intrrruptRequestCallback
 		}
 		break;

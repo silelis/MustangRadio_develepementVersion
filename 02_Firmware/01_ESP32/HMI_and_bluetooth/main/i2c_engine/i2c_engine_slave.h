@@ -28,8 +28,6 @@ public:
 	
 	QueueHandle_t s_receive_queue;					//i2c slave receive task queue
 	void i2cSlaveReceive(void);
-	BaseType_t i2cMasterCrcSumCounterErrorIncrement(void);
-	void i2cMasterCrcSumCounterErrorReset(void);
 	BaseType_t i2cSendDataToTransisionQueue(i2cFrame_transmitQueue* tempFrameToParserQueue);
 	void attachLink(stm32Link *pointer_to_stm32Link);	// podłącza obiekt łącza (bramka, liczniki wysyłki) - raz, przed startem tasków I2C
 	
@@ -48,7 +46,6 @@ private:
 	i2cQueue4DynamicData* i2cSlaveReceiveDataToDataParserQueue;
 	i2cQueue4DynamicData* i2cSlaveTransmitDataQueue;
 	
-	uint16_t i2cMasterCrcSumCounterError;
 	//const uint8_t esp32InterruptRequestCountingSemaphore_MAX = 25;
 	enum i2cTransmitionState{
 		idle,

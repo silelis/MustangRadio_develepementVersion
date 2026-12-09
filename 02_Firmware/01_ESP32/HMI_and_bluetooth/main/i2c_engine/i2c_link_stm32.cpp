@@ -498,3 +498,44 @@ void stm32Link::downLedsTask(void *thisLink)
 		vTaskResume(handlerTask_ledDisplay);
 	}
 }
+
+/*---------------------------------------------------------------
+ * S4b3b: ramka od STM32 z poprawnym CRC - koniec serii błędów CRC.
+ * Kontekst: task parsera (i2cReceivedDataParser).
+ * Parameters:
+ * NONE
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void stm32Link::reportRxCrcOk(void)
+{
+	this->i2cLink.rxCrcErrorsInRow = 0;
+}
+
+/*---------------------------------------------------------------
+ * S4b3b: ramka od STM32 z błędnym CRC. Każdy błąd - log z licznikiem
+ * (wymóg użytkownika: oprócz liczenia zawsze log na UART).
+ * I2C_LINK_CRC_ERRORS_TO_DOWN błędów z rzędu - dane od STM32 są
+ * niewiarygodne (zakłócenia, programowanie STM32) ->
+ * setDown("CRC errors from STM32") ZAMIAST dawnego assert -> restart
+ * ESP32: high-Z I2S, karuzela, klawisze odrzucane, długie POWER ->
+ * lokalny power off. Powrót: KEEPALIVE w DOWN bez odpowiedzi -> STM32
+ * DOWN -> SYNC (poprawne CRC) -> SYNC_ACK odczytany przez STM32 -> UP.
+ * Kontekst: task parsera. Ramkę (pData) zwalnia parser.
+ * Parameters:
+ * NONE
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+void stm32Link::reportRxCrcError(void)
+{
+	if (this->i2cLink.rxCrcErrorsInRow < UINT8_MAX)
+	{
+		this->i2cLink.rxCrcErrorsInRow++;
+	}
+	printf("%s CRC error from STM32 (%u in a row)\n", this->TAG, (unsigned int)this->i2cLink.rxCrcErrorsInRow);
+	if (this->i2cLink.rxCrcErrorsInRow >= I2C_LINK_CRC_ERRORS_TO_DOWN)
+	{
+		this->setDown("CRC errors from STM32");	// log tylko przy zmianie UP -> DOWN
+	}
+}

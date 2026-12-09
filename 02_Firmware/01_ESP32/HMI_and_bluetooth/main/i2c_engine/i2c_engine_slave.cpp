@@ -351,7 +351,6 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	ESP_ERROR_CHECK(i2c_slave_register_event_callbacks(handler_i2c_dev_slave, &cbs, this->s_receive_queue));
 	printf("%s bus has been initialised on port %d with address %lx.\n", this->TAG, i2c_port, slave_addr);
 
-	this->i2cMasterCrcSumCounterErrorReset();
 	// obiekt łącza (stm32Link) podłącza taskFunctionsStaticHandlersInit() przez attachLink() - zaraz po utworzeniu obu obiektów, przed taskami I2C
 }
 
@@ -373,20 +372,6 @@ void i2cEngin_slave::attachLink(stm32Link *pointer_to_stm32Link)
 {
 	configASSERT(pointer_to_stm32Link);
 	this->pLink = pointer_to_stm32Link;
-}
-
-BaseType_t i2cEngin_slave::i2cMasterCrcSumCounterErrorIncrement(void)
-{
-	this->i2cMasterCrcSumCounterError++;
-	if (this->i2cMasterCrcSumCounterError > 7)
-	{
-		return pdFALSE;
-	}
-	return pdTRUE;
-}
-void i2cEngin_slave::i2cMasterCrcSumCounterErrorReset(void)
-{
-	this->i2cMasterCrcSumCounterError = 0;
 }
 
 /*---------------------------------------------------------------

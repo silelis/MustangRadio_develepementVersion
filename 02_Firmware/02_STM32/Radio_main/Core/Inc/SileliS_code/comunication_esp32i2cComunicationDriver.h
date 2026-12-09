@@ -61,14 +61,12 @@ private:
 			uint8_t crcSum);
 
 	const uint8_t esp32InterruptRequestCountingSemaphore_MAX = 25;
-	const uint16_t esp32CrcSumCounterError_MAX = 5;
 	i2cMaster *pi2cMaster;//wskaźnik do obiektu obsługuj ącego komunikację stm'a32 jako i2c master
 	SemaphoreHandle_t esp32IntrrruptRequest_CountingSemaphore;//uchwyt semafora zliczającego ilość wsytąpień esp32 interrupt request i ilość odczytów danych z esp32
 
 	//zmienne kontrolujące wystąpieniue błędów
 	BaseType_t esp32InrerruptRequest_CountingSemaphoreOverflowError;//zmienna informująca o tym, że nastąpiło przepełnienie "esp32IntrrruptRequest_CountingSemaphore", aka. zbyt wiele oczekujących komunikatów, co może wskazywać na błąd.
 	BaseType_t esp32DynamicmMemeoryAlocationError;//zmienna mówiąza o tytm, że nastąpił błąd w dynamicxznej alokacji pamięcia
-	uint16_t esp32CrcSumCounterError;
 #warning zrobic obsługę błędów komunikacji (jeśli są błędy komunikacji i jeśli nie ma sygnału keep alive
 	void giveESP32I2CInterfaceTimeForDataProcessing(void);	//przerwa ESP_I2C_BUS_DELAY po każdej transmisji - esp32 musi ponownie uzbroić odbiornik (opis w .cpp)
 };

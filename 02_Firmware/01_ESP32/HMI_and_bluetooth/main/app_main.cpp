@@ -142,7 +142,8 @@ extern "C" void app_main(void)
 		Binary:111111111111010000101011001011
 		Octal:07777205313
 */
-	vTaskDelay(pdMS_TO_TICKS(100));
+	// S5 (2026-12-09): obejście vTaskDelay(100) usunięte - opisany wyżej panic startu BT rozwiązuje waitForUp() niżej:
+	// BT startuje dopiero przy łączu UP (STM32 odczytał SYNC_ACK), więc pierwsze ramki BT nie trafiają w okno, w którym STM32 nie czyta.
 
 
 	extern stm32Link *p_stm32Link;	// tasksFunctions.cpp

@@ -632,7 +632,7 @@ void i2cReceivedDataParser(void *nothing)
 			if (crcSumCalculated == fakeCommHeader->crcSum)
 			{
 				//CRC sum correct - data correct
-				p_i2cSlave->i2cMasterCrcSumCounterErrorReset();
+				p_stm32Link->reportRxCrcOk();	// S4b3b: licznik błędów CRC z rzędu - w obiekcie łącza
 				switch (fakeCommHeader->commandGroup)
 				{
 					//case I2C_COMMAND_GROUP_KEYBOARD:	0x01
@@ -663,8 +663,7 @@ void i2cReceivedDataParser(void *nothing)
 			}
 			else
 			{
-				BaseType_t crcErrorsBelowLimit = p_i2cSlave->i2cMasterCrcSumCounterErrorIncrement();	//tutaj powinien być reset radio jak będzie za dużo błędow
-				assert(crcErrorsBelowLimit == pdTRUE);
+				p_stm32Link->reportRxCrcError();	// S4b3b: log z licznikiem; I2C_LINK_CRC_ERRORS_TO_DOWN z rzędu -> DOWN (zamiast dawnego assert -> restart ESP32)
 				p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);	
 			}
 			
