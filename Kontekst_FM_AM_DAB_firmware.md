@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – tunery FM / AM / DAB – FIRMWARE (Si468x / TEA5767 / inne – wymienne układy)
 
-> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_MUSTANG_RADIO.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32). Zasady pracy z głównego pliku obowiązują także tutaj.
+> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_I2C.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32). Zasady pracy z głównego pliku obowiązują także tutaj.
 > Utworzony 2026-12-07 na prośbę użytkownika (wydzielony z kontekstu audio). Wątek NIE jest jeszcze rozpoczęty – plik zbiera stan, wymagania i pomysł architektury.
 > Powiązane: `KONTEKST_SI468X_POPRAWKI_HW.md` (SPRZĘT modułu Si4689 – schematy KiCad), `KONTEKST_AUDIO_TDA7419.md` (procesor audio – ten sam pomysł wymiennych układów i wspólny plik `radio_audio_peryferia_setup.h`), stary sterownik Si468x (projekt testowy): `02_Firmware/02_STM32/testowe/old/STM32_HAL_si468x-driver-main/Core/Src/Silelis_code/` (`si468xCore`, `si468xFM`, `si468xDAB`, `si468xAM`, `si468x_defines.h`, `RDSDecoder`, `SileliSMemDynamicAlocator`).
 
@@ -10,7 +10,7 @@
 - Menu audio STM32 ma węzły **FM, DAB+, AM** (`menu_radioMenu_audio_fm/dab/am.cpp/.h`) – szkielety (logi `Init` / `ReturnInit` / `DestroyInit`), **bez sterownika tunera**.
 - Sprzęt: moduł **Si4689** (DAB/FM/AM) – przegląd schematów w `KONTEKST_SI468X_POPRAWKI_HW.md`.
 - Stary sterownik Si468x istnieje tylko w projekcie testowym (`testowe/old/...`) – do przeniesienia / przepisania za interfejsem tunera (pkt 3).
-- Ładowanie obrazów Si4689 (~520 kB po I2C ~100 kHz → ~48 s) – uwaga w `KONTEKST_MUSTANG_RADIO.md` sekcja 5: `HOST_LOAD` porcjami, oddawanie mutexu szyny po porcji (szyna wspólna z ESP32 – łącze keep-alive nie może czekać ~48 s), rozważyć 400 kHz lub SPI flash.
+- Ładowanie obrazów Si4689 (~520 kB po I2C ~100 kHz → ~48 s) – uwaga w `KONTEKST_I2C.md` sekcja 5: `HOST_LOAD` porcjami, oddawanie mutexu szyny po porcji (szyna wspólna z ESP32 – łącze keep-alive nie może czekać ~48 s), rozważyć 400 kHz lub SPI flash.
 
 ---
 
@@ -33,7 +33,7 @@
 - Wskazówka (ESP32 – silnik) jako skala częstotliwości / listy stacji – mapowanie do ustalenia.
 
 ### 3.3 I2C i obsługa błędów
-- Tuner = osobny `case` adresu w przyszłym `i2cMaster::i2cErrorHandler()` (plan „pełna obsługa błędów I2C”, `KONTEKST_MUSTANG_RADIO.md`).
+- Tuner = osobny `case` adresu w przyszłym `i2cMaster::i2cErrorHandler()` (plan „pełna obsługa błędów I2C”, `KONTEKST_I2C.md`).
 - Długie transfery (obrazy Si468x) porcjami, z oddawaniem mutexu szyny – nie blokować łącza z ESP32 (keep-alive co 1 s, DOWN po 5 s, power off po 30 s w Release).
 
 ### 3.4 Kolejność kroków (propozycja)

@@ -17,7 +17,7 @@
 
 /*===============================================================
  * ŁĄCZE STM32 <-> ESP32 - SYNCHRONIZACJA (SYNC) I KEEP-ALIVE
- * (plan i ustalenia: KONTEKST_MUSTANG_RADIO.md, sekcja BIEŻĄCE)
+ * (plan i ustalenia: KONTEKST_I2C.md, sekcja BIEŻĄCE)
  *===============================================================
  * 0. PODZIAŁ KODU: TRANSPORT I ŁĄCZE
  *  - Klasy I2C (transport) - STM32 esp32_i2cComunicationDriver,

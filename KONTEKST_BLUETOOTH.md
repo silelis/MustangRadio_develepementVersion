@@ -1,10 +1,10 @@
 # KONTEKST: Mustang Radio – wątek BLUETOOTH (sterowanie BT ze STM32, dioda statusu BT)
 
-> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_MUSTANG_RADIO.md` (zasady pracy – sekcja 0, środowisko i procedura testów sprzętowych – sekcja 1, stan łącza STM32 ↔ ESP32 – sekcja BIEŻĄCE / ZROBIONE). Zasady pracy z głównego pliku obowiązują także tutaj.
-> Utworzony 2026-12-06 (wydzielony z `KONTEKST_MUSTANG_RADIO.md`). Wątek BT – osobna gałąź (np. `bluetooth`) z `main` PO scaleniu `poprawa-i2c`.
+> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_I2C.md` (zasady pracy – sekcja 0, środowisko i procedura testów sprzętowych – sekcja 1, stan łącza STM32 ↔ ESP32 – sekcja BIEŻĄCE / ZROBIONE). Zasady pracy z głównego pliku obowiązują także tutaj.
+> Utworzony 2026-12-06 (wydzielony z `KONTEKST_I2C.md`). Wątek BT – osobna gałąź (np. `bluetooth`) z `main` PO scaleniu `poprawa-i2c`.
 > Przed commitem w wątku BT aktualizuj TEN plik (zrobione → krótko do „ZROBIONE – BT”).
 
-> **!!! NA SAMYM POCZĄTKU WĄTKU BT – TEST ZE SŁUCHAWKAMI / TELEFONEM (ustalenie użytkownika 2026-12-07):** użytkownik puszcza muzykę z telefonu przez BT (odsłuch ze słuchawkami / głośnikiem), Claude ZATRZYMUJE STM32 (OpenOCD stlink `halt`, sesja z `tcl_port`, potem `resume` – procedura: `KONTEKST_MUSTANG_RADIO.md`, sekcja 1). Sprawdzić: (1) ESP32 po ~5 s loguje `link DOWN (no KEEPALIVE from STM32)` i `I2S pins high impedance mode had been initialized`; (2) **muzyka gaśnie** (potwierdza użytkownik); (3) po wznowieniu STM32 łącze wraca (SYNC → UP → ReturnInit) – zanotować, czy BT zostaje wyciszony (oczekiwane do czasu BT On ze STM32 – krok B2). Wynik zapisać tutaj przed dalszymi krokami.
+> **!!! NA SAMYM POCZĄTKU WĄTKU BT – TEST ZE SŁUCHAWKAMI / TELEFONEM (ustalenie użytkownika 2026-12-07):** użytkownik puszcza muzykę z telefonu przez BT (odsłuch ze słuchawkami / głośnikiem), Claude ZATRZYMUJE STM32 (OpenOCD stlink `halt`, sesja z `tcl_port`, potem `resume` – procedura: `KONTEKST_I2C.md`, sekcja 1). Sprawdzić: (1) ESP32 po ~5 s loguje `link DOWN (no KEEPALIVE from STM32)` i `I2S pins high impedance mode had been initialized`; (2) **muzyka gaśnie** (potwierdza użytkownik); (3) po wznowieniu STM32 łącze wraca (SYNC → UP → ReturnInit) – zanotować, czy BT zostaje wyciszony (oczekiwane do czasu BT On ze STM32 – krok B2). Wynik zapisać tutaj przed dalszymi krokami.
 
 ---
 
@@ -27,7 +27,7 @@
   - Wykonanie: `setDown()` jest wołane z tasku timerów / parsera / wysyłki – BT Off (długie operacje A2DP) NIE w tych taskach, tylko zlecenie do taska BT (B1: kolejka + task BT), ale **high-Z pinów I2S natychmiast** (`setI2sPinsState()` – szybka operacja na GPIO; sprawdzić, czy bezpieczna z innego tasku niż BT, ew. tylko flaga + task BT z najwyższym priorytetem). Do ustalenia przy diffie (krok B2 albo osobny krok zaraz po S4b1 – zapytać użytkownika).
   - STM32: **`radioMenuAudioBluetooth_ReturnInit` wysyła BT On**, **`radioMenuAudioBluetooth_DestroyInit` wysyła BT Off** (przed przejściem do następnego źródła czekać na `highZenabled` / OFF – wspólna szyna I2S do DAC).
     Dlaczego w `ReturnInit`: re-init po restarcie dowolnej strony i start radia z BT jako domyślnym źródłem wołają `ReturnInit` aktywnego urządzenia (po M1/S3: `curretDevice->execCurrentReturnInit()` po łączu UP) – BT włączy się tylko, gdy jest wybrany.
-- **Zależności od łącza (`KONTEKST_MUSTANG_RADIO.md`, sekcja BIEŻĄCE):** w stanie DOWN ramki BT są odrzucane na bramkach (obie strony) – stan BT jest informacją o STANIE, liczy się ostatni → po UP migawka (`sendToMaster*()` wszystkie po kolei); `sendToMaster*()` już bez `assert` (log przy pominięciu). Komendy STM32 → ESP32 w DOWN odpadają na bramce STM32 – po UP `ReturnInit` wyśle je ponownie.
+- **Zależności od łącza (`KONTEKST_I2C.md`, sekcja BIEŻĄCE):** w stanie DOWN ramki BT są odrzucane na bramkach (obie strony) – stan BT jest informacją o STANIE, liczy się ostatni → po UP migawka (`sendToMaster*()` wszystkie po kolei); `sendToMaster*()` już bez `assert` (log przy pominięciu). Komendy STM32 → ESP32 w DOWN odpadają na bramce STM32 – po UP `ReturnInit` wyśle je ponownie.
 - **Dioda statusu BT** – rozdział 2 niżej, kroki 2–7; dioda tylko dla aktywnego źródła.
 
 ### 1.1 Kroki wątku BT (propozycja, każdy z testem)
@@ -45,7 +45,7 @@
 - Kolejka TX ESP32 ma 20 ramek, `i2cSendDataToTransisionQueue()` czeka max 10 ms – nie zasypywać seriami (start BT dawniej wrzucał ~11 ramek naraz).
 - High-Z pinów I2S ZAWSZE przed OFF (wymóg sprzętowy – wspólna szyna I2S do DAC); jedyne miejsce zmiany stanu pinów: `setI2sPinsState()`. **Także przy utracie łącza ze STM32 i przy lokalnym power off ESP32 – od razu (1.0).**
 - Na STM32 parser przetwarza ramki BT w locie (bez kolejki) – w parserze tylko zapis stanu i log; reakcje w menu.
-- Test na sprzęcie po każdym kroku (procedura: `KONTEKST_MUSTANG_RADIO.md`, sekcja 1) + test z telefonem robi użytkownik.
+- Test na sprzęcie po każdym kroku (procedura: `KONTEKST_I2C.md`, sekcja 1) + test z telefonem robi użytkownik.
 
 ### 1.3 TEST NA SPRZĘCIE (do zrobienia przy okazji)
 - Start radia: printf, ping ESP32, LED, stepper, klawiatura/enkodery, menu, NVS na ESP32.
@@ -63,7 +63,7 @@
 
 Marker: `//#error Tutaj dać świecenie LED trzeciego` (zakomentowany przez użytkownika) w `device_btAudio.cpp` ~94 (`case BT_SUBCOMMAND_STATE_CONNECTION`). Trzecia dioda (`ledsController::errorLed`) = **dioda statusu**: BT → stan połączenia; AM/FM/DAB → „Active antena”; SD/USB → „Media In” (komentarze w `radioMenuAudio*_ReturnInit`).
 **Zasada:** dioda statusu pokazuje stan TYLKO aktualnie granego źródła. Ramka stanu od nieaktywnego źródła zapisuje się do struktury, diody NIE zmienia. Przy przełączeniu źródła dioda ustawiana od nowa (`ReturnInit`/`Init`).
-Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (`KONTEKST_MUSTANG_RADIO.md`, sekcja BIEŻĄCE).
+Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (`KONTEKST_I2C.md`, sekcja BIEŻĄCE).
 **Kolejność obiektów w `initTaskFunctions()` (`tasksFunctions.cpp`):** `pi2cMaster` (w `startUpTask_initTaskFunctions`) → `pESP32` → `pHmiLeds` → `pStepperMotor` → `pBtAudio` → taski I2C (odbiór, nadawanie, `esp32IntReq`, parser, `i2cLink`) → `pRadioMenu` + jego taski. Najpierw WSZYSTKIE obiekty urządzeń ESP32, potem taski; przyszłe AM/FM/DAB/SD/USB – za BT. Konstruktory `ledsController`, `StepperOptoPowerOFF`, `btAudioDevice` są pasywne.
 **Kroki (każdy osobno: diff → akceptacja):**
 2. **NASTĘPNY:** mutex w `ledsController` – ustawienie diody + wysyłka chronione razem (menu i parser). Nazwy z „Mutex”. API: A – publiczne take/give z timeoutem (rekomendacja), B – metody z mutexem w środku.
