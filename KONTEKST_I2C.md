@@ -1,11 +1,13 @@
-# KONTEKST: Mustang Radio – ESP32 (HMI + Bluetooth) ↔ STM32 (radio, menu)
+# KONTEKST: Mustang Radio – I2C / łącze STM32 ↔ ESP32 (komunikacja, synchronizacja, power off)
+
+> Plik nazywał się `KONTEKST_MUSTANG_RADIO.md` (zmiana nazwy 2026-12-09). Inne wątki (BT, NVS, audio, tunery) – osobne pliki, sekcja 3.
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. Co jest do zrobienia, zasady pracy, na końcu fakty z rzeczy zrobionych, potrzebne dalej (sekcja **ZROBIONE**).
 > Numery linii są orientacyjne – przed każdą zmianą przeczytaj aktualny plik.
 > Stan na: **2026-12-07** – gałąź `poprawa-i2c`; synchronizacja łącza STM32 ↔ ESP32: **S1, S2, M1, S3, R1, R2, S4a zrobione i przetestowane, S4b1, P1b, S4b1a, S4b2, S4c, S4b3a, S4b3b, S5 zrobione + buildy Release; GOLDEN SAMPLE – następne: scalenie `poprawa-i2c` do `main`**.
 > **CZYM SIĘ TERAZ ZAJMUJEMY (2026-12-07):** synchronizacja łącza STM32 ↔ ESP32 (sekcja BIEŻĄCE). S1, S2, M1 (ReturnInit peryferiów), S3 (keep-alive + re-init po UP na STM32), R1/R2 (kod łącza w osobnych klasach `esp32Link` / `stm32Link`) zrobione i przetestowane. **S4a (power off STM32), S4b1 (ESP32: timer keep-alive → DOWN, lokalny power off przez MCP23008 GP1) i P1b (zakleszczenie szyny MCP23008 w kodzie silnika) zrobione i przetestowane. S4b1a (high-Z I2S przy DOWN / power off ESP32; BT Off w wątku BT) zrobione. S4b2 (karuzela DOWN na diodach, także przy starcie ESP32) zrobione. S4c (STM32 power off po 30 s DOWN – tylko Release) zrobione. Następne: S4b3 (błędy wysyłki / CRC z rzędu → DOWN), S5, opcjonalnie P1a, potem scalenie do `main`.** Potem S4b2 (karuzela) → S4b3 (jakość łącza: błędy wysyłki i CRC z rzędu → DOWN) → S4c → S5 → scalenie do `main`. **Bluetooth (sterowanie ze STM32) – osobny wątek/gałąź po scaleniu, osobny plik `KONTEKST_BLUETOOTH.md`.**
 > Lokalne, niecommitowane: log IDE (`languageServers-log`). Testy sprzętowe robi Claude (procedura w sekcji 1) – IDE muszą być ZAMKNIĘTE.
-> Plik odchudzony 2026-12-05 (usunięte zamknięte tematy). Pełne wcześniejsze wersje: historia gita tego pliku (np. `git show 235d0220:KONTEKST_MUSTANG_RADIO.md`); stary kontekst I2C: `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`.
+> Plik odchudzony 2026-12-05 (usunięte zamknięte tematy). Pełne wcześniejsze wersje: historia gita tego pliku (np. `git show 235d0220:KONTEKST_I2C.md`); stary kontekst I2C: `git show 887b0444:KONTEKST_I2C_ESP32_STM32.md`.
 
 ---
 
@@ -121,21 +123,13 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 
 ---
 
-## 3a. NVS / zapisywanie ustawień – OSOBNY PLIK `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`
-- Reset do ustawień fabrycznych NIE wdrożony – STM32 `menuFunction_resetToDefaultLongPress()` = log + `assert(0)` (zostaje do wątku NVS / 24C16); `todo` NVS w `radioPowerOff()` (oba chipy); `I2C_COMMAND_GROUP_NVS` bez obsługi (`assert`, `pData` niezwalniane).
-- **Asserty celowo zostawione:** `menuFunction_volIncrement()` / `menuFunction_volDecrement()` (obrót VOL zatrzymuje task menu STM32) – do wątku sterownika **TDA7419** (decyzja użytkownika 2026-12-07). Przy testach NIE kręcić enkoderem VOL (albo spodziewać się zatrzymanego menu – reset STM32).
+## 3. Inne wątki – OSOBNE PLIKI (tu NIE opisywane)
+- `KONTEKST_BLUETOOTH.md` – sterowanie BT ze STM32, BT Off przy utracie łącza / power off ESP32 (dziś tylko high-Z I2S), dioda statusu BT, test ze słuchawkami.
+- `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` – zapis ustawień, NVS przy power off, reset do ustawień fabrycznych (dziś `assert`).
+- `KONTEKST_AUDIO_TDA7419.md` – procesor audio, VOL (dziś `assert` – przy testach łącza NIE kręcić enkoderem VOL, menu STM32 stanie).
+- `Kontekst_FM_AM_DAB_firmware.md` – tunery FM / AM / DAB (firmware); `KONTEKST_SI468X_POPRAWKI_HW.md` – sprzęt Si4689.
 
-## 3b. Procesor audio – OSOBNY PLIK `KONTEKST_AUDIO_TDA7419.md`
-- VOL = `assert` do sterownika procesora audio; TDA7419 i TDA7418 – obsolete → warstwa abstrakcji + wybór układu `#define` w `radio_audio_peryferia_setup.h` (TDA7419 / TDA7418 / nowsze); menu peryferiów dopasowane do możliwości układu.
-
-## 3c. Tunery FM / AM / DAB – firmware – OSOBNY PLIK `Kontekst_FM_AM_DAB_firmware.md`
-- Węzły FM / DAB+ / AM w menu to szkielety; tuner wybierany `#define` w tym samym `radio_audio_peryferia_setup.h` (Si4689 / inny Si468x / TEA5767 tylko FM); stary sterownik Si468x w `testowe/old/`; sprzęt Si4689 – `KONTEKST_SI468X_POPRAWKI_HW.md`.
-
-## 4. Bluetooth – OSOBNY PLIK `KONTEKST_BLUETOOTH.md`
-- Sterowanie BT ze STM32 (komendy, zasada „BT gra tylko na polecenie STM32”, kroki B1–B4, zasady pisania funkcji BT, testy), dioda statusu BT (dawny PRIORYTET 1), usunięcie BTstack, fakty o zrobionym BT.
-- Wątek BT – osobna gałąź z `main` PO scaleniu `poprawa-i2c`; na `poprawa-i2c` BT nie robimy.
-
-### Drobne (zgłoszone, czekają na decyzję)
+## 4. Drobne (zgłoszone, czekają na decyzję)
 - ESP32: destruktor `i2cEngin_slave` nie usuwa kolejek (obiekt `static`, bez skutku).
 - ESP32 `NVSeeprom.cpp` ~570: nieaktualny numer linii w komentarzu.
 - `bt_audio.cpp`: wcięcie w `btAudioNext()`; literówki w nazwach (`Transision`, `Intrrrupt`, `EXECUTALBE_…`, `ereaseAndInit`, `EQUIALISER`, `INTERRUP_REQUEST`, `highZenablet`) – tylko jeśli użytkownik zechce.
@@ -214,6 +208,3 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 ### Start STM32 i obiekty (2026-11-23/25)
 - Obiekty urządzeń: `static` lokalny w funkcji + globalny wskaźnik `pX = &obiekt` (task `startUpTask_initTaskFunctions` usuwa się sam); NIE obiekty globalne.
 - Parser może dostać ramkę klawiatury przed utworzeniem `pRadioMenu` – `keyboardToRadioMeny()` odrzuca ją z logiem (bez `assert`). EXTI ma guard `esp32I2cInitialised && pESP32 != nullptr`.
-
-### Bluetooth
-- `bt_audio_sink` (ESP32) i odbiór stanu BT na STM32 – `KONTEKST_BLUETOOTH.md`, „ZROBIONE – BT”.

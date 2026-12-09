@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – NVS / zapisywanie ustawień radia (w tym reset do ustawień fabrycznych)
 
-> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_MUSTANG_RADIO.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32 – sekcje BIEŻĄCE / ZROBIONE). Zasady pracy z głównego pliku obowiązują także tutaj.
+> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_I2C.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32 – sekcje BIEŻĄCE / ZROBIONE). Zasady pracy z głównego pliku obowiązują także tutaj.
 > Utworzony 2026-12-07 na prośbę użytkownika. Wątek NIE jest jeszcze rozpoczęty – plik zbiera stan i miejsca w kodzie, które czekają na ten wątek.
 
 ---
@@ -19,7 +19,7 @@
 
 ### 1.3 Protokół I2C – grupa NVS zarezerwowana, nieobsługiwana
 - `I2C_COMMAND_GROUP_NVS 0x02` (`common/comunicationProtocol/comunicationProtocol.h`) – zdefiniowana, brak ramki / podkomend.
-- ESP32 parser (`i2cReceivedDataParser`, `tasksFunctions.cpp` ~644): `case I2C_COMMAND_GROUP_NVS: assert(0);` – **UWAGA (mapa `pData`, `KONTEKST_MUSTANG_RADIO.md`): `pData` NIE jest tu zwalniany** – przy wdrożeniu dodać zwolnienie / przekazanie dalej.
+- ESP32 parser (`i2cReceivedDataParser`, `tasksFunctions.cpp` ~644): `case I2C_COMMAND_GROUP_NVS: assert(0);` – **UWAGA (mapa `pData`, `KONTEKST_I2C.md`): `pData` NIE jest tu zwalniany** – przy wdrożeniu dodać zwolnienie / przekazanie dalej.
 
 ### 1.4 Co już jest zapisywane (ESP32 NVS)
 - Klasa `NVS` (`main/NVSeeprom/NVSeeprom.{h,cpp}`) – `set_/get_` i8…u64, str, blob; `CAUTION_NVS_ereaseAndInit()`.
@@ -27,7 +27,7 @@
 - Biblioteka BT (ESP32-A2DP) używa NVS do parowania (po `--erase-all` 2026-12-06: `BT_AV: NVS OPEN ERROR` przy starcie – parowanie od nowa).
 
 ### 1.5 STM32 – brak trwałego zapisu
-- Ustawienia radia (bieżące źródło, głośność, EQ, peryferia – `radioMegaStruct`) dziś tylko w RAM. Docelowo EEPROM **24C16** na I2C STM32 (osobny `case` w przyszłym `i2cErrorHandler()` – `KONTEKST_MUSTANG_RADIO.md`, „pełna obsługa błędów I2C”) albo przez ESP32 NVS (komenda `I2C_COMMAND_GROUP_NVS`) – do decyzji użytkownika.
+- Ustawienia radia (bieżące źródło, głośność, EQ, peryferia – `radioMegaStruct`) dziś tylko w RAM. Docelowo EEPROM **24C16** na I2C STM32 (osobny `case` w przyszłym `i2cErrorHandler()` – `KONTEKST_I2C.md`, „pełna obsługa błędów I2C”) albo przez ESP32 NVS (komenda `I2C_COMMAND_GROUP_NVS`) – do decyzji użytkownika.
 
 ---
 

@@ -1,12 +1,12 @@
 # KONTEKST: Mustang Radio – moduł radia Si4689 (DAB/FM/AM) – poprawki SPRZĘTU (schematy KiCad)
 
 > **Dla Claude:** przeczytaj cały plik, zanim cokolwiek zrobisz. To kontekst przeglądu schematów modułu Si4689 – co jest źle, co proponujemy i co zostało do decyzji.
-> Kontekst firmware (ESP32 ↔ STM32, BT, I2C) jest osobno: `KONTEKST_MUSTANG_RADIO.md` – tam obowiązują te same zasady pracy (sekcja 0).
+> Kontekst firmware (ESP32 ↔ STM32, BT, I2C) jest osobno: `KONTEKST_I2C.md` – tam obowiązują te same zasady pracy (sekcja 0).
 > Stan na: **2026-12-01**. Nic w schematach KiCad jeszcze NIE zostało zmienione. 2026-12-01: dobrano w LTspice elementy dipleksera (pkt 18) – patrz pkt 18 i katalog `LtSpice/`.
 
 ---
 
-## 0. Zasady pracy (skrót – pełne w `KONTEKST_MUSTANG_RADIO.md`, sekcja 0)
+## 0. Zasady pracy (skrót – pełne w `KONTEKST_I2C.md`, sekcja 0)
 
 1. **Nie zmieniaj schematów/PCB z własnej inicjatywy.** Kolejność: plan → akceptacja → zmiana krok po kroku, każdy krok osobno akceptowany.
 2. Akceptacja musi być jednoznaczna („akceptuję”, „tak, wprowadź punkt X”). Krótkie „ok / dalej” = dopytaj.

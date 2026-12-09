@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – procesor audio (TDA7419 / TDA7418 / następcy) – wymienne układy
 
-> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_MUSTANG_RADIO.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32). Zasady pracy z głównego pliku obowiązują także tutaj.
+> **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_I2C.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze STM32 ↔ ESP32). Zasady pracy z głównego pliku obowiązują także tutaj.
 > Utworzony 2026-12-07 na prośbę użytkownika. Wątek NIE jest jeszcze rozpoczęty – plik zbiera stan, wymagania i pomysł architektury.
 > Powiązane: `Kontekst_FM_AM_DAB_firmware.md` (tunery – ten sam pomysł wymiennych układów), `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` (zapis ustawień audio).
 
@@ -39,7 +39,7 @@
 - Zakresy / kroki wskazówki i diod (ESP32) – z możliwości układu (np. zakres basów w dB → pozycja wskazówki).
 
 ### 3.3 I2C i obsługa błędów
-- Procesor audio = osobny `case` adresu w przyszłym `i2cMaster::i2cErrorHandler()` (plan „pełna obsługa błędów I2C”, `KONTEKST_MUSTANG_RADIO.md`) – adres z implementacji układu.
+- Procesor audio = osobny `case` adresu w przyszłym `i2cMaster::i2cErrorHandler()` (plan „pełna obsługa błędów I2C”, `KONTEKST_I2C.md`) – adres z implementacji układu.
 - Wspólna szyna I2C STM32 z ESP32 i tunerem – blokada szyny (`i2cMasterMutexTake/Give`).
 
 ### 3.4 Kolejność kroków (propozycja)
