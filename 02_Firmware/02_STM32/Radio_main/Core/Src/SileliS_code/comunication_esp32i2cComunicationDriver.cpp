@@ -34,7 +34,6 @@ esp32_i2cComunicationDriver::esp32_i2cComunicationDriver(
 	this->esp32DynamicmMemeoryAlocationError =
 			this->esp32InrerruptRequest_CountingSemaphoreOverflowError =
 			pdFALSE;
-	this->esp32CrcSumCounterError = 0;
 	//obiekt łącza (esp32Link) podłącza initTaskFunctions() przez attachLink() - zaraz po utworzeniu obu obiektów, przed taskami I2C
 }
 
@@ -102,6 +101,9 @@ void esp32_i2cComunicationDriver::discardPendingInterruptRequests(void) {
  * @warning i2cFrame_transmitQueue nie zawiera otrzymanych danych tylko
  * informacje na temat otrzymanych danych i miejsce (wskaźnik) ich
  * przechowywania w RAM.
+ * @note   S4b3b: liczenie błędów CRC z rzędu, log każdego błędu i
+ * 			przejście w DOWN po I2C_LINK_CRC_ERRORS_TO_DOWN - w obiekcie
+ * 			łącza (esp32Link::reportRxCrcOk / reportRxCrcError).
  *******************************************************************/
 BaseType_t esp32_i2cComunicationDriver::isCrcSumCorreect(
 		i2cFrame_transmitQueue I2CReceivedFrame, uint8_t crcSum) {
@@ -109,13 +111,10 @@ BaseType_t esp32_i2cComunicationDriver::isCrcSumCorreect(
 	if (crcSum
 			== calculate_checksum(I2CReceivedFrame.pData,
 					I2CReceivedFrame.dataSize)) {
-		this->esp32CrcSumCounterError = 0;
+		this->pLink->reportRxCrcOk();	//S4b3b: licznik błędów CRC z rzędu - w obiekcie łącza
 		return pdPASS;
 	} else {
-		this->esp32CrcSumCounterError++;
-		//printf("%sCRC sum NOT correct: %d time(s)\r\n", this->TAG, this->esp32CrcSumCounterError);
-		pPrintf->feedPrintf("%s CRC sum NOT correct: %d time(s).", this->TAG,
-				this->esp32CrcSumCounterError);
+		this->pLink->reportRxCrcError();	//S4b3b: log z licznikiem; I2C_LINK_CRC_ERRORS_TO_DOWN z rzędu -> DOWN (esp32Link)
 		return pdFAIL;
 	}
 }

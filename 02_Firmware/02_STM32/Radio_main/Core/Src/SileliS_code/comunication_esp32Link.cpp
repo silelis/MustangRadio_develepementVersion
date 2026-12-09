@@ -372,3 +372,46 @@ void esp32Link::checkDownTooLong(void) {
 	parserFunction::esp32LinkLostToRadioMenu();
 #endif
 }
+
+/********************************************************************
+ * @brief  S4b3b: ramka od esp32 z poprawnym CRC - koniec serii błędów
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Kontekst: task parsera (esp32_i2cComunicationDriver::
+ * 			isCrcSumCorreect, parseReceivedData).
+ *******************************************************************/
+void esp32Link::reportRxCrcOk(void) {
+	this->i2cLink.rxCrcErrorsInRow = 0;
+}
+
+/********************************************************************
+ * @brief  S4b3b: ramka od esp32 z błędnym CRC
+ *
+ * Każdy błąd - log z licznikiem (wymóg użytkownika: oprócz liczenia
+ * zawsze log na UART). I2C_LINK_CRC_ERRORS_TO_DOWN błędów z rzędu -
+ * dane od esp32 są niewiarygodne (zakłócenia, rozjechana szyna,
+ * programowanie esp32) -> setDown("CRC errors from ESP32"): bramki
+ * tylko SYSTEM, SYNC co 1 s; poprawny SYNC_ACK -> UP + ReturnInit.
+ * Błędy trwają -> DOWN zostaje -> power off po I2C_LINK_DOWN_TO_POWER_OFF_MS
+ * (Release, checkDownTooLong). Opis: comunicationLink.h.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Kontekst: task parsera. Ramkę (pData) zwalnia task parsera
+ * 			(i2cMasterParseReceivedData), jak każdą.
+ *******************************************************************/
+void esp32Link::reportRxCrcError(void) {
+	if (this->i2cLink.rxCrcErrorsInRow < UINT8_MAX) {
+		this->i2cLink.rxCrcErrorsInRow++;
+	}
+	pPrintf->feedPrintf("%s CRC error from ESP32 (%u in a row)", this->TAG,
+			(unsigned int) this->i2cLink.rxCrcErrorsInRow);
+	if (this->i2cLink.rxCrcErrorsInRow >= I2C_LINK_CRC_ERRORS_TO_DOWN) {
+		this->setDown("CRC errors from ESP32");	//log tylko przy zmianie UP -> DOWN
+	}
+}

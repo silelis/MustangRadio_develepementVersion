@@ -16,8 +16,6 @@
 #define I2C_MASTER_STALL_PRINT_PERIOD_MS	1000	//co ile [ms] i2cMaster::waitForTransferEnd() wypisuje diagnostykę (stan HAL, ISR, piny SCL/SDA, licznik DMA), gdy transmisja i2c się nie kończy
 #define I2C_MASTER_STALL_ASSERT_MS			10000	//po ilu [ms] niekończącej się transmisji i2c i2cMaster::waitForTransferEnd() robi assert(0)
 #define I2C_DEVICE_READY_TIMEOUT_MS			2		//[ms] limit pojedynczego pingu w i2cMaster::isDeviceReady() (sam adres przy 100/400 kHz to < 0,1 ms)
-#define ESP32_READY_POLL_PERIOD_MS			150		//[ms] co ile startUpTask_initTaskFunctions() pinguje ESP32 (isDeviceReady), dopóki nie odpowie ACK
-#define ESP32_READY_SETTLE_MS				150		//[ms] odczekanie po pierwszym ACK ESP32: ACK daje już sprzęt i2c (konstruktor i2cEngin_slave), a taski ESP32 (uzbrojenie odbioru) startują chwilę później
 #define I2C_LINK_SYNC_PERIOD_MS				1000	//[ms] okres nadzoru łącza z ESP32 (task i2cLink): łącze DOWN -> SYNC, UP -> KEEPALIVE; musi być dłuższy niż ESP32_I2C_TX_TIMEOUT_MS - opis: comunicationLink.h
 #define I2C_LINK_KEEPALIVE_MISSES_TO_DOWN	5		//ile KEEPALIVE z rzędu bez KEEPALIVE_ACK -> łącze DOWN (~5 s przy I2C_LINK_SYNC_PERIOD_MS)
 #define I2C_LINK_DOWN_TO_POWER_OFF_MS		30000	//[ms] S4c: łącze z ESP32 DOWN nieprzerwanie tyle -> Release: power off radia (radioPowerOff przez klawisz wirtualny ESP32_LINK_LOST_POWER_OFF); Debug (DEBUG): tylko log - wgrywanie / debug ESP32 nie wyłącza radia

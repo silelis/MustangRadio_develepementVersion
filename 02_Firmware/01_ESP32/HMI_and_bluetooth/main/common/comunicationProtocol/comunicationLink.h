@@ -13,6 +13,7 @@
 #define COMUNICATION_LINK_H_
 
 #define I2C_LINK_UP_BIT		(1 << 0)	//bit grupy zdarzeń linkEvents klasy łącza (esp32Link / stm32Link): łącze UP (DOWN = bit skasowany)
+#define I2C_LINK_CRC_ERRORS_TO_DOWN	7	//S4b3b: tyle ramek z błędnym CRC Z RZĘDU (od drugiej strony) -> łącze DOWN po stronie, która je wykryła (wspólne dla STM32 i ESP32); każdy błąd logowany; poprawna ramka zeruje licznik
 
 /*===============================================================
  * ŁĄCZE STM32 <-> ESP32 - SYNCHRONIZACJA (SYNC) I KEEP-ALIVE
@@ -93,6 +94,9 @@
  *   - błąd transportu: NACK przy zapisie lub odczycie, śmieci zamiast
  *     ramki (zła długość) -> transport woła esp32Link::setDown()
  *     (ESP32 restartuje się / programowany).
+ *   - I2C_LINK_CRC_ERRORS_TO_DOWN (7) ramek od ESP32 z błędnym CRC z
+ *     rzędu -> DOWN ("CRC errors from ESP32"; esp32Link::reportRxCrcError,
+ *     każdy błąd logowany; poprawna ramka zeruje licznik).
  *   - po DOWN: następny SYNC najpóźniej po 1 s; ESP32 odpowie, gdy
  *     wstanie -> UP + odtworzenie stanu.
  *  ESP32 (stm32Link):
@@ -104,6 +108,9 @@
  *   - I2C_LINK_TX_ERRORS_TO_DOWN (7) błędów / timeoutów wysyłki do
  *     STM32 z rzędu -> DOWN ("STM32 not reading ESP32 frames"; KEEPALIVE
  *     dochodzi, ale STM32 nie czyta ramek ESP32) -> resync jak wyżej.
+ *   - I2C_LINK_CRC_ERRORS_TO_DOWN (7) ramek od STM32 z błędnym CRC z
+ *     rzędu -> DOWN ("CRC errors from STM32"; stm32Link::reportRxCrcError,
+ *     każdy błąd logowany; zamiast dawnego assert -> restart ESP32).
  *   - KEEPALIVE: odpowiada KEEPALIVE_ACK (z własnym boot ID) - przy
  *     UP i po starcie ESP32; w DOWN po utracie łącza NIE odpowiada:
  *     STM32 (np. wznowiony po zatrzymaniu, dla niego łącze UP) po
@@ -187,7 +194,8 @@
  *  (także bez linii DIAG ESP32). Logowane: SYNC, SYNC_ACK, zmiany
  *  stanu (link UP / link DOWN z przyczyną), restart drugiej strony,
  *  brak odpowiedzi na KEEPALIVE ("KEEPALIVE_ACK missing (n/5)"),
- *  timeout wysyłki na ESP32 (w tym KEEPALIVE_ACK).
+ *  timeout wysyłki na ESP32 (w tym KEEPALIVE_ACK), każdy błąd CRC z
+ *  licznikiem ("CRC error from ESP32 / STM32 (n in a row)").
  *===============================================================*/
 
 #endif /* COMUNICATION_LINK_H_ */

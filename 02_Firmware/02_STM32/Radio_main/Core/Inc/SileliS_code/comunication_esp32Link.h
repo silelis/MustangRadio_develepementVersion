@@ -43,6 +43,8 @@ public:
 	void supervise(void);		//nadzór łącza - jeden krok maszyny stanów, wywoływany co I2C_LINK_SYNC_PERIOD_MS przez task i2cLink (DOWN: SYNC, UP: KEEPALIVE)
 	bool isUp(void);			//true: łącze z esp32 UP (bramki transportu, supervise)
 	void setDown(const char *reason);	//przejście łącza w DOWN (błąd transportu, brak keep-alive, restart esp32) - log tylko przy zmianie stanu
+	void reportRxCrcOk(void);		//S4b3b: ramka od esp32 z poprawnym CRC - zerowanie licznika błędów CRC z rzędu
+	void reportRxCrcError(void);	//S4b3b: ramka od esp32 z błędnym CRC - log z licznikiem; I2C_LINK_CRC_ERRORS_TO_DOWN z rzędu -> DOWN
 	void SystemFrameParser(i2cFrame_transmitQueue receivedFrame);	//ramki I2C_COMMAND_GROUP_SYSTEM z esp32 (po CRC, z parseReceivedData) - switch po podkomendzie
 
 private:
@@ -54,6 +56,7 @@ private:
 		volatile uint8_t keepaliveMisses = 0;		//KEEPALIVE z rzędu bez KEEPALIVE_ACK: task i2cLink zwiększa (supervise), task parsera zeruje (handleKeepaliveAck); utracone zerowanie = 1 brak więcej - bez znaczenia przy progu
 		volatile TickType_t downSinceTick = 0;		//S4c: tick wejścia w DOWN (konstruktor - start radia, setDown - przejście UP -> DOWN); pisany z tasków TX/RX/parsera/i2cLink, czytany przez task i2cLink (supervise) - zapis 32 bit atomowy
 		volatile bool powerOffRequested = false;	//S4c: akcja po I2C_LINK_DOWN_TO_POWER_OFF_MS wykonana w tym okresie DOWN (raz); zerowana przy wejściu w DOWN
+		uint8_t rxCrcErrorsInRow = 0;	//S4b3b: ramki od esp32 z błędnym CRC z rzędu (task parsera); poprawna ramka zeruje
 	};
 	const char *TAG = "ESP32 link log:";
 	i2cLinkControl i2cLink;							//stan łącza z esp32
