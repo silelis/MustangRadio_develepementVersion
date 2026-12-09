@@ -116,7 +116,7 @@
  *     STM32 (np. wznowiony po zatrzymaniu, dla niego łącze UP) po
  *     5 brakach przejdzie w DOWN i wyśle SYNC -> UP + ReturnInit.
  *   - brak SYNC / KEEPALIVE przez I2C_LINK_KEEPALIVE_TIMEOUT_MS (5 s,
- *     timer w stm32Link) -> DOWN: bramka odrzuca klawisze, długie
+ *     sprawdza downLedsTask w stm32Link) -> DOWN: bramka odrzuca klawisze, długie
  *     POWER -> lokalny power off (powerOff.cpp, MCP23008 GP1) - tylko
  *     na żądanie użytkownika, ESP32 nigdy nie wyłącza się sam;
  *     od razu high-Z pinów I2S (ochrona szyny I2S -> DAC; BT Off -
