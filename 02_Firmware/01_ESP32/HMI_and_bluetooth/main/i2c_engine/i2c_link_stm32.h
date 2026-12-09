@@ -16,7 +16,6 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"	// grupa zdarzeń stanu łącza (I2C_LINK_UP_BIT)
-#include "freertos/timers.h"		// timer keep-alive (DOWN po braku KEEPALIVE od STM32)
 #include "common/comunicationProtocol/comunicationProtocol.h"	// i2cFrame_system, SYSTEM_I2C_*, i2cFrame_transmitQueue
 #include "common/comunicationProtocol/comunicationLink.h"		// opis mechanizmu, I2C_LINK_UP_BIT
 
@@ -68,7 +67,7 @@ private:
 		uint16_t droppedFrames = 0;			// ramki odrzucone przez bramkę (łącze DOWN) od ostatniego podsumowania na UART
 		uint8_t droppedLastGroup = 0;		// commandGroup ostatniej odrzuconej ramki (do podsumowania)
 		TickType_t droppedLogTick = 0;		// tick ostatniego podsumowania odrzuconych ramek
-		TimerHandle_t keepaliveTimer = nullptr;	// timer jednorazowy I2C_LINK_KEEPALIVE_TIMEOUT_MS - start / restart przy każdym SYNC i KEEPALIVE, po upływie: łącze DOWN (keepaliveTimeoutCallback)
+		volatile TickType_t lastKeepaliveTick = 0;	// tick ostatniego SYNC / KEEPALIVE od STM32 (task parsera zapisuje, downLedsTask sprawdza; 32 bity - zapis atomowy); > I2C_LINK_KEEPALIVE_TIMEOUT_MS w UP -> DOWN
 	};
 	const char *TAG = "STM32 link log:";
 	i2cLinkControl i2cLink;
@@ -78,7 +77,6 @@ private:
 	void printDroppedSummary(void);	// wypisuje podsumowanie ramek odrzuconych przez bramkę i zeruje licznik
 	BaseType_t sendSystemFrame(uint8_t systemSubcommand, uint16_t echoBootId);	// wysyła do STM32 ramkę SYSTEM z danymi łącza (SYNC_ACK, KEEPALIVE_ACK)
 	void setDown(const char *reason);	// przejście łącza w DOWN (brak KEEPALIVE od STM32) - log tylko przy zmianie stanu
-	void keepaliveTimerRestart(void);	// start / restart timera keep-alive (handleSync, handleKeepalive)
-	static void keepaliveTimeoutCallback(TimerHandle_t timer);	// upływ timera keep-alive (task timerów FreeRTOS) -> setDown
+	void keepaliveTimerRestart(void);	// zapamiętuje tick ostatniego SYNC / KEEPALIVE (handleSync, handleKeepalive) - odliczanie 5 s od nowa, sprawdza downLedsTask
 	static void downLedsTask(void *thisLink);	// task karuzeli DOWN na diodach (S4b2): source / equaliser zgaszone, error R -> G -> B -> biały (opis w .cpp)
 };

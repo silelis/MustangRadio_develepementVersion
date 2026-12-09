@@ -42,10 +42,7 @@ stm32Link::stm32Link(i2cEngin_slave *pointer_to_i2cSlave)
 	printf("%s link boot ID: 0x%04x\n", this->TAG, (unsigned int)this->i2cLink.ownBootId);
 	this->i2cLink.linkEvents = xEventGroupCreate();	// łącze startuje jako DOWN (bity skasowane) - UP po pierwszym SYNC od STM32
 	configASSERT(this->i2cLink.linkEvents);
-	this->i2cLink.keepaliveTimer = xTimerCreate("linkKeepalive", pdMS_TO_TICKS(I2C_LINK_KEEPALIVE_TIMEOUT_MS),
-			pdFALSE, this, stm32Link::keepaliveTimeoutCallback);	// jednorazowy; ID = this (callback statyczny); startuje dopiero przy pierwszym SYNC
-	configASSERT(this->i2cLink.keepaliveTimer);
-	BaseType_t taskCreated = xTaskCreate(stm32Link::downLedsTask, "linkDownLeds", 2048, this, tskIDLE_PRIORITY + 1, nullptr);	// karuzela DOWN na diodach (S4b2); operacja poza makrem asercji
+	BaseType_t taskCreated = xTaskCreate(stm32Link::downLedsTask, "linkDownLeds", 4096, this, tskIDLE_PRIORITY + 1, nullptr);	// karuzela DOWN na diodach (S4b2) + kontrola keep-alive -> setDown (printf + high-Z I2S ~1,4 KB stosu - pomiar 2026-12-09: przy 2048 B zostawało 52 B); operacja poza makrem asercji
 	configASSERT(taskCreated == pdPASS);
 }
 
@@ -136,7 +133,7 @@ void stm32Link::handleSync(i2cFrame_system *systemFrame)
  * (SYNC -> SYNC_ACK -> ReturnInit bieżącego urządzenia na STM32).
  * Bez logu - KEEPALIVE przychodzi co sekundę (log tylko, gdy odpowiedź
  * zginie: timeout wysyłki w i2cSlaveTransmit).
- * Restart timera keep-alive (keepaliveTimerRestart): brak SYNC /
+ * Odliczanie keep-alive od nowa (keepaliveTimerRestart): brak SYNC /
  * KEEPALIVE przez I2C_LINK_KEEPALIVE_TIMEOUT_MS -> łącze DOWN.
  * Łącze DOWN po utracie (boot ID STM32 znany): BEZ odpowiedzi - STM32
  * (np. wznowiony po zatrzymaniu) uważa łącze za UP i nie wysłałby
@@ -304,7 +301,7 @@ void stm32Link::reportTxSuccess(const void *frame, size_t frameSize)
  * restartuje się, nie złapał impulsu INT, nie czyta). Zwiększa licznik
  * błędów z rzędu (log robi transport). Po I2C_LINK_TX_ERRORS_TO_DOWN
  * błędach przy łączu UP - DOWN: działa tylko kierunek STM32 -> ESP32
- * (KEEPALIVE dochodzi, więc timer keep-alive tego nie wykryje).
+ * (KEEPALIVE dochodzi, więc kontrola keep-alive tego nie wykryje).
  * Powrót: SYNC -> SYNC_ACK ODCZYTANY przez STM32 -> UP. Bez powrotu:
  * STM32 power off po 30 s DOWN (Release), ESP32 karuzela + power off
  * na długie POWER.
@@ -369,10 +366,11 @@ BaseType_t stm32Link::sendSystemFrame(uint8_t systemSubcommand, uint16_t echoBoo
 }
 
 /*---------------------------------------------------------------
- * Start / restart timera keep-alive. Wołana przy każdym SYNC i
- * KEEPALIVE od STM32 (task parsera): STM32 żyje, odliczanie
- * I2C_LINK_KEEPALIVE_TIMEOUT_MS od nowa. Pierwszy SYNC uruchamia
- * timer (przed nim łącze i tak jest DOWN).
+ * Zapamiętuje tick ostatniego SYNC / KEEPALIVE od STM32 (task
+ * parsera): STM32 żyje, odliczanie I2C_LINK_KEEPALIVE_TIMEOUT_MS od
+ * nowa - sprawdza downLedsTask co krok karuzeli (bez timera FreeRTOS:
+ * setDown w callbacku timera przepełniał stos Tmr Svc - test
+ * 2026-12-09). Przed pierwszym SYNC łącze i tak jest DOWN.
  * Parameters:
  * NONE
  * Returns:
@@ -380,30 +378,7 @@ BaseType_t stm32Link::sendSystemFrame(uint8_t systemSubcommand, uint16_t echoBoo
  *---------------------------------------------------------------*/
 void stm32Link::keepaliveTimerRestart(void)
 {
-	if (xTimerReset(this->i2cLink.keepaliveTimer, 0) != pdPASS)	// 0: bez czekania na kolejkę poleceń timerów - przy pełnej kolejce restart przy następnym KEEPALIVE (za 1 s)
-	{
-		printf("%s keep-alive timer restart failed\n", this->TAG);
-	}
-}
-
-/*---------------------------------------------------------------
- * Upływ timera keep-alive: od I2C_LINK_KEEPALIVE_TIMEOUT_MS nie
- * przyszedł SYNC ani KEEPALIVE - STM32 zawieszony, zatrzymany lub
- * wyłączony -> łącze DOWN. Od tej chwili bramka transportu
- * odrzuca klawisze, a długie POWER idzie ścieżką awaryjną:
- * keyboardQueueParameters_isEmergencyResetRequired() ->
- * radioPowerOff() (MCP23008 GP1, bez I2C do STM32).
- * Powrót: SYNC od STM32 -> handleSync -> UP.
- * Kontekst: task timerów FreeRTOS (krótko, bez blokowania).
- * Parameters:
- * TimerHandle_t timer - timer keep-alive (ID = obiekt stm32Link)
- * Returns:
- * NONE
- *---------------------------------------------------------------*/
-void stm32Link::keepaliveTimeoutCallback(TimerHandle_t timer)
-{
-	stm32Link *link = static_cast<stm32Link *>(pvTimerGetTimerID(timer));
-	link->setDown("no KEEPALIVE from STM32");
+	this->i2cLink.lastKeepaliveTick = xTaskGetTickCount();	// STM32 żyje - downLedsTask liczy 5 s od tej chwili
 }
 
 /*---------------------------------------------------------------
@@ -455,9 +430,16 @@ static const ws2812Color downCarouselColors[] = {
  * Przy starcie ESP32 (DOWN przed pierwszym SYNC) karuzela działa od
  * utworzenia obiektu diod do pierwszego SYNC - zamiast stałej czerwonej
  * diody error z taska diod; widać, że ESP32 czeka na STM32.
+ * Sprawdza też keep-alive: brak SYNC / KEEPALIVE od STM32 przez
+ * I2C_LINK_KEEPALIVE_TIMEOUT_MS (STM32 zawieszony, zatrzymany lub
+ * wyłączony) -> setDown (log + high-Z na stosie tego tasku; dawniej
+ * timer FreeRTOS - przepełnienie stosu Tmr Svc, test 2026-12-09).
+ * Od DOWN bramka transportu odrzuca klawisze, a długie POWER idzie
+ * ścieżką awaryjną: keyboardQueueParameters_isEmergencyResetRequired()
+ * -> radioPowerOff() (MCP23008 GP1, bez I2C do STM32).
+ * Powrót: SYNC od STM32 -> handleSync -> UP.
  * Task, a nie timer FreeRTOS: wkładanie do kolejki diod może czekać do
- * 700 ms (QueueSend) - w callbacku timera zablokowałoby task timerów
- * (także timer keep-alive).
+ * 700 ms (QueueSend) - w callbacku timera zablokowałoby task timerów.
  * pData ramki: alokowane tutaj (char[]), zwalnia task diod po odczycie
  * (QueueDeleteDataFormI2cParsingTask), przy pełnej kolejce - QueueSend.
  * Parameters:
@@ -472,6 +454,10 @@ void stm32Link::downLedsTask(void *thisLink)
 	for (;;)
 	{
 		vTaskDelay(pdMS_TO_TICKS(I2C_LINK_DOWN_CAROUSEL_STEP_MS));
+		if (link->isUp() && ((xTaskGetTickCount() - link->i2cLink.lastKeepaliveTick) >= pdMS_TO_TICKS(I2C_LINK_KEEPALIVE_TIMEOUT_MS)))	// brak SYNC / KEEPALIVE od STM32 przez 5 s (UP jest zawsze po SYNC, więc tick ustawiony)
+		{
+			link->setDown("no KEEPALIVE from STM32");	// log + high-Z I2S na stosie tego tasku; od razu w tym kroku startuje karuzela
+		}
 		if (link->isUp() || (pLedDisplay == nullptr) || (handlerTask_ledDisplay == nullptr))	// UP / diody jeszcze nie utworzone (start) - bez karuzeli; łącze DOWN - także przy starcie, do pierwszego SYNC (zamiast stałej czerwonej diody error)
 		{
 			colorIndex = 0;	// kolejna utrata łącza zaczyna od czerwonego
