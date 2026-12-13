@@ -466,7 +466,10 @@ void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame) {
 		pPrintf->feedPrintf("parserFunction: keyboard frame dropped - power off in progress.");
 		return;
 	}
-	pRadioMenu->queueRadioMenuKbrdSend(kbrdFrame->keyboardData.array);
+	if (pRadioMenu->queueRadioMenuKbrdSend(kbrdFrame->keyboardData.array, pdMS_TO_TICKS(MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS)) != pdTRUE) {	//menu zajęte (kolejka pełna) - klawisz gubiony zamiast blokować parser łącza (dawniej do 700 ms bez sprawdzenia wyniku)
+		pPrintf->feedPrintf("parserFunction: keyboard frame dropped - radioMenu queue full (input 0x%02x value 0x%02x).",
+				(unsigned int) kbrdFrame->keyboardData.array[0], (unsigned int) kbrdFrame->keyboardData.array[1]);
+	}
 }
 
 void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame) {

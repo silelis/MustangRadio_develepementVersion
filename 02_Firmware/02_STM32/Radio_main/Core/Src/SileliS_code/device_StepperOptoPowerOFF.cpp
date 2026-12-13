@@ -56,19 +56,3 @@ void StepperOptoPowerOFF::setMotorCalibration(void) {
 	this->sendDataToI2cTransmitQueue();
 }
 
-void setMotorGotoAbsolut(uint16_t gotoPosition);
-void setMotorGotoInBoarders(uint16_t gotoPosition);
-void setMotorMoveByAbsolute(int32_t moveBy);
-void setMotorMoveByBoarders(int32_t moveBy);
-void setMotorPercentsAbsolut(StepperPositionInPercents percents);
-void setMotorPercentsBoarders(StepperPositionInPercents percents);
-void setRadioPowerOff(uint8_t radioRestartCountdown);
-
-#define MOTOR_SUBCOMMAND_CALIBRATION			0x00
-#define MOTOR_SUBCOMMAND_GOTO_ABSOLUT			0x01
-#define MOTOR_SUBCOMMAND_GOTO_IN_BOARDERS		0x02
-#define MOTOR_SUBCOMMAND_MOVE_BY_ABSOLUT		0x03
-#define MOTOR_SUBCOMMAND_MOVE_BY_BOARDER		0x04
-#define MOTOR_SUBCOMMAND_PERCENTS_ABSOLUT		0x05
-#define MOTOR_SUBCOMMAND_PERCENTS_BOARDER		0x06
-#define MOTOR_SUBCOMMAND_POWER_OFF				0x07

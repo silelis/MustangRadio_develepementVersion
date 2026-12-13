@@ -84,7 +84,7 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 6. Miejsca `assert` do objęcia: STM32 `comunication_i2cEngine.cpp` (BUSY/START/STALL, `ping()`), sterownik ESP32 (TX/RX), nieznany adres w taskach (`tasksFunctions.cpp`); ESP32 parser, ISR (pełna kolejka) – rola slave; `i2c_engine_master.cpp` (MCP23008) – POZA handlerem (decyzja 2026-12-09).
 7. **Pytanie otwarte:** błędy programu (brak pamięci, za długa ramka, nieznany adres w kodzie) też przez handler z akcją FATAL (log + `assert`)? (rekomendacja: tak).
 - Później: zapis STM32 → ESP32 może przepaść bez śladu (okno nieuzbrojonego odbioru ESP32, STM32 dostał ACK) – potwierdzenia / odświeżanie stanu; `case` si468x / TDA741x / 24C16.
-- **Po pełnej obsłudze błędów I2C: migracja ESP32 na ESP-IDF 6.2** (decyzja użytkownika 2026-12-06) – szczegóły i warunek w sekcji 5.
+- ESP-IDF: zostaje 5.2.8 (decyzja 2026-12-09, sekcja 5) – bez migracji.
 
 ---
 
@@ -134,10 +134,10 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 - ESP32 `NVSeeprom.cpp` ~570: nieaktualny numer linii w komentarzu.
 - `bt_audio.cpp`: wcięcie w `btAudioNext()`; literówki w nazwach (`Transision`, `Intrrrupt`, `EXECUTALBE_…`, `ereaseAndInit`, `EQUIALISER`, `INTERRUP_REQUEST`, `highZenablet`) – tylko jeśli użytkownik zechce.
 - Pliki `bt_audio — kopia.cpp/.h` – do decyzji użytkownika (niekompilowane).
-- **STM32 – `malloc`/`free` newlib prawdopodobnie NIE thread-safe** (`configUSE_NEWLIB_REENTRANT 1`, brak `__malloc_lock`/`__malloc_unlock`); `new`/`delete` `pData` w kilku taskach → ryzyko rzadkiego uszkodzenia sterty. `new` idzie na stertę newlib, nie FreeRTOS.
-- **STM32 – parser może stać do 700 ms:** `keyboardToRadioMeny()` ignoruje wynik `queueRadioMenuKbrdSend()` (czeka do 700 ms).
-- STM32 `device_StepperOptoPowerOFF.cpp` ~59-74: luźne deklaracje funkcji i powtórzone `#define MOTOR_SUBCOMMAND_*`.
-- ESP32 `keyboard.cpp`: `vTaskSuspend()` z ISR (`#warning`, bug z dawnej analizy) – otwarte.
+- **ZROBIONE 2026-12-13 – STM32 blokada sterty newlib:** `extern "C" __malloc_lock` / `__malloc_unlock` w `tasksFunctions.cpp` (`vTaskSuspendAll` / `xTaskResumeAll`) + strażnik `configASSERT(xPortIsInsideInterrupt() == pdFALSE)`. Linker używa naszej wersji (nm/addr2line), debugger: `new` w `esp32Link::sendSystemFrame` przechodzi przez lock ✅. **ZASADA: bez `new` / `malloc` / `free` w przerwaniach** – dane z przerwania kolejką / semaforem do tasku albo pula buforów przygotowanych wcześniej (np. przyszłe bufory audio).
+- **ZROBIONE 2026-12-13 – STM32 parser nie stoi 700 ms:** `queueRadioMenuKbrdSend(kbrd, timeout = 700 ms)`; klawisze z ESP32 w `keyboardToRadioMeny()` czekają `MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS` (50 ms, `hwConfigFile.h`), przy pełnej kolejce klawisz gubiony + log „keyboard frame dropped - radioMenu queue full”; klawisze wirtualne łącza i powrót z peryferiów – nadal 700 ms (nie mogą zginąć). Test (debugger: task menu wstrzymany, 21 klawiszy): 20 w kolejce, 21. odrzucony po 50 ticków + log; po wznowieniu 20 klawiszy obsłużonych ✅.
+- **ZROBIONE 2026-12-13:** STM32 `device_StepperOptoPowerOFF.cpp` – usunięte luźne deklaracje funkcji globalnych i powtórzone `#define MOTOR_SUBCOMMAND_*` (są w `comunicationProtocol.h`); build OK.
+- ESP32 `keyboard.cpp`: `vTaskSuspend()` z ISR (`#warning`, bug z dawnej analizy) – otwarte. **Plan (2026-12-13, czeka na diff):** przerwanie (gptimer, linia ~405) tylko ustawia flagę „stop”, task `keyboardLongPressOnPressQueueFeeder` po każdym kroku sam się wstrzymuje (`vTaskSuspend(NULL)`), flaga kasowana przed `xTaskResumeFromISR` (linia ~282); w tasku `xQueueSendFromISR` → `xQueueSend` (linia ~33).
 - **SPRZĘT (następna wersja płytki):** BUT_1 = GPIO36, BUT_2 = GPIO39 – errata ESP32 (szpilki przy BT); programowo odfiltrowane; docelowo inne GPIO albo filtr RC (np. 10 kΩ / 10 nF). Linia resetu ESP32 ze STM32 – NIE będzie (decyzja 2026-12-07: synchronizacja wystarcza); power off STM32 = PA0.
 - ESP32 po `--erase-all` (2026-12-06): `BT_AV: NVS OPEN ERROR` przy starcie BT – NVS wyczyszczone, parowanie BT od nowa; obserwować (wątek BT).
 

@@ -26,7 +26,7 @@ class radioMenu: public bindKeyboardToFunction {
 public:
 	radioMenu();
 	virtual ~radioMenu();
-	BaseType_t queueRadioMenuKbrdSend(const void *kbrdUnionSend);
+	BaseType_t queueRadioMenuKbrdSend(const void *kbrdUnionSend, TickType_t timeout = pdMS_TO_TICKS(700));	//domyślnie 700 ms (klawisze wirtualne łącza / powrót z peryferiów - nie mogą zginąć); parser: krócej, żeby nie blokować łącza
 	BaseType_t queueRadioMenuKbrdReceive(keyboardUnion *kbrdUnionReceived);
 	const char* getCurrentNodeTag(); // const;
 	uint8_t getCurrentNodeIndex(); // const;
