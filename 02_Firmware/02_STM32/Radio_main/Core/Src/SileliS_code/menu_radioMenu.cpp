@@ -179,9 +179,8 @@ void radioMenu::setCurrentDeviceMenu_periphery(void) {
 	this->curretDevice = this->peripheryDevices;
 }
 
-BaseType_t radioMenu::queueRadioMenuKbrdSend(const void *kbrdUnionSend) {
-	return xQueueSend(this->queueRadioMenuKbrd, kbrdUnionSend,
-			pdMS_TO_TICKS(700));
+BaseType_t radioMenu::queueRadioMenuKbrdSend(const void *kbrdUnionSend, TickType_t timeout) {
+	return xQueueSend(this->queueRadioMenuKbrd, kbrdUnionSend, timeout);
 }
 
 BaseType_t radioMenu::queueRadioMenuKbrdReceive(

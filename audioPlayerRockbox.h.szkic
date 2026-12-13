@@ -1,0 +1,95 @@
+/*
+ * audioPlayerRockbox.h  –  SZKIC (nie kompilowany, nie testowany)
+ *
+ * Odtwarzacz plików audio na STM32H7: FatFS -> kodek Rockbox -> PCM -> SAI (I2S) + DMA.
+ * Opis toru i nazw funkcji Rockbox: KONTEKST_MP3.md, sekcja 8.3.
+ *
+ * Sprawdzone w źródłach Rockbox (master, 2026-12-13): struct codec_api (codecs.h),
+ * get_metadata() / struct mp3entry / AFMT_* (metadata.h), CODEC_LOAD / CODEC_UNLOAD,
+ * CODEC_ACTION_*, codec_main() / codec_run(), wzór "klejenia": lib/rbcodec/test/warble.c.
+ * NIE sprawdzone: wartości DSP_SET_* / STEREO_* (dsp_core.h, dsp_misc.h), codec_start / codec_init
+ * (codeclib), znaczenie DSP_SET_SAMPLE_DEPTH przy skalowaniu (sprawdzić w warble.c / dsp_sample_input.c).
+ *
+ * Licencja: kod Rockbox = GPL v2+ -> cały firmware GPL.
+ */
+#ifndef AUDIO_PLAYER_ROCKBOX_H_
+#define AUDIO_PLAYER_ROCKBOX_H_
+
+#include <stdint.h>
+#include <stddef.h>
+#include "FreeRTOS.h"
+#include "task.h"
+#include "ff.h"              // FatFS
+#include "stm32h7xx_hal.h"   // SAI
+
+extern "C" {
+#include "codecs.h"          // Rockbox: struct codec_api, CODEC_*, codec_main(), codec_run()
+#include "metadata.h"        // Rockbox: get_metadata(), struct mp3entry, AFMT_*
+}
+
+#define AUDIO_IN_BUF_SIZE		(32 * 1024)	// bufor wejściowy (warble ogranicza request_buffer do 32 KB)
+#define AUDIO_DMA_HALF_FRAMES	1152		// ramek stereo w połowie bufora DMA (1 ramka MP3 = 1152 próbki)
+#define AUDIO_TASK_STACK_WORDS	4096		// dekodery Rockbox mają duże bufory - zmierzyć zapas (0xa5) i dobrać
+
+class audioPlayerRockbox {
+public:
+	audioPlayerRockbox(SAI_HandleTypeDef *hsai);
+	bool play(const char *path);			// otwiera plik, czyta metadane, uruchamia task dekodera
+	void stop(void);						// -> ci_get_command zwróci CODEC_ACTION_HALT
+	void seekMs(uint32_t ms);				// -> CODEC_ACTION_SEEK_TIME
+	uint32_t elapsedMs(void) const { return elapsed; }
+	const struct mp3entry *info(void) const { return &id3; }	// tytuł, wykonawca, długość, częstotliwość
+
+	// z callbacków HAL SAI (przerwanie): połowa / koniec bufora DMA wolna
+	void onDmaHalfFromISR(uint8_t half);
+
+private:
+	// --- implementacja struct codec_api (wzór: warble.c, funkcje ci_*) - Rockbox woła je przez wskaźniki ---
+	static void  *ci_request_buffer(size_t *realsize, size_t reqsize);
+	static void   ci_advance_buffer(size_t amount);
+	static size_t ci_read_filebuf(void *ptr, size_t size);
+	static bool   ci_seek_buffer(size_t newpos);
+	static void   ci_seek_complete(void);
+	static void   ci_pcmbuf_insert(const void *ch1, const void *ch2, int count);
+	static void   ci_configure(int setting, intptr_t value);
+	static long   ci_get_command(intptr_t *param);
+	static void   ci_set_elapsed(unsigned long value);
+	static void   ci_set_offset(size_t value);
+	static void  *ci_codec_get_buffer(size_t *size);
+	static unsigned ci_sleep(unsigned ticks);
+	static void   ci_yield(void);
+	static void   ci_commit_dcache(void);
+
+	static void decoderTask(void *self);	// codec_main(CODEC_LOAD) -> codec_run() -> codec_main(CODEC_UNLOAD)
+	void fillCodecApi(void);				// wpisuje powyższe funkcje do ci (po NAZWACH pól, nie pozycyjnie)
+	bool setSampleRate(uint32_t hz);		// przestawienie zegara SAI (PLL) 44,1 / 48 kHz
+	void pushFrame(int32_t left, int32_t right);	// próbka -> bufor DMA (czeka, gdy pełny)
+
+	static audioPlayerRockbox *instance;	// funkcje ci_* są statyczne (wskaźniki C) - dostęp do obiektu
+	SAI_HandleTypeDef *hsai;
+	TaskHandle_t taskHandle = nullptr;
+	FIL file;
+	struct mp3entry id3;					// metadane z get_metadata()
+	struct codec_api ci;					// tablica funkcji dla kodeka (kodek dostaje wskaźnik: extern struct codec_api *ci)
+
+	uint8_t  inBuf[AUDIO_IN_BUF_SIZE] __attribute__((aligned(32)));
+	size_t   inBufFilePos = 0;				// pozycja w pliku pierwszego bajtu w inBuf
+	size_t   inBufLen = 0;					// ile bajtów ważnych w inBuf
+
+	// bufor DMA: [2 połowy][ramki][L,R] - w RAM dostępnym dla DMA (AXI SRAM, NIE DTCM), wyrównany do 32 B (D-cache)
+	int16_t  dmaBuf[2][AUDIO_DMA_HALF_FRAMES * 2] __attribute__((aligned(32)));
+	uint8_t  fillHalf = 0;					// którą połowę wypełnia dekoder
+	uint32_t fillPos = 0;					// ile ramek już w tej połowie
+	volatile uint8_t freeHalves = 2;		// ile połówek wolnych (zwalnia przerwanie DMA)
+
+	// format z ci_configure()
+	uint32_t sampleRate = 44100;
+	int      sampleDepth = 16;				// DSP_SET_SAMPLE_DEPTH (np. WMA: 29)
+	int      stereoMode = 0;				// DSP_SET_STEREO_MODE (STEREO_INTERLEAVED / NONINTERLEAVED / MONO)
+
+	volatile long     pendingAction = CODEC_ACTION_NULL;	// dla ci_get_command()
+	volatile intptr_t pendingParam = 0;
+	volatile uint32_t elapsed = 0;
+};
+
+#endif /* AUDIO_PLAYER_ROCKBOX_H_ */

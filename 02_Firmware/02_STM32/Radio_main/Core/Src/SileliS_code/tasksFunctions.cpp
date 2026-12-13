@@ -15,6 +15,7 @@
 #include <SileliS_code/comunication_esp32Link.h>	//łącze z ESP32 (SYNC / KEEPALIVE) - task i2cLink
 //#include <SileliS_code/myList.h>
 #include <new>
+#include <reent.h>	//struct _reent - __malloc_lock / __malloc_unlock (blokada sterty newlib)
 
 
 radioMegaStruct radioStruct;
@@ -33,6 +34,30 @@ radioMenu *pRadioMenu = nullptr;
 myPrintfTask *pPrintf = nullptr; //pointer do taska obsługuącego pisanie komunikatow na konsolę
 ledsController *pHmiLeds = nullptr;
 StepperOptoPowerOFF *pStepperMotor = nullptr;
+/********************************************************************
+ * Blokada sterty newlib dla FreeRTOS (KONTEKST_I2C.md, sekcja 4).
+ * newlib woła __malloc_lock / __malloc_unlock w malloc / free / realloc
+ * (także new / delete w C++). Bez nich - puste funkcje newlib ->
+ * przełączenie tasku w środku malloc (pData w taskach I2C, parserze,
+ * LED, silniku) może uszkodzić stertę.
+ * vTaskSuspendAll: wstrzymuje przełączanie tasków (przerwania działają)
+ * - wystarcza, bo w przerwaniach NIE MA alokacji (zasada: bez new /
+ * malloc / free w przerwaniach - dane z przerwania kolejką / semaforem
+ * do tasku albo pula buforów przygotowanych wcześniej). Wywołania
+ * zagnieżdżone liczy FreeRTOS. extern "C" - nazwy bez manglingu C++,
+ * inaczej newlib ich nie znajdzie.
+ *******************************************************************/
+extern "C" void __malloc_lock(struct _reent *r) {
+	(void) r;
+	configASSERT(xPortIsInsideInterrupt() == pdFALSE);	//new / malloc / free w przerwaniu - ZABRONIONE (sterta nie jest chroniona przed przerwaniami)
+	vTaskSuspendAll();
+}
+
+extern "C" void __malloc_unlock(struct _reent *r) {
+	(void) r;
+	(void) xTaskResumeAll();
+}
+
 btAudioDevice *pBtAudio = nullptr;	//obiekt BT audio (stan BT z ESP32) - używany w parserFunction::btAudioToBtAudioDevice() (extern)
 
 

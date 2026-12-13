@@ -1,0 +1,277 @@
+/*
+ * audioPlayerRockbox.cpp  –  SZKIC (nie kompilowany, nie testowany)
+ * Opis: KONTEKST_MP3.md, sekcja 8. Miejsca do sprawdzenia oznaczone "SPRAWDZIĆ".
+ */
+#include "audioPlayerRockbox.h.szkic"	// w projekcie: "audioPlayerRockbox.h"
+#include <string.h>
+
+audioPlayerRockbox *audioPlayerRockbox::instance = nullptr;
+
+// Kodek Rockbox ma globalny wskaźnik na API (w codeclib: "struct codec_api *ci").
+// warble robi: *c_hdr->api = &ci;  Przy linkowaniu statycznym - przypisać bezpośrednio.  SPRAWDZIĆ nazwę zmiennej.
+extern "C" struct codec_api *ci;
+
+/*---------------------------------------------------------------
+ * POSIX -> FatFS dla get_metadata(id3, fd, path).
+ * metadata/*.c czytają plik przez read()/lseek() na deskryptorze int.
+ * Najprościej: w syscalls.c (newlib, STM32CubeIDE) zaimplementować
+ * _open/_read/_lseek/_close na FatFS (tablica FIL[] indeksowana fd).
+ * Tu tylko szkic jednego pliku. SPRAWDZIĆ, jakich funkcji używa metadata (open/read/lseek/close/filesize).
+ *---------------------------------------------------------------*/
+static FIL posixFile;
+extern "C" int _open(const char *path, int flags, ...) { return (f_open(&posixFile, path, FA_READ) == FR_OK) ? 3 : -1; }
+extern "C" int _read(int fd, char *ptr, int len)        { UINT br = 0; f_read(&posixFile, ptr, len, &br); return (int)br; }
+extern "C" int _lseek(int fd, int off, int whence)      { FSIZE_t pos = (whence == 0) ? off : (whence == 1) ? f_tell(&posixFile) + off : f_size(&posixFile) + off;
+                                                          return (f_lseek(&posixFile, pos) == FR_OK) ? (int)pos : -1; }
+extern "C" int _close(int fd)                           { f_close(&posixFile); return 0; }
+
+/*===============================================================*/
+audioPlayerRockbox::audioPlayerRockbox(SAI_HandleTypeDef *hsai) : hsai(hsai)
+{
+	instance = this;
+	fillCodecApi();
+}
+
+void audioPlayerRockbox::fillCodecApi(void)
+{
+	memset(&ci, 0, sizeof(ci));
+	// Po NAZWACH pól (kolejność w struct codec_api się zmienia między wersjami; CODEC_API_VERSION 50).
+	ci.request_buffer   = ci_request_buffer;
+	ci.advance_buffer   = ci_advance_buffer;
+	ci.read_filebuf     = ci_read_filebuf;
+	ci.seek_buffer      = ci_seek_buffer;
+	ci.seek_complete    = ci_seek_complete;
+	ci.pcmbuf_insert    = ci_pcmbuf_insert;
+	ci.configure        = ci_configure;
+	ci.get_command      = ci_get_command;
+	ci.set_elapsed      = ci_set_elapsed;
+	ci.set_offset       = ci_set_offset;
+	ci.codec_get_buffer = ci_codec_get_buffer;
+	ci.sleep            = ci_sleep;
+	ci.yield            = ci_yield;
+	ci.commit_dcache    = ci_commit_dcache;
+	ci.commit_discard_dcache  = ci_commit_dcache;
+	ci.commit_discard_idcache = ci_commit_dcache;
+	ci.audio_hid = -1;
+	// SPRAWDZIĆ: pozostałe pola (strcpy, memcpy, memset, qsort, debugf, logf, panicf, strip_filesize, loop_track, dsp)
+	// - kodeki ich używają; podstawić funkcje z libc / puste zaślepki jak w warble.c.
+	::ci = &ci;
+}
+
+/*---------------------------------------------------------------
+ * Start odtwarzania: metadane -> task dekodera.
+ *---------------------------------------------------------------*/
+bool audioPlayerRockbox::play(const char *path)
+{
+	int fd = _open(path, 0);
+	if (fd < 0) { return false; }
+	memset(&id3, 0, sizeof(id3));
+	if (!get_metadata(&id3, fd, path)) { _close(fd); return false; }	// codectype, frequency, length, first_frame_offset, tagi
+	_close(fd);
+
+	if (f_open(&file, path, FA_READ) != FR_OK) { return false; }
+	ci.id3 = &id3;
+	ci.filesize = f_size(&file);
+	ci.curpos = 0;
+	inBufLen = 0;
+	inBufFilePos = 0;
+	pendingAction = CODEC_ACTION_NULL;
+	// wybór kodeka: id3.codectype == AFMT_MPA_L3 / AFMT_WMA / AFMT_MP4_AAC / AFMT_PCM_WAV / AFMT_FLAC ...
+	// przy statycznym linkowaniu każdy kodek ma własne codec_main/codec_run -> przy budowie zmienić nazwy
+	// (np. -Dcodec_main=wma_codec_main) i tu wybrać parę funkcji po codectype.  SPRAWDZIĆ.
+
+	setSampleRate(id3.frequency);
+	HAL_SAI_Transmit_DMA(hsai, (uint8_t *)dmaBuf, sizeof(dmaBuf) / sizeof(int16_t));	// tryb kołowy w CubeMX
+	xTaskCreate(decoderTask, "audioDec", AUDIO_TASK_STACK_WORDS, this, tskIDLE_PRIORITY + 3, &taskHandle);
+	return true;
+}
+
+void audioPlayerRockbox::stop(void)          { pendingAction = CODEC_ACTION_HALT; }
+void audioPlayerRockbox::seekMs(uint32_t ms) { pendingParam = ms; pendingAction = CODEC_ACTION_SEEK_TIME; }
+
+void audioPlayerRockbox::decoderTask(void *self)
+{
+	audioPlayerRockbox *p = static_cast<audioPlayerRockbox *>(self);
+	if (codec_main(CODEC_LOAD) == CODEC_OK)		// np. wma.c: ci->configure(DSP_SET_SAMPLE_DEPTH, 29)
+	{
+		codec_run();							// pętla dekodowania - wraca na końcu pliku lub po CODEC_ACTION_HALT
+		codec_main(CODEC_UNLOAD);
+	}
+	f_close(&p->file);
+	HAL_SAI_DMAStop(p->hsai);
+	p->taskHandle = nullptr;
+	// tu: powiadomić odtwarzacz "koniec utworu" -> następny z listy
+	vTaskDelete(nullptr);
+}
+
+/*---------------------------------------------------------------
+ * DANE WEJŚCIOWE - bufor inBuf jako okno na plik (pozycja ci.curpos).
+ *---------------------------------------------------------------*/
+void *audioPlayerRockbox::ci_request_buffer(size_t *realsize, size_t reqsize)
+{
+	audioPlayerRockbox *p = instance;
+	if (reqsize > AUDIO_IN_BUF_SIZE) { reqsize = AUDIO_IN_BUF_SIZE; }
+	size_t cur = (size_t)p->ci.curpos;
+	// okno nie zawiera [cur, cur+reqsize) -> przeładować od cur
+	if (cur < p->inBufFilePos || cur + reqsize > p->inBufFilePos + p->inBufLen)
+	{
+		UINT br = 0;
+		f_lseek(&p->file, cur);
+		f_read(&p->file, p->inBuf, AUDIO_IN_BUF_SIZE, &br);	// duży blok - SD lubi duże odczyty
+		p->inBufFilePos = cur;
+		p->inBufLen = br;
+	}
+	size_t avail = p->inBufFilePos + p->inBufLen - cur;
+	*realsize = (avail < reqsize) ? avail : reqsize;	// 0 = koniec pliku
+	return p->inBuf + (cur - p->inBufFilePos);
+}
+
+void audioPlayerRockbox::ci_advance_buffer(size_t amount)
+{
+	audioPlayerRockbox *p = instance;
+	p->ci.curpos += amount;
+	p->id3.offset = p->ci.curpos;	// jak warble: id3->offset = curpos (wznowienie)
+}
+
+size_t audioPlayerRockbox::ci_read_filebuf(void *ptr, size_t size)
+{
+	size_t got = 0;
+	void *src = ci_request_buffer(&got, size);
+	memcpy(ptr, src, got);
+	ci_advance_buffer(got);
+	return got;
+}
+
+bool audioPlayerRockbox::ci_seek_buffer(size_t newpos)
+{
+	if (newpos > (size_t)instance->ci.filesize) { return false; }
+	instance->ci.curpos = newpos;	// okno przeładuje się przy następnym request_buffer
+	return true;
+}
+
+void audioPlayerRockbox::ci_seek_complete(void)
+{
+	// po przewinięciu: wyczyścić bufor DMA (cisza), żeby nie grały stare próbki
+	audioPlayerRockbox *p = instance;
+	memset(p->dmaBuf, 0, sizeof(p->dmaBuf));
+	SCB_CleanDCache_by_Addr((uint32_t *)p->dmaBuf, sizeof(p->dmaBuf));
+	p->fillPos = 0;
+}
+
+/*---------------------------------------------------------------
+ * FORMAT - Rockbox -> my.
+ * SPRAWDZIĆ wartości stałych w dsp_core.h / dsp_misc.h.
+ *---------------------------------------------------------------*/
+void audioPlayerRockbox::ci_configure(int setting, intptr_t value)
+{
+	audioPlayerRockbox *p = instance;
+	switch (setting)
+	{
+	case DSP_SET_FREQUENCY:    p->sampleRate = (uint32_t)value; p->setSampleRate(p->sampleRate); break;
+	case DSP_SET_SAMPLE_DEPTH: p->sampleDepth = (int)value; break;
+	case DSP_SET_STEREO_MODE:  p->stereoMode = (int)value; break;
+	default: break;	// inne ustawienia DSP (replaygain itp.) - ignorujemy
+	}
+}
+
+/*---------------------------------------------------------------
+ * PCM WYJŚCIE - Rockbox oddaje "count" próbek na kanał.
+ * NONINTERLEAVED: ch1 = lewy, ch2 = prawy (int32_t); MONO: tylko ch1;
+ * INTERLEAVED: ch1 = L,R,L,R...  Skalowanie z sampleDepth do 16 bit:
+ * SPRAWDZIĆ dokładną regułę (warble.c / dsp_sample_input.c) - tu: przesunięcie o (depth-15) + obcięcie.
+ *---------------------------------------------------------------*/
+static inline int16_t toS16(int32_t s, int depth)
+{
+	int shift = depth - 15;
+	if (shift > 0) { s >>= shift; }
+	if (s > 32767) { s = 32767; } else if (s < -32768) { s = -32768; }
+	return (int16_t)s;
+}
+
+void audioPlayerRockbox::ci_pcmbuf_insert(const void *ch1, const void *ch2, int count)
+{
+	audioPlayerRockbox *p = instance;
+	const int32_t *a = static_cast<const int32_t *>(ch1);
+	const int32_t *b = static_cast<const int32_t *>(ch2);
+	for (int i = 0; i < count; i++)
+	{
+		int32_t l, r;
+		if (p->stereoMode == STEREO_NONINTERLEAVED)   { l = a[i];       r = b[i]; }
+		else if (p->stereoMode == STEREO_INTERLEAVED) { l = a[2 * i];   r = a[2 * i + 1]; }
+		else /* STEREO_MONO */                        { l = a[i];       r = a[i]; }
+		p->pushFrame(l, r);
+	}
+}
+
+void audioPlayerRockbox::pushFrame(int32_t left, int32_t right)
+{
+	while (freeHalves == 0)	// obie połówki grają - czekać, aż DMA zwolni jedną (przerwanie)
+	{
+		ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+		if (pendingAction == CODEC_ACTION_HALT) { return; }
+	}
+	int16_t *dst = dmaBuf[fillHalf];
+	dst[2 * fillPos]     = toS16(left,  sampleDepth);
+	dst[2 * fillPos + 1] = toS16(right, sampleDepth);
+	if (++fillPos == AUDIO_DMA_HALF_FRAMES)
+	{
+		SCB_CleanDCache_by_Addr((uint32_t *)dst, sizeof(dmaBuf[0]));	// H7: D-cache -> RAM przed DMA
+		taskENTER_CRITICAL();
+		freeHalves--;
+		taskEXIT_CRITICAL();
+		fillHalf ^= 1;
+		fillPos = 0;
+	}
+}
+
+// Wołać z HAL_SAI_TxHalfCpltCallback (half = 0) i HAL_SAI_TxCpltCallback (half = 1).
+// SPRAWDZIĆ synchronizację: przy niedoborze (dekoder nie nadąża) DMA gra starą połowę - lepiej wpisać ciszę.
+void audioPlayerRockbox::onDmaHalfFromISR(uint8_t half)
+{
+	(void)half;
+	BaseType_t woken = pdFALSE;
+	if (freeHalves < 2) { freeHalves++; }
+	if (taskHandle != nullptr) { vTaskNotifyGiveFromISR(taskHandle, &woken); }
+	portYIELD_FROM_ISR(woken);
+}
+
+/*---------------------------------------------------------------
+ * CZAS / STEROWANIE / JĄDRO
+ *---------------------------------------------------------------*/
+long audioPlayerRockbox::ci_get_command(intptr_t *param)
+{
+	audioPlayerRockbox *p = instance;
+	long action = p->pendingAction;
+	if (action == CODEC_ACTION_SEEK_TIME) { *param = p->pendingParam; }
+	if (action != CODEC_ACTION_HALT) { p->pendingAction = CODEC_ACTION_NULL; }	// HALT zostaje do końca
+	return action;
+}
+
+void audioPlayerRockbox::ci_set_elapsed(unsigned long value) { instance->elapsed = value; }	// ms -> wyświetlacz
+void audioPlayerRockbox::ci_set_offset(size_t value)         { instance->id3.offset = value; }
+
+void *audioPlayerRockbox::ci_codec_get_buffer(size_t *size)
+{
+	// bufor roboczy kodeka (np. tablice dekodera) - SPRAWDZIĆ wymagany rozmiar dla każdego kodeka
+	static uint8_t codecBuf[256 * 1024] __attribute__((aligned(32)));
+	*size = sizeof(codecBuf);
+	return codecBuf;
+}
+
+unsigned audioPlayerRockbox::ci_sleep(unsigned ticks) { vTaskDelay(ticks); return 0; }	// SPRAWDZIĆ jednostkę ticków Rockbox (HZ)
+void audioPlayerRockbox::ci_yield(void)               { taskYIELD(); }
+void audioPlayerRockbox::ci_commit_dcache(void)       { /* dane kodeka nie idą przez DMA - nic; bufor DMA czyszczony w pushFrame */ }
+
+bool audioPlayerRockbox::setSampleRate(uint32_t hz)
+{
+	// zatrzymać SAI, przestawić PLL (44,1 kHz i 48 kHz - różne ustawienia PLL2/PLL3), AudioFrequency, wystartować DMA
+	// SPRAWDZIĆ w CubeMX dokładność częstotliwości i MCLK dla DAC
+	(void)hz;
+	return true;
+}
+
+/* Callbacki HAL (np. w pliku z przerwaniami):
+extern audioPlayerRockbox *pPlayer;
+void HAL_SAI_TxHalfCpltCallback(SAI_HandleTypeDef *h) { pPlayer->onDmaHalfFromISR(0); }
+void HAL_SAI_TxCpltCallback(SAI_HandleTypeDef *h)     { pPlayer->onDmaHalfFromISR(1); }
+*/

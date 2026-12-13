@@ -20,6 +20,7 @@
 #define I2C_LINK_KEEPALIVE_MISSES_TO_DOWN	5		//ile KEEPALIVE z rzędu bez KEEPALIVE_ACK -> łącze DOWN (~5 s przy I2C_LINK_SYNC_PERIOD_MS)
 #define I2C_LINK_DOWN_TO_POWER_OFF_MS		30000	//[ms] S4c: łącze z ESP32 DOWN nieprzerwanie tyle -> Release: power off radia (radioPowerOff przez klawisz wirtualny ESP32_LINK_LOST_POWER_OFF); Debug (DEBUG): tylko log - wgrywanie / debug ESP32 nie wyłącza radia
 #define POWER_OFF_TX_EMPTY_TIMEOUT_MS		1000	//[ms] radioPowerOff(): najdłuższe czekanie na pustą kolejkę TX I2C (ramki z DestroyInit) - potem wyłączenie mimo to (log)
+#define MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS	50		//[ms] parser: najdłuższe czekanie na miejsce w kolejce klawiszy menu - potem klawisz gubiony + log (parser nie blokuje łącza ESP32)
 #define POWER_OFF_FLUSH_DELAY_MS			100		//[ms] radioPowerOff(): po zakończeniu wysyłki I2C - ESP32 przetwarza ostatnią ramkę (diody, BT off), task printf wypisuje logi
 
 
