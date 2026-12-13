@@ -3,6 +3,8 @@
 
 static TaskHandle_t handlerTask_keyboardLongPressOnPressQueueFeeder; //uchwyt do taska, który po przekroczenia minimalnego czasu long press i do
 																		//czasu puszczenia przysicka informuje (wysyła do kolejki dane) o przytrzymaniu prtzycisku
+static volatile bool longPressFeederStop = true;	// true = przycisk puszczony -> task keyboardLongPressOnPressQueueFeeder czeka na powiadomienie;
+													// ustawiane w przerwaniu timera (puszczenie: true; long press: false + vTaskNotifyGiveFromISR) - zamiast vTaskSuspend z ISR
 
 /*---------------------------------------------------------------
  * Zadaniem funkcji jest cyliczne wysyłanie do kolejki klawiatury
@@ -23,14 +25,14 @@ static TaskHandle_t handlerTask_keyboardLongPressOnPressQueueFeeder; //uchwyt do
 	KEYBOARD* instance = static_cast<KEYBOARD*>(object);
 	keyboardUnion valueToQueue;
 	valueToQueue.kbrdValue.input = HMI_INPUT_BUTTON_LONG_AND_PRESSED;
-	BaseType_t xHigherPriorityTaskWoken;
-	xHigherPriorityTaskWoken = pdFALSE;
-	vTaskSuspend(NULL);
 	while (true)
 	{
+		while (longPressFeederStop)	// przycisk puszczony (także na starcie) - czekaj na long press; pętla: stare powiadomienie przy puszczonym przycisku nie wysyła zdarzenia
+		{
+			ulTaskNotifyTake(pdTRUE, portMAX_DELAY);	// budzi vTaskNotifyGiveFromISR z przerwania timera (long press)
+		}
 		valueToQueue.kbrdValue.value = instance->buttonsState.latchedState;
-		//xQueueSend(instance->gpioInterruptCallback.queueHandler_keyboard, valueToQueue.array, portMAX_DELAY);
-		xQueueSendFromISR(instance->gpioInterruptCallback.queueHandler_keyboard, valueToQueue.array, &xHigherPriorityTaskWoken);
+		xQueueSend(instance->gpioInterruptCallback.queueHandler_keyboard, valueToQueue.array, 0);	// task, nie ISR (dawniej xQueueSendFromISR); 0 - pełna kolejka: zdarzenie pominięte, kolejne za ON_PRESS_QUEUE_FEEDER_DELEY_TIME_MS
 		vTaskDelay(pdMS_TO_TICKS(ON_PRESS_QUEUE_FEEDER_DELEY_TIME_MS));
 	}
 }
@@ -279,7 +281,8 @@ static bool debounceAndGpiosCheckCallback(gptimer_handle_t timer, const gptimer_
 					{
 						_gpioInterruptCallback->pbuttonsState->latchedState = _gpioInterruptCallback->pbuttonsState->latchedState | LONG_PRESS_BIT_MASK; // set "1" in LONG_PRESS_BIT_MASK aka 0b10000000 means long button press
 						xTaskResumeFromISR(_gpioInterruptCallback->taskHandler_onPeriodLongButtonPressNotification); //Uruchamnia zadanie odpowiadające za powiadomienie o długim naciśnięciu przycisku(ów)
-						xTaskResumeFromISR/*vTaskResume*/(handlerTask_keyboardLongPressOnPressQueueFeeder);
+						longPressFeederStop = false;	// najpierw flaga, potem powiadomienie (task sprawdza flagę po przebudzeniu)
+						vTaskNotifyGiveFromISR(handlerTask_keyboardLongPressOnPressQueueFeeder, NULL);	// zamiast xTaskResumeFromISR - powiadomienie nie ginie, gdy task jeszcze nie czeka
 					}
 				}
 			}		
@@ -401,8 +404,7 @@ static bool debounceAndGpiosCheckCallback(gptimer_handle_t timer, const gptimer_
 		{
 		case HMI_INPUT_BUTTON:
 			_gpioInterruptCallback->keyboardExitValueHandler->array[1] = (char) _gpioInterruptCallback->pbuttonsState->latchedState;
-#warning "BUG: vTaskSuspend() wywolane z kontekstu ISR (gptimer callback) — niezdefiniowane zachowanie w FreeRTOS! Task moze nie zostac zawieszony, co powoduje ze keyboardLongPressOnPressQueueFeeder wysyla eventy HMI_INPUT_BUTTON_LONG_AND_PRESSED co 750ms mimo braku naciśniecia przycisku. Naprawic przez: ustawienie flagi volatile w ISR i zawieszenie taska z poziomu dedykowanego taska lub użycie xTaskNotifyFromISR."
-			vTaskSuspend(handlerTask_keyboardLongPressOnPressQueueFeeder);	// TODO: [BUG] vTaskSuspend() NIE jest bezpieczne dla ISR — zastąpić flagą volatile + zawieszeniem z taska, lub xTaskNotifyFromISR()
+			longPressFeederStop = true;	// [FIX] dawniej vTaskSuspend() z ISR (niedozwolone - zdarzenia long press co 750 ms bez naciskania); task sam przestaje wysyłać i czeka (ulTaskNotifyTake)
 			break;
 		case HMI_INPUT_EQUALISER:
 			_gpioInterruptCallback->keyboardExitValueHandler->array[1] = _gpioInterruptCallback->pEquEncState->latchedQEM;
