@@ -10,7 +10,7 @@
  *    - klawisze WIRTUALNE (kod HMI_INPUT_VIRTUAL 'N', wkładane do kolejki
  *    menu przez sam STM32, nie z klawiatury) - lista na końcu pliku.
  *  Zasady bindowania klawiszy wirtualnych:
- *  - klawisz całego menu (np. ESP32_LINK_RESTORED) - raz, w konstruktorze
+ *  - klawisz całego menu (np. ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD) - raz, w konstruktorze
  *    radioMenu, jak klawisze głównego menu; pozycja wypełniana raz
  *    (buildExecutableButtonsArrayEmpty, blok radioMenuButtonsAssignedInMainMenu);
  *  - klawisz konkretnego urządzenia - w ReturnInit tego urządzenia, razem
@@ -23,7 +23,7 @@
  *  EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE.
  *---------------------------------------------------------------*/
 #define EXECUTALBE_BUTTONS_ARRAY_SIZE 					26		//klawisze FIZYCZNE (z klawiatury ESP32)
-#define EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE	2		//klawisze WIRTUALNE (kod HMI_INPUT_VIRTUAL 'N') - lista na końcu pliku
+#define EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE	3		//klawisze WIRTUALNE (kod HMI_INPUT_VIRTUAL 'N') - lista na końcu pliku
 #define EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE				(EXECUTALBE_BUTTONS_ARRAY_SIZE + EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE)	//rozmiar tablicy ExecutableButtonsArray i wartość "nie znaleziono" w searchButtonSequenceInExecutableButtonsArray()
 
 #define POWER_ON_OFF_SHORT_PRESS					{'b', 0x7e}
@@ -75,13 +75,19 @@
 #define RESET_TO_DEFAULT							BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED
 
 //KLAWISZE WIRTUALNE (HMI_INPUT_VIRTUAL 'N' - "null keyboard"; nie z klawiatury ESP32, wkładane do kolejki menu przez STM32)
-//ESP32_LINK_RESTORED - łącze z ESP32 przeszło w UP (start, restart ESP32 lub STM32, powrót po utracie łącza): parser
+//ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD - łącze z ESP32 przeszło w UP (start, restart ESP32 lub STM32, powrót po utracie łącza): parser
 //(esp32Link::handleSyncAck) wkłada go do kolejki menu, task menu woła radioMenu::menuFunction_esp32LinkRestored()
 //-> ReturnInit bieżącego urządzenia (odtworzenie diod, silnika, klawiszy w ESP32). Bindowany raz w konstruktorze radioMenu.
-#define ESP32_LINK_RESTORED							{HMI_INPUT_VIRTUAL, 0x01}
-//ESP32_LINK_LOST_POWER_OFF - łącze z ESP32 DOWN nieprzerwanie I2C_LINK_DOWN_TO_POWER_OFF_MS (S4c, tylko Release):
+#define ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD		{HMI_INPUT_VIRTUAL, 0x01}
+//ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD - łącze z ESP32 DOWN nieprzerwanie I2C_LINK_DOWN_TO_POWER_OFF_MS (S4c, tylko Release):
 //task i2cLink (esp32Link::checkDownTooLong) wkłada go do kolejki menu, task menu woła
 //radioMenu::menuFunction_esp32LinkLostPowerOff() -> radioPowerOff(). Bindowany raz w konstruktorze radioMenu.
-#define ESP32_LINK_LOST_POWER_OFF					{HMI_INPUT_VIRTUAL, 0x02}
+#define ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD	{HMI_INPUT_VIRTUAL, 0x02}
+//LED3REFRESH_VIRTUAL_KEYBOARD - zmienił się stan, od którego zależy dioda statusu (led3, errorLed) bieżącego źródła
+//(BT: połączenie z telefonem; później SD/USB: nośnik, FM/AM/DAB: antena): wykrywający zmianę woła
+//parserFunction::led3RefreshToRadioMenu(), task menu woła funkcję led3 BIEŻĄCEGO urządzenia. Klawisz URZĄDZENIA:
+//każde urządzenie audio i peryferium wiąże własną funkcję led3 w swoim ReturnInit; odpina go
+//buildExecutableButtonsArrayEmpty() przy zmianie urządzenia.
+#define LED3REFRESH_VIRTUAL_KEYBOARD				{HMI_INPUT_VIRTUAL, 0x03}
 
 #endif /* INC_SILELIS_CODE_MENU_BINDKEYBOARDTOFUNCTION_BUTTONDEFINITIONS_H_ */

@@ -267,7 +267,7 @@ void esp32Link::SystemFrameParser(i2cFrame_transmitQueue receivedFrame) {
  * DOWN: zeruje licznik braków keep-alive, przełącza łącze w UP i zleca
  * odtworzenie stanu bieżącego urządzenia w esp32
  * (parserFunction::esp32LinkUpToRadioMenu - klawisz wirtualny
- * ESP32_LINK_RESTORED -> ReturnInit). Opis mechanizmu:
+ * ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD -> ReturnInit). Opis mechanizmu:
  * comunicationLink.h, pkt 5 i 7.
  *
  * @param  [systemFrame] [i2cFrame_system*] ramka SYNC_ACK (długość
@@ -342,7 +342,7 @@ void esp32Link::handleKeepaliveAck(i2cFrame_system *systemFrame) {
  *   tylko log - wgrywanie / debugowanie / zatrzymanie esp32 nie
  *   wyłącza radia,
  * - inne konfiguracje (Release): log + zlecenie power off - klawisz
- *   wirtualny ESP32_LINK_LOST_POWER_OFF do kolejki menu
+ *   wirtualny ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD do kolejki menu
  *   (parserFunction::esp32LinkLostToRadioMenu); task menu wykona
  *   radioPowerOff() (stan menu zmienia tylko task menu). Zapis NVS
  *   pominięty (łącze DOWN), ramki DestroyInit odpadną na bramce.

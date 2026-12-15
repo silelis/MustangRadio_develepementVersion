@@ -12,6 +12,7 @@
 void radioMenuAudioAm_Init(void *context);			//context: radioMenu* (z myList::bindCurrent / execCurrent*)
 void radioMenuAudioAm_ReturnInit(void *context);
 void radioMenuAudioAm_DestroyInit(void *context);
+void radioMenuAudioAm_Led3Refresh(void *context);	//klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - dioda statusu (led3) TEGO urządzenia; wiązana w ReturnInit
 
 
 #endif /* INC_SILELIS_CODE_MENU_RADIOMENU_AUDIO_AM_H_ */

@@ -22,7 +22,7 @@ static volatile bool powerOffInProgress = false;	//ustawiana na początku radioP
  *
  * Od początku radioPowerOff() task menu nie wraca już do kolejki
  * klawiszy - parser odrzuca wtedy klawisze z ESP32 i klawisz wirtualny
- * ESP32_LINK_RESTORED od razu, zamiast czekać do 700 ms na miejsce w
+ * ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD od razu, zamiast czekać do 700 ms na miejsce w
  * pełnej kolejce menu (task parsera obsługuje też KEEPALIVE_ACK).
  *
  * @param  NONE
@@ -63,7 +63,7 @@ bool isRadioPowerOffInProgress(void) {
  * @note   Wołać TYLKO z taska menu (manageRadioButtonsAndMenu): stan
  * 			menu zmienia wyłącznie on, więc listy bez mutexu. Inne taski
  * 			(np. nadzór łącza w S4c) - przez klawisz wirtualny do kolejki
- * 			menu, jak ESP32_LINK_RESTORED.
+ * 			menu, jak ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD.
  * @note   pData: funkcja nic nie alokuje; ramki z DestroyInit / ReturnInit
  * 			alokują urządzenia, zwalnia task TX (przy łączu DOWN - bramka
  * 			wysyłki, od razu). Kolejka klawiszy menu trzyma kopie

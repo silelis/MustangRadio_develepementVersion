@@ -24,7 +24,8 @@ bindKeyboardToFunction::bindKeyboardToFunction() {
  * konstruktor) wypełnia także pozycje klawiszy GLOBALNYCH: głównego
  * menu [0..6] i wirtualnych (bindowane raz w konstruktorze radioMenu).
  * Każde wywołanie zeruje (nullptr) klawisze URZĄDZEŃ [7..25] (EQ +/-,
- * BUT1..BUT5 krótkie / długie / puszczone, kalibracja wskazówki) -
+ * BUT1..BUT5 krótkie / długie / puszczone, kalibracja wskazówki) oraz
+ * wirtualny klawisz urządzenia LED3REFRESH_VIRTUAL_KEYBOARD -
  * klawisze globalne zostają.
  *
  * @param  NONE
@@ -54,8 +55,11 @@ void bindKeyboardToFunction::buildExecutableButtonsArrayEmpty(void) {
 		//--- KLAWISZE WIRTUALNE [EXECUTALBE_BUTTONS_ARRAY_SIZE + n] (kod HMI_INPUT_VIRTUAL 'N', nie z klawiatury ESP32) ---
 		//klawisze całego menu - bindowane raz w konstruktorze radioMenu, dlatego w tym bloku (nie czyszczone); liczba pozycji =
 		//EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE (opis i zasady: menu_bindKeyboardToFunction_buttonDefinitions.h)
-		this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 0] = { ESP32_LINK_RESTORED, nullptr };	//łącze z ESP32 UP -> ReturnInit bieżącego urządzenia
-		this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 1] = { ESP32_LINK_LOST_POWER_OFF, nullptr };	//łącze z ESP32 DOWN zbyt długo (S4c, Release) -> radioPowerOff()
+		this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 0] = { ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD, nullptr };	//łącze z ESP32 UP -> ReturnInit bieżącego urządzenia
+		this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 1] = { ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD, nullptr };	//łącze z ESP32 DOWN zbyt długo (S4c, Release) -> radioPowerOff()
+		//[EXECUTALBE_BUTTONS_ARRAY_SIZE + 2] LED3REFRESH_VIRTUAL_KEYBOARD - CELOWO NIE TUTAJ, tylko niżej (koniec funkcji): to klawisz
+		//URZĄDZENIA (każde urządzenie wiąże własną funkcję led3 w ReturnInit), musi być czyszczony przy każdej zmianie urządzenia;
+		//ten blok wykonuje się tylko raz (konstruktor) - tu nigdy nie byłby czyszczony i została by funkcja poprzedniego urządzenia
 	}
 
 
@@ -84,6 +88,7 @@ void bindKeyboardToFunction::buildExecutableButtonsArrayEmpty(void) {
 
 	this->ExecutableButtonsArray[24] = { TUNE_LEFT_TIP_BOARDER, nullptr };		//aka. BUT1_BUT3_LONG_RELEASED
 	this->ExecutableButtonsArray[25] = { TUNE_RIGHT_TIP_BOARDER, nullptr };		//aka. BUT3_BUT5_LONG_RELEASED
+	this->ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE + 2] = { LED3REFRESH_VIRTUAL_KEYBOARD, nullptr };	//klawisz wirtualny URZĄDZENIA - wiąże ReturnInit każdego urządzenia (funkcja led3), czyszczony przy zmianie urządzenia
 }
 
 uint8_t bindKeyboardToFunction::searchButtonSequenceInExecutableButtonsArray(

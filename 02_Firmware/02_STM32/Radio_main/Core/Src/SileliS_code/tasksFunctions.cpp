@@ -223,7 +223,7 @@ static void manageRadioButtonsAndMenu(void *thing) {
  * @note   Tworzony NA KOŃCU initTaskFunctions(): po taskach TX/RX/parsera
  * 			(SYNC/KEEPALIVE idą przez kolejkę TX, odpowiedzi przez parser)
  * 			i po radioMenu (po przejściu łącza w UP parser wkłada do
- * 			kolejki menu klawisz wirtualny ESP32_LINK_RESTORED -> ReturnInit
+ * 			kolejki menu klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD -> ReturnInit
  * 			bieżącego urządzenia - menu musi już istnieć).
  * 			Format ramek: comunicationProtocol.h (SYSTEM_I2C_*).
  *******************************************************************/
@@ -293,7 +293,7 @@ static void initTaskFunctions(void) {
 	//tworzy task timeoutu kontrolującego moment wyjścia z menu periphery (gdy radio jest w tym menu, a klawisze nie są używane)
 	taskCreated = xTaskCreate(peripheryMenuTimeoutFunction, "periTimeout", 2*128, pRadioMenu, tskIDLE_PRIORITY, &pRadioMenu->peripheryMenu_taskHandle);
 	configASSERT(taskCreated == pdPASS);
-	//tworzy task nadzoru łącza z ESP32 - NA KOŃCU: po taskach TX/RX/parsera i po radioMenu (po UP klawisz wirtualny ESP32_LINK_RESTORED do kolejki menu -> ReturnInit bieżącego urządzenia)
+	//tworzy task nadzoru łącza z ESP32 - NA KOŃCU: po taskach TX/RX/parsera i po radioMenu (po UP klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD do kolejki menu -> ReturnInit bieżącego urządzenia)
 	taskCreated = xTaskCreate(i2cLinkSupervisor, "i2cLink", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_i2cLinkSupervisor);	//+1: jak parser - nadzór łącza nie może czekać za menu/printf
 	configASSERT(taskCreated == pdPASS);
 }

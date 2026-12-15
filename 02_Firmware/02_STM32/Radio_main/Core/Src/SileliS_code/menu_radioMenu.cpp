@@ -150,10 +150,10 @@ void radioMenu::createDeviceMenuList_mainMenu(void) {
 	this->appendButtonArrayWithFunctionPointer( { RETURN_FROM_EQUALIZER_MENU },
 			std::bind(&radioMenu::menuFunction_returnForEqualizerMenu, this));
 
-	this->appendButtonArrayWithFunctionPointer( { ESP32_LINK_RESTORED },	//klawisz WIRTUALNY (HMI_INPUT_VIRTUAL 'N') - wkłada go parser po przejściu łącza z ESP32 w UP; bindowany raz, jak klawisze głównego menu
+	this->appendButtonArrayWithFunctionPointer( { ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD },	//klawisz WIRTUALNY (HMI_INPUT_VIRTUAL 'N') - wkłada go parser po przejściu łącza z ESP32 w UP; bindowany raz, jak klawisze głównego menu
 			std::bind(&radioMenu::menuFunction_esp32LinkRestored, this));
 
-	this->appendButtonArrayWithFunctionPointer( { ESP32_LINK_LOST_POWER_OFF },	//klawisz WIRTUALNY (S4c) - wkłada go task i2cLink po I2C_LINK_DOWN_TO_POWER_OFF_MS braku łącza (Release); bindowany raz
+	this->appendButtonArrayWithFunctionPointer( { ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD },	//klawisz WIRTUALNY (S4c) - wkłada go task i2cLink po I2C_LINK_DOWN_TO_POWER_OFF_MS braku łącza (Release); bindowany raz
 			std::bind(&radioMenu::menuFunction_esp32LinkLostPowerOff, this));
 
 	this->radioMenuButtonsAssignedInMainMenu= true;
@@ -346,10 +346,10 @@ void radioMenu::menuFunction_returnForEqualizerMenu(void) {
 
 /********************************************************************
  * @brief  Odtworzenie stanu bieżącego urządzenia w ESP32 po przejściu
- * 			łącza STM32 <-> ESP32 w UP (klawisz wirtualny ESP32_LINK_RESTORED)
+ * 			łącza STM32 <-> ESP32 w UP (klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD)
  *
  * Wywoływana przez task menu, gdy z kolejki klawiszy przyjdzie klawisz
- * wirtualny ESP32_LINK_RESTORED (kod HMI_INPUT_VIRTUAL 'N'). Klawisz
+ * wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD (kod HMI_INPUT_VIRTUAL 'N'). Klawisz
  * wkłada parser STM32 przy każdym przejściu łącza w UP
  * (esp32Link::handleSyncAck): po starcie radia,
  * po restarcie ESP32 lub STM32 i po powrocie łącza po zakłóceniach.
@@ -383,7 +383,7 @@ void radioMenu::menuFunction_esp32LinkRestored(void) {
 
 /********************************************************************
  * @brief  S4c: power off radia po zbyt długim braku łącza z ESP32
- * 			(klawisz wirtualny ESP32_LINK_LOST_POWER_OFF)
+ * 			(klawisz wirtualny ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD)
  *
  * Klawisz wkłada task i2cLink (esp32Link::checkDownTooLong, tylko
  * wersja Release), gdy łącze z ESP32 jest DOWN nieprzerwanie dłużej
