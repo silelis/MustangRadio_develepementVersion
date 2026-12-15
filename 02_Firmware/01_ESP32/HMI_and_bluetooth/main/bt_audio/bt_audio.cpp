@@ -320,7 +320,7 @@ void bt_audio_sink::QueueDeleteDataFormI2cParsingTask(i2cFrame_transmitQueue str
  * Bez czekania - bezpieczne z dowolnego tasku.
  * Returns:
  * pdTRUE - zlecenie w kolejce (właściciel pData: task BT)
- * pdFALSE - brak pamięci / pełna kolejka (log; pData zwolniony)
+ * pdFALSE - brak pamięci / pełna kolejka (log; pData zwolnił QueueSend)
  *---------------------------------------------------------------*/
 BaseType_t bt_audio_sink::QueueSendDeviceOffRequest(void)
 {
@@ -339,8 +339,7 @@ BaseType_t bt_audio_sink::QueueSendDeviceOffRequest(void)
     queueItem.dataSize = sizeof(i2cFrame_btAudio);
     if (this->QueueSendDataToBtAudioQueue(&queueItem) != pdTRUE)
     {
-        printf("BT audio: Off request dropped - queue full\n");
-        delete[] static_cast<char*>(queueItem.pData);	//kolejka nie zwalnia pData przy błędzie
+        printf("BT audio: Off request dropped - queue full\n");	//pData zwolniła już kolejka (i2cQueue4DynamicData::QueueSend przy błędzie)
         return pdFALSE;
     }
     return pdTRUE;

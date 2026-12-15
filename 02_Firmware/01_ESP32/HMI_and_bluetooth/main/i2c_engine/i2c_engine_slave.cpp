@@ -180,7 +180,13 @@ IRAM_ATTR bool i2cEngin_slave::i2c_slave_rx_done_callback(i2c_slave_dev_handle_t
 	{
 		memcpy(rxEvent.data, edata->buffer, ESP32_SLAVE_RECEIVE_BUFFER_LEN);	// kopia ramki - ramka kompletna, sterownik nie pisze teraz do bufora
 		BaseType_t queueSendResult = xQueueSendFromISR(receive_queue, &rxEvent, &high_task_wakeup);
-		assert(queueSendResult == pdTRUE);	// pełna kolejka = utrata zdarzenia i brak ponownego uzbrojenia odbiornika - błąd krytyczny
+		if ((queueSendResult != pdTRUE) && (sInstance != nullptr))
+		{
+			// pełna kolejka (task i2cSlaveReceive nie nadąża) = utrata zdarzenia (ramki). Odbiornik NIE zostaje bez uzbrojenia: task
+			// uzbraja go po każdym zdarzeniu z kolejki, a kolejka jest pełna. Z ISR tylko licznik - task zgłasza go przez
+			// i2cErrorHandler (I2C_ERR_QUEUE_FULL, akcja DROP_FRAME; dawniej assert). Ramkę STM32 obsłuży łącze (KEEPALIVE, ponowienie).
+			sInstance->isrLostEvents++;
+		}
 	}
 
 	// Sterownik IDF 5.2 (s_i2c_handle_complete) IGNORUJE wartość zwracaną przez callback - bez tego task "I2C slave rx"
@@ -375,6 +381,61 @@ void i2cEngin_slave::attachLink(stm32Link *pointer_to_stm32Link)
 }
 
 /*---------------------------------------------------------------
+ * JEDYNA obsługa błędów I2C po stronie ESP32 (rola slave; master
+ * MCP23008 - poza nią). Odpowiednik i2cMaster::i2cErrorHandler na
+ * STM32 (ten sam zestaw rodzajów i akcji - comunicationStructures.h).
+ * Handler:
+ * - zwiększa licznik rodzaju (errorCounter - diagnostyka),
+ * - wybiera akcję (switch po rodzaju błędu),
+ * - loguje błąd i akcję,
+ * - ZWRACA akcję - wykonuje ją WYWOŁUJĄCY (właściciel pData):
+ *   DROP_FRAME - odrzucenie ramki (zwolnienie pData), praca dalej,
+ *   FATAL - błąd programu: wywołujący robi assert.
+ * Mapowanie:
+ *   I2C_ERR_QUEUE_FULL (zdarzenia utracone w ISR), I2C_ERR_RX_BAD_LENGTH,
+ *   I2C_ERR_LENGTH_GROUP_MISMATCH, I2C_ERR_UNKNOWN_GROUP,
+ *   I2C_ERR_UNKNOWN_SUBCOMMAND -> DROP_FRAME (pojedyncza zła / utracona
+ *   ramka; powtarzające się - łącze: CRC z rzędu, brak KEEPALIVE ->
+ *   DOWN -> SYNC; STM32 odtwarza stan w ReturnInit),
+ *   I2C_ERR_TX_BAD_LENGTH, I2C_ERR_NO_MEMORY i pozostałe (rodzaje
+ *   mastera - nieużywane w roli slave) -> FATAL.
+ * Błędy wysyłki do STM32 (timeout odczytu) i CRC - w stm32Link
+ * (reportTxError, reportRxCrcError), poza handlerem.
+ * Wołać z tasku (printf) - NIE z ISR (ISR tylko liczy: isrLostEvents).
+ * Parameters:
+ * i2cErrorType errorType - rodzaj błędu
+ * uint32_t errorDetail - szczegóły do logu (długość, grupa << 8 |
+ *		podkomenda, liczba utraconych zdarzeń)
+ * Returns:
+ * i2cErrorAction - akcja do wykonania przez wywołującego
+ *---------------------------------------------------------------*/
+i2cErrorAction i2cEngin_slave::i2cErrorHandler(i2cErrorType errorType, uint32_t errorDetail)
+{
+	i2cErrorAction action = I2C_ERR_ACTION_FATAL;
+	uint32_t count = 0;
+	if (errorType < I2C_ERR_TYPE_COUNT)
+	{
+		count = ++this->errorCounter[errorType];
+	}
+	switch (errorType)
+	{
+	case I2C_ERR_QUEUE_FULL:
+	case I2C_ERR_RX_BAD_LENGTH:
+	case I2C_ERR_LENGTH_GROUP_MISMATCH:
+	case I2C_ERR_UNKNOWN_GROUP:
+	case I2C_ERR_UNKNOWN_SUBCOMMAND:
+		action = I2C_ERR_ACTION_DROP_FRAME;
+		break;
+	default:	// I2C_ERR_TX_BAD_LENGTH, I2C_ERR_NO_MEMORY - błędy programu; rodzaje mastera (NACK, TRANSFER, START_*, STALL...) w roli slave nie występują
+		action = I2C_ERR_ACTION_FATAL;
+		break;
+	}
+	printf("%s ERROR type:%u detail:0x%08lx count:%lu -> action:%u\n", this->TAG, (unsigned int)errorType,
+		   (unsigned long)errorDetail, (unsigned long)count, (unsigned int)action);	// numery: i2cErrorType / i2cErrorAction (comunicationStructures.h)
+	return action;
+}
+
+/*---------------------------------------------------------------
  * Metoda działa wewnątrz taska "i2cSlaveReceive" i jej zadanie
  * jest przesyłanie (przez kolejkę) otrzymanych z i2c master
  * danych do taska zajmującego się parsowaniem otrzymanych danych.
@@ -404,7 +465,12 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 	{
 		if (xQueueReceive(this->s_receive_queue, &rx_data, portMAX_DELAY) == pdTRUE)
 		{
-			ESP_ERROR_CHECK(i2c_slave_receive(handler_i2c_dev_slave, data_rd, I2C_SLAVE_DRIVER_RECEIVE_LEN));	// max 32 B - błąd sterownika IDF 5.2 (opis przy I2C_SLAVE_DRIVER_RECEIVE_LEN)
+			ESP_ERROR_CHECK(i2c_slave_receive(handler_i2c_dev_slave, data_rd, I2C_SLAVE_DRIVER_RECEIVE_LEN));	// max 32 B - błąd sterownika IDF 5.2 (opis przy I2C_SLAVE_DRIVER_RECEIVE_LEN); błąd zwraca tylko przy złych argumentach (błąd programu) - ESP_ERROR_CHECK
+			uint32_t lostEvents = __atomic_exchange_n(&this->isrLostEvents, 0, __ATOMIC_SEQ_CST);	// odczyt + zerowanie licznika ISR bez wyścigu
+			if (lostEvents != 0)
+			{
+				this->i2cErrorHandler(I2C_ERR_QUEUE_FULL, lostEvents);	// akcja DROP_FRAME - zdarzenia już utracone, praca dalej
+			}
 			bool quietEvent = false;	// keep-alive (co 1 s) bez logów DIAG - log tylko, gdy keep-alive zginie (comunicationLink.h, pkt 10)
 			if (rx_data.cbData.rxToEsp32 == recpeptionToMe)
 			{
@@ -412,13 +478,16 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 				if ((fakeCommHeader->dataSize < sizeof(i2cFrame_commonHeader)) || (fakeCommHeader->dataSize > I2C_FRAME_MAX_LEN))	// długość spoza zakresu = uszkodzona ramka (krótsza niż nagłówek - CRC/parser czytałyby poza danymi; dłuższa niż limit - memcpy poza rx_data.data)
 				{
 					printf("%s RX frame length out of range: %u (allowed %u..%u)\n", this->TAG, (unsigned int)fakeCommHeader->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
-					//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-					assert(0);	// gdy assert wyłączony (NDEBUG): ramka odrzucona, nic nie alokowano - brak wycieku
+					this->i2cErrorHandler(I2C_ERR_RX_BAD_LENGTH, fakeCommHeader->dataSize);	// akcja DROP_FRAME: ramka odrzucona, nic nie alokowano (dawniej assert); zły CRC kolejnych ramek -> łącze (reportRxCrcError)
 				}
 				else
 				{
 					tempData = static_cast<void *>(new (std::nothrow) char[fakeCommHeader->dataSize]);	// nothrow: przy braku pamięci nullptr (zwykłe new w IDF bez wyjątków C++ robi abort())
-					assert(tempData);
+					if (tempData == nullptr)
+					{
+						i2cErrorAction action = this->i2cErrorHandler(I2C_ERR_NO_MEMORY, fakeCommHeader->dataSize);	// błąd programu (wyciek) - FATAL
+						assert(action != I2C_ERR_ACTION_FATAL);
+					}
 				}
 				if (tempData != nullptr)
 				{
@@ -497,8 +566,8 @@ BaseType_t i2cEngin_slave::i2cSendDataToTransisionQueue(i2cFrame_transmitQueue *
 	if ((tempFrameToParserQueue->dataSize < sizeof(i2cFrame_commonHeader)) || (tempFrameToParserQueue->dataSize > I2C_FRAME_MAX_LEN))	// zakres długości ramki (comunicationProtocol.h) - jak w STM32 masterTransmitData(); gwarantuje też, że ramka zmieści się w txFrame w i2cSlaveTransmit()
 	{
 		printf("%s TX frame length out of range: %u (allowed %u..%u)\n", this->TAG, (unsigned int)tempFrameToParserQueue->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
-		//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-		assert(0);
+		i2cErrorAction action = this->i2cErrorHandler(I2C_ERR_TX_BAD_LENGTH, tempFrameToParserQueue->dataSize);	// ramkę zbudował program - FATAL
+		assert(action != I2C_ERR_ACTION_FATAL);
 		delete[] static_cast<char *>(tempFrameToParserQueue->pData);	// gdy assert wyłączony (NDEBUG): ramka odrzucona - zwolnienie pData (inaczej wyciek) i bez wstawiania do kolejki (memcpy do txFrame wyszłoby poza bufor)
 		tempFrameToParserQueue->pData = nullptr;
 		return pdFALSE;

@@ -210,10 +210,11 @@ BaseType_t esp32_i2cComunicationDriver::semaphoreTake__CountingSemaphore(void) {
  * 			zwalnia wywołujący (task TX), jak przy każdym wyniku. Stan
  * 			urządzeń w esp32 odtworzy ReturnInit po UP (comunicationLink.h,
  * 			pkt 6-7).
- * @warning Błąd transmisji (NACK - esp32 nie odpowiada: restart,
- * 			programowanie) - log + łącze DOWN (esp32Link::setDown), ramka
- * 			odrzucona; dawniej assert. Długość ramki spoza zakresu (błąd
- * 			programu) - printf + assert(0).
+ * @warning Błąd transmisji (obsłużony w i2cMaster::i2cErrorHandler:
+ * 			NACK - ponowienia, błąd magistrali - odzyskanie) - log + łącze
+ * 			DOWN (esp32Link::setDown), ramka odrzucona. Długość ramki spoza
+ * 			zakresu (błąd programu) - I2C_ERR_TX_BAD_LENGTH -> FATAL
+ * 			(assert).
  *******************************************************************/
 HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
 		i2cFrame_transmitQueue *dataFrame) {
@@ -227,19 +228,19 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
 		}
 		retVal = this->pi2cMaster->I2C_Master_Transmite_DMA(
 				this->esp32i2cSlaveAdress_7bit, (uint8_t*) dataFrame->pData,
-				dataFrame->dataSize);	//wraca po zakończeniu wysyłki (szyna zajęta / błąd startu / zawieszenie -> assert w i2cMaster)
+				dataFrame->dataSize);	//wraca po zakończeniu wysyłki; błędy (NACK po ponowieniach, błąd magistrali - odzyskana) obsłużył i2cMaster::i2cErrorHandler
 		if (retVal != HAL_OK) {
-			pPrintf->feedPrintf("%s TX ERROR, dataSize: %u, HAL status: %d, err: 0x%02lx (0x04 = NACK)", this->TAG,
+			pPrintf->feedPrintf("%s TX ERROR, dataSize: %u, HAL status: %d, err: 0x%02lx (0x04 = NACK; 0 - magistrala odzyskana, szczegóły w logu i2cErrorHandler)", this->TAG,
 					(unsigned int) dataFrame->dataSize, (int) retVal, (unsigned long) this->pi2cMaster->getI2cError());
-			this->pLink->setDown("TX error");	//NACK / błąd = esp32 nie odpowiada (restart, programowanie) - ramka odrzucona (pData zwalnia task TX), task i2cLink ponowi SYNC (dawniej assert)
+			this->pLink->setDown("TX error");	//akcja handlera RETRY wyczerpana / BUS_RECOVERED: ramka odrzucona (pData zwalnia task TX), łącze DOWN - task i2cLink ponowi SYNC
 		}
 		this->giveESP32I2CInterfaceTimeForDataProcessing();	//przerwa dla esp32 PO zakończeniu wysyłki (waitForTransferEnd czeka na STM32, ta funkcja - na esp32); opis przy giveESP32I2CInterfaceTimeForDataProcessing()
 	} else {
 		pPrintf->feedPrintf("%s TX frame length out of range: %u (allowed %u..%u)", this->TAG,
 				(unsigned int) dataFrame->dataSize, (unsigned int) sizeof(i2cFrame_commonHeader),
 				(unsigned int) I2C_FRAME_MAX_LEN);	//pData zwalnia wywołujący (i2cMasterTransmitToSlaveDataTask) - bez zmian
-		//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-		assert(0);
+		i2cErrorAction action = this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_TX_BAD_LENGTH, dataFrame->dataSize);	//ramkę zbudował program - FATAL
+		assert(action != I2C_ERR_ACTION_FATAL);
 	}
 	return retVal;
 }
@@ -266,11 +267,12 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
  * 			jej przepełnieniu (QueueSend). Błąd odczytu / zła długość -
  * 			bufor zwalniany tutaj, dataFrame->pData == nullptr (nic do
  * 			parsera).
- * @warning Błąd odczytu (NACK) i zła długość ramki (śmieci - esp32
- * 			restartuje się / programowany): bufor zwalniany tutaj
- * 			(pData = nullptr), powrót do idle, łącze DOWN (esp32Link::setDown);
- * 			dawniej assert, a stan błędu zostawał na zawsze. Brak pamięci
- * 			(błąd programu) - printf + assert(0).
+ * @warning Błąd odczytu (obsłużony w i2cMaster) i zła długość ramki
+ * 			(I2C_ERR_RX_BAD_LENGTH - śmieci: esp32 restartuje się /
+ * 			programowany): bufor zwalniany tutaj (pData = nullptr), powrót
+ * 			do idle, łącze DOWN (esp32Link::setDown). Nieoczekiwany stan -
+ * 			I2C_ERR_BAD_STATE -> łącze DOWN. Brak pamięci (błąd programu) -
+ * 			I2C_ERR_NO_MEMORY -> FATAL (assert).
  *******************************************************************/
 HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 		i2cFrame_transmitQueue *dataFrame) {
@@ -280,15 +282,14 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 		dataFrame->pData = new (std::nothrow) char[I2C_FRAME_LEN_ESP32_TO_STM32];	//char[] - zasada alokacji pData (comunicationProtocol.h)
 		if (dataFrame->pData == nullptr) {
 			this->i2cRxMaster.state = i2cReceiveStates::errorpackageDataInReception;
-			pPrintf->feedPrintf("%s error with memory allocation.", this->TAG);
-			//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-			assert(0);
+			i2cErrorAction action = this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_NO_MEMORY, I2C_FRAME_LEN_ESP32_TO_STM32);	//błąd programu - FATAL
+			assert(action != I2C_ERR_ACTION_FATAL);
 			break;	//bez odczytu, gdy assert wyłączony (NDEBUG); pData == nullptr - nic do zwolnienia
 		}
 		this->i2cRxMaster.state = i2cReceiveStates::packageDataInReception;	//PRZED startem DMA
 		retVal = this->masterReceiveFromESP32_DMA((uint8_t*) dataFrame->pData,
-				I2C_FRAME_LEN_ESP32_TO_STM32);	//błąd/timeout -> printf + assert w środku
-		if (retVal != HAL_OK) {	//błąd odczytu (NACK - esp32 nie odpowiada): bufor z niepełnymi danymi - zwolnienie, nic do parsera
+				I2C_FRAME_LEN_ESP32_TO_STM32);	//błędy obsłużył i2cMaster::i2cErrorHandler (NACK po ponowieniach, błąd magistrali - odzyskana)
+		if (retVal != HAL_OK) {	//odczyt nieudany: bufor z niepełnymi danymi - zwolnienie, nic do parsera
 			delete[] static_cast<char*>(dataFrame->pData);
 			dataFrame->pData = nullptr;
 			this->i2cRxMaster.state = i2cReceiveStates::idle;	//gotowość na kolejną ramkę (dawniej stan błędu zostawał na zawsze -> assert w esp32I2cIntrrruptRequest)
@@ -304,7 +305,9 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 			delete[] static_cast<char*>(dataFrame->pData);	//uszkodzona ramka - zwolnienie bufora, nic do parsera
 			dataFrame->pData = nullptr;
 			this->i2cRxMaster.state = i2cReceiveStates::idle;	//gotowość na kolejną ramkę
-			this->pLink->setDown("RX bad frame length");	//śmieci zamiast ramki = esp32 restartuje się / programowany (dawniej assert)
+			if (this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_RX_BAD_LENGTH, dataFrame->dataSize) == I2C_ERR_ACTION_RESYNC_DEVICE) {
+				this->pLink->setDown("RX bad frame length");	//śmieci zamiast ramki = esp32 restartuje się / programowany
+			}
 			break;
 		}
 		this->i2cRxMaster.state = i2cReceiveStates::idle;	//gotowość na kolejną ramkę
@@ -313,6 +316,9 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 		pPrintf->feedPrintf("%s masterReceiveData() in unexpected state: %d", this->TAG,
 				(int) this->i2cRxMaster.state);
 		this->i2cRxMaster.state = i2cReceiveStates::idle;
+		if (this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_BAD_STATE, 0) == I2C_ERR_ACTION_RESYNC_DEVICE) {
+			this->pLink->setDown("RX bad state");	//maszyna stanów odbioru rozjechana - synchronizacja łącza od nowa
+		}
 		break;
 	}
 	return retVal;
@@ -334,8 +340,11 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
  * @retval [HAL_OK] odczyt zakończony poprawnie
  *
  * @note	Stan ...InReception ustawia wywołujący (masterReceiveData)
- * 			PRZED wywołaniem tej metody. Szyna zajęta, błąd startu DMA i
- * 			zawieszona transmisja kończą się printf + assert(0) w i2cMaster.
+ * 			PRZED wywołaniem tej metody. Błędy transmisji (NACK, błąd
+ * 			magistrali, zajęta szyna, STALL) obsługuje
+ * 			i2cMaster::i2cErrorHandler wewnątrz I2C_Master_Receive_DMA;
+ * 			nieoczekiwany stan odbioru - handler (I2C_ERR_BAD_STATE) +
+ * 			HAL_ERROR (dawniej assert).
  * @warning	Błąd transmisji - log i stan errorpackageDataInReception, bez
  * 			assert; wywołujący (masterReceiveData) zwalnia bufor, wraca do
  * 			idle i przełącza łącze w DOWN.
@@ -343,7 +352,7 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveFromESP32_DMA(
 		uint8_t *pData, uint16_t Size) {
 	HAL_StatusTypeDef retVal = this->pi2cMaster->I2C_Master_Receive_DMA(
-			this->esp32i2cSlaveAdress_7bit, pData, Size);	//wraca po zakończeniu odczytu (szyna zajęta / błąd startu / zawieszenie -> assert w i2cMaster)
+			this->esp32i2cSlaveAdress_7bit, pData, Size);	//wraca po zakończeniu odczytu; błędy obsłużył i2cMaster::i2cErrorHandler
 	if (retVal == HAL_OK) {
 		switch (this->i2cRxMaster.state) {
 		case i2cReceiveStates::packageDataInReception:
@@ -351,8 +360,9 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveFromESP32_DMA(
 			break;
 		default:	//nie powinno wystąpić - masterReceiveData() ustawia ...InReception przed wywołaniem
 			pPrintf->feedPrintf("%s RX unexpected state: %d", this->TAG, (int) this->i2cRxMaster.state);
-			//todo: zrobić obsługę błędów komunikacji i2c dla stm32 i esp32
-			assert(0);
+			this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_BAD_STATE, (uint32_t) this->i2cRxMaster.state);	//akcja RESYNC_DEVICE: HAL_ERROR -> wywołujący (masterReceiveData) zwalnia bufor, idle, łącze DOWN
+			this->i2cRxMaster.state = i2cReceiveStates::errorpackageDataInReception;
+			retVal = HAL_ERROR;
 			break;
 		}
 	} else {
@@ -408,7 +418,14 @@ void esp32_i2cComunicationDriver::giveESP32I2CInterfaceTimeForDataProcessing(voi
  *
  * @return NONE
  *
- * @note   NONE
+ * @note   Kolejność kontroli: CRC (zły - esp32Link, licznik błędów CRC
+ * 			z rzędu), bramka łącza (DOWN - tylko SYSTEM), długość ramki
+ * 			równa sizeof(ramki) jej grupy (KEYBOARD, BTAUDIO; SYSTEM -
+ * 			esp32Link::SystemFrameParser) - inna:
+ * 			I2C_ERR_LENGTH_GROUP_MISMATCH, nieznana grupa:
+ * 			I2C_ERR_UNKNOWN_GROUP (obie: akcja DROP_FRAME, dawniej
+ * 			assert). pData każdej ramki zwalnia task parsera
+ * 			(i2cMasterParseReceivedData) po powrocie.
  * @warning NONE
  *******************************************************************/
 void esp32_i2cComunicationDriver::parseReceivedData(
@@ -427,10 +444,18 @@ void esp32_i2cComunicationDriver::parseReceivedData(
 		switch (tempI2cFrameCommandHeader.commandGroup) {
 
 		case I2C_COMMAND_GROUP_KEYBOARD:
+			if (I2CReceivedFrame.dataSize != sizeof(i2cFrame_keyboardFrame)) {	//CRC poprawne, ale długość nie pasuje do grupy - odrzucić (akcja DROP_FRAME)
+				this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_KEYBOARD << 8) | I2CReceivedFrame.dataSize);
+				break;
+			}
 			parserFunction::keyboardToRadioMeny(
 					(i2cFrame_keyboardFrame*) I2CReceivedFrame.pData);
 			break;
 		case I2C_COMMAND_GROUP_BTAUDIO:
+			if (I2CReceivedFrame.dataSize != sizeof(i2cFrame_btAudio)) {	//jak wyżej
+				this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_BTAUDIO << 8) | I2CReceivedFrame.dataSize);
+				break;
+			}
 			parserFunction::btAudioToBtAudioDevice(
 					(i2cFrame_btAudio*) I2CReceivedFrame.pData);	//przetwarzanie w locie (tylko zapis stanu i log); pData zwalnia task parsera po powrocie
 			break;
@@ -441,7 +466,8 @@ void esp32_i2cComunicationDriver::parseReceivedData(
 			//printf("%sunknown commandGroup value:0x%x\r\n",this->TAG, tempI2cFrameCommandHeader.commandGroup);
 			pPrintf->feedPrintf("%sunknown commandGroup value:0x%x", this->TAG,
 					tempI2cFrameCommandHeader.commandGroup);
-			assert(0);
+			this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_UNKNOWN_GROUP, tempI2cFrameCommandHeader.commandGroup);	//akcja DROP_FRAME - ramka odrzucona (dawniej assert); pData zwalnia task parsera
+			break;
 		}
 	}
 }

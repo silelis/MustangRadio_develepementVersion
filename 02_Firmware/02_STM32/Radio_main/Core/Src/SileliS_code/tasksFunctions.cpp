@@ -69,13 +69,16 @@ static void i2cMasterParseReceivedData(void *pNothing) {
 			case I2C_SLAVE_ADDRESS_ESP32:
 				pESP32->parseReceivedData(tempI2CReceiveFrame);
 				break;
-			default:
+			default: {	//adres nieznany w kodzie - błąd programu (handler: FATAL)
 				pPrintf->feedPrintf(
 						"i2cMaster_pReceiveQueueObjectParser: Unknown i2c slave address: 0x%x (7bit).",
 						tempI2CReceiveFrame.slaveDevice7bitAddress);
 
-				pi2cMaster->ping(tempI2CReceiveFrame.slaveDevice7bitAddress);
-				assert(0);
+				pi2cMaster->ping(tempI2CReceiveFrame.slaveDevice7bitAddress);	//diagnostyka - czy coś odpowiada pod tym adresem
+				i2cErrorAction action = pi2cMaster->i2cErrorHandler(tempI2CReceiveFrame.slaveDevice7bitAddress, I2C_ERR_UNKNOWN_ADDRESS, 0);
+				assert(action != I2C_ERR_ACTION_FATAL);
+				break;
+			}
 			}
 			pi2cMaster->deleteAlocatedDataAfterParsing(tempI2CReceiveFrame); //BARDZO WAŻNA FUNKCJA, po parsowaniu otrzymanego z i2c pakiedy danych, który jest przetrzymywany pod zmienną alokowaną dynamicznie niszczy tą zmienną. Ta funkcja, w tym miejscu zapobiega wyciekom pamięci!!!!!
 		};
@@ -93,17 +96,19 @@ static void i2cMasterTransmitToSlaveDataTask(void *pNothing) {
 			case pESP32->esp32i2cSlaveAdress_7bit:
 				pESP32->masterTransmitData(&transmitFrame);	//wraca po zakończeniu wysyłki + 7 ms dla ESP32 (błąd / łącze DOWN -> log, ramka odrzucona; pData zwalniany niżej w każdym przypadku)
 				break;
-			default:
-				pPrintf->feedPrintf("I2C slave address not recognized.");
-				assert(0);
+			default: {	//adres nieznany w kodzie - błąd programu (handler: FATAL)
+				i2cErrorAction action = pi2cMaster->i2cErrorHandler(transmitFrame.slaveDevice7bitAddress, I2C_ERR_UNKNOWN_ADDRESS, 0);
+				assert(action != I2C_ERR_ACTION_FATAL);
+				break;
+			}
 			}
 			pi2cMaster->i2cMasterMutexGive();
 
 			if (transmitFrame.pData != nullptr) {
 				pi2cMaster->deleteAlocatedDataAfterParsing(transmitFrame);
-			} else if (transmitFrame.pData == nullptr) {
-				pPrintf->feedPrintf("error with memory allocation.");
-				assert(0);
+			} else if (transmitFrame.pData == nullptr) {	//ramka bez danych w kolejce TX - błąd programu (handler: FATAL)
+				i2cErrorAction action = pi2cMaster->i2cErrorHandler(transmitFrame.slaveDevice7bitAddress, I2C_ERR_NO_MEMORY, 0);
+				assert(action != I2C_ERR_ACTION_FATAL);
 			}
 		}
 
@@ -122,9 +127,11 @@ static void i2cMasterReceiveFromSlaveDataTask(void *pNothing) {
 			case pESP32->esp32i2cSlaveAdress_7bit:		//czyta dane z ESP32
 				pESP32->masterReceiveData(&I2CFrameToReadFromSlave);
 				break;
-			default:
-				pPrintf->feedPrintf("I2C slave address not recognized.");
-				assert(0);
+			default: {	//adres nieznany w kodzie - błąd programu (handler: FATAL)
+				i2cErrorAction action = pi2cMaster->i2cErrorHandler(I2CFrameToReadFromSlave.slaveDevice7bitAddress, I2C_ERR_UNKNOWN_ADDRESS, 0);
+				assert(action != I2C_ERR_ACTION_FATAL);
+				break;
+			}
 			}
 			pi2cMaster->i2cMasterMutexGive();
 			if (I2CFrameToReadFromSlave.pData != nullptr) {	//pData == nullptr - błąd odczytu, bufor już zwolniony w esp32_i2cComunicationDriver::masterReceiveData(); nic do parsera. Kolejka parsera przy przepełnieniu sama zwalnia pData (QueueSend)

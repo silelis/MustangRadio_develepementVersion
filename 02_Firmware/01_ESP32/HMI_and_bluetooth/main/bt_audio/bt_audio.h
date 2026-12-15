@@ -69,7 +69,7 @@ public:
 	void btAudioRewind(void);
 
     //kolejka ramek BT od STM32: parser I2C -> task btAudioReceivedDataParser (On/Off i komendy A2DP trwają długo - nie w tasku parsera)
-    BaseType_t QueueSendDataToBtAudioQueue(i2cFrame_transmitQueue *pvItemToQueue);	//parser I2C, bez czekania; pdFALSE - pData NIE zwolniony (zwalnia wywołujący)
+    BaseType_t QueueSendDataToBtAudioQueue(i2cFrame_transmitQueue *pvItemToQueue);	//parser I2C, bez czekania; pdFALSE - pData już zwolniony przez QueueSend (i2cQueue4DynamicData)
     BaseType_t QueueReceiveFormI2cParsingTask(i2cFrame_transmitQueue *pvBuffer, TickType_t xTicksToWait);	//task BT
     void QueueDeleteDataFormI2cParsingTask(i2cFrame_transmitQueue structWithPointer);	//task BT - zwalnia pData po skopiowaniu ramki
     BaseType_t QueueSendDeviceOffRequest(void);	//zlecenie BT Off do taska BT (utrata łącza, power off) - ta sama ramka co komenda STM32; high-Z robi wywołujący od razu

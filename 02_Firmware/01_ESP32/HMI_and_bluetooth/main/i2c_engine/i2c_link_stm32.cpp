@@ -55,7 +55,9 @@ stm32Link::stm32Link(i2cEngin_slave *pointer_to_i2cSlave)
  * comunicationStructures.h) - długość sprawdzana raz, przed switch
  * po podkomendzie; każda podkomenda ma własną metodę obsługi.
  * Kolejne komendy systemowe - kolejne case.
- * Zła długość / nieznana podkomenda - log i odrzucenie (bez assert).
+ * Zła długość (I2C_ERR_LENGTH_GROUP_MISMATCH) / nieznana podkomenda
+ * (I2C_ERR_UNKNOWN_SUBCOMMAND) - i2cEngin_slave::i2cErrorHandler
+ * (log, licznik), akcja DROP_FRAME - odrzucenie.
  * Format ramek: comunicationProtocol.h (SYSTEM_I2C_*).
  * Parameters:
  * i2cFrame_transmitQueue *systemFrameData - odebrana ramka; pData
@@ -68,6 +70,7 @@ void stm32Link::SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
 	if (systemFrameData->dataSize != sizeof(i2cFrame_system))
 	{
 		printf("I2C SYSTEM parser: wrong frame length: %u (expected %u)\n", (unsigned int)systemFrameData->dataSize, (unsigned int)sizeof(i2cFrame_system));
+		this->pI2cSlave->i2cErrorHandler(I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_SYSTEM << 8) | systemFrameData->dataSize);	// akcja DROP_FRAME
 		return;
 	}
 	i2cFrame_system *systemFrame = (i2cFrame_system *)systemFrameData->pData;
@@ -81,6 +84,7 @@ void stm32Link::SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
 		break;
 	default:
 		printf("I2C SYSTEM parser: unexpected subcommand: 0x%02x\n", (unsigned int)systemFrame->systemData.systemSubcommand);
+		this->pI2cSlave->i2cErrorHandler(I2C_ERR_UNKNOWN_SUBCOMMAND, (I2C_COMMAND_GROUP_SYSTEM << 8) | systemFrame->systemData.systemSubcommand);	// akcja DROP_FRAME
 		break;
 	}
 }

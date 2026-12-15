@@ -36,3 +36,6 @@ CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+
+# I2C slave ISR w IRAM - przerwanie obsługiwane także w czasie operacji na flash (BT, NVS); bez tego STM32 dostawał BERR/NACK przy On/Off BT (KONTEKST_I2C.md)
+CONFIG_I2C_ISR_IRAM_SAFE=y
