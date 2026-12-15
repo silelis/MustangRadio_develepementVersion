@@ -8,6 +8,7 @@
 #include <SileliS_code/menu_radioMenu_periphery_backlight.h>
 #include "SileliS_code/myPrintfTask.h"
 #include <SileliS_code/device_ledsController.h>
+#include <SileliS_code/menu_radioMenu.h>	//radioMenu (context) - bindowanie klawiszy w ReturnInit
 
 extern myPrintfTask *pPrintf;
 extern ledsController *pHmiLeds;	//obiekt sterowania diodami HMI (ESP32 przez I2C) - tworzony w tasksFunctions.cpp:203
@@ -24,9 +25,12 @@ void radioMenuPeripheryBacklight_Init(void *context) {
 
 //ustawienia peryferium bez inicjalizacji urządzenia (klawisze, stepper, LED - stan w ESP32): wołany z Init oraz po restarcie ESP32 (łącze UP - radioMenu::menuFunction_esp32LinkRestored)
 void radioMenuPeripheryBacklight_ReturnInit(void *context) {
-	(void) context;
+	radioMenu *menu = (radioMenu*) context;	//context: radioMenu* (myList::execCurrent*)
+	assert(menu);
 	pPrintf->feedPrintf("Backlight ReturnInit");
 	//bindowanie klawiatury
+	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
+			std::bind(radioMenuPeripheryBacklight_Led3Refresh, context));
 
 	//ustawienie stepper motora
 
@@ -44,4 +48,39 @@ void radioMenuPeripheryBacklight_DestroyInit(void *context) {
 	pPrintf->feedPrintf("Backlight DestroyInit");
 
 	//destroj urządzenia
+}
+
+/********************************************************************
+ * @brief  Dioda statusu (led3, errorLed) urządzenia Backlight:
+ * 			peryferium - led3 ustawia ReturnInit peryferium; zmiana stanu źródła audio w tle nie zmienia diody
+ *
+ * PO CO: funkcja klawisza wirtualnego LED3REFRESH_VIRTUAL_KEYBOARD
+ * TEGO urządzenia. Każde urządzenie audio i peryferium ma własną
+ * funkcję led3 - przelicza kolor diody ze stanu urządzenia i wysyła
+ * diodę do ESP32 (tylko przy zmianie). Wiązana w
+ * radioMenuPeripheryBacklight_ReturnInit(), odpinana przy zmianie urządzenia
+ * (radioMenu -> buildExecutableButtonsArrayEmpty()).
+ *
+ * KTO AKTYWUJE: parserFunction::led3RefreshToRadioMenu()
+ * (comunication_esp32i2cComunicationDriver.cpp) wkłada klawisz
+ * LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu; woła ją wykrywający
+ * zmianę stanu, od którego zależy led3 - tu: wykrywający zmianę stanu bieżącego źródła audio (BT, nośnik, antena) - w peryferium funkcja diody nie zmienia.
+ * Task menu (manageRadioButtonsAndMenu -> executeButtonFunction)
+ * wykonuje funkcję led3 BIEŻĄCEGO urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ *
+ * @return NONE
+ *
+ * @note   Na razie nic nie wykonuje - w ciele wzór ustawienia led3.
+ * @warning Kontekst: task menu (jedyny użytkownik ledsController) -
+ * 			nie wołać z innego tasku.
+ *******************************************************************/
+void radioMenuPeripheryBacklight_Led3Refresh(void *context) {
+	(void) context;
+	//wzór ustawienia led3 - na razie nic nie wykonuje:
+	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
+	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
+	//	pPrintf->feedPrintf("Backlight Led3Refresh: LED send error (I2C TX queue full)");
+	//}
 }

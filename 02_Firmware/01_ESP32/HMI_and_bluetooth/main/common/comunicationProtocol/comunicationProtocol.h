@@ -89,7 +89,7 @@ static_assert(sizeof(i2cFrame_keyboardFrame) <= I2C_FRAME_MAX_LEN, "ramka klawia
 #define HMI_INPUT_BUTTON_LONG_AND_PRESSED	'B'		//oznacza, że przycisk jest nadal wciśnięty po osiagnięciu czasu long press 
 #define HMI_INPUT_VOLUME					'v'		//oznacza, że poruszany jest encoder głośności
 #define HMI_INPUT_EQUALISER					'e'		//oznacza, że poruszany jest encoder equalizera
-#define HMI_INPUT_VIRTUAL					'N'		//"null keyboard": klawisz WIRTUALNY - wkładany do kolejki menu przez sam STM32 (np. ESP32_LINK_RESTORED), nie z klawiatury; ESP32 NIGDY nie wysyła tego kodu (zarezerwowany)
+#define HMI_INPUT_VIRTUAL					'N'		//"null keyboard": klawisz WIRTUALNY - wkładany do kolejki menu przez sam STM32 (np. ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD), nie z klawiatury; ESP32 NIGDY nie wysyła tego kodu (zarezerwowany)
 #define LONG_PRESS_BIT_MASK					0b10000000
 
 

@@ -152,7 +152,7 @@
  * 7. ODTWORZENIE STANU PO UP (STM32)
  *  Przy każdym przejściu w UP (także pierwszym po starcie)
  *  esp32Link::handleSyncAck() (task parsera) wkłada do kolejki
- *  klawiszy menu klawisz WIRTUALNY ESP32_LINK_RESTORED (kod
+ *  klawiszy menu klawisz WIRTUALNY ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD (kod
  *  HMI_INPUT_VIRTUAL 'N', parserFunction::esp32LinkUpToRadioMenu).
  *  Task menu wykonuje go jak każdy klawisz - w swoim wątku, po
  *  klawiszach już czekających - i woła ReturnInit bieżącego
@@ -172,7 +172,7 @@
  *  - ESP32 zawieszony: 5 braków KEEPALIVE_ACK (~5 s) -> DOWN;
  *    STM32 po I2C_LINK_DOWN_TO_POWER_OFF_MS (30 s) nieprzerwanego DOWN
  *    (esp32Link::checkDownTooLong): Debug (#ifdef DEBUG) - tylko log;
- *    Release - klawisz wirtualny ESP32_LINK_LOST_POWER_OFF -> task menu
+ *    Release - klawisz wirtualny ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD -> task menu
  *    -> radioPowerOff() (PA0). Bez resetów MCU (decyzja 2026-12-07) -
  *    synchronizacja wystarcza.
  *  - STM32 zatrzymany i wznowiony (debugger, chwilowe zawieszenie):

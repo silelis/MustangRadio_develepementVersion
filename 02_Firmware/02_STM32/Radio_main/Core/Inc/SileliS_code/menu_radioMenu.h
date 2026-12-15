@@ -61,8 +61,8 @@ private:
 	void menuFunction_volDecrement(void);
 	void menuFunction_resetToDefaultLongPress(void);
 	void menuFunction_returnForEqualizerMenu(void);
-	void menuFunction_esp32LinkRestored(void);	//klawisz wirtualny ESP32_LINK_RESTORED: łącze z ESP32 UP -> ReturnInit bieżącego urządzenia (opis w .cpp)
-	void menuFunction_esp32LinkLostPowerOff(void);	//klawisz wirtualny ESP32_LINK_LOST_POWER_OFF (S4c): łącze z ESP32 DOWN zbyt długo -> radioPowerOff() (opis w .cpp)
+	void menuFunction_esp32LinkRestored(void);	//klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD: łącze z ESP32 UP -> ReturnInit bieżącego urządzenia (opis w .cpp)
+	void menuFunction_esp32LinkLostPowerOff(void);	//klawisz wirtualny ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD (S4c): łącze z ESP32 DOWN zbyt długo -> radioPowerOff() (opis w .cpp)
 
 	void menuFunction_swithPeripheryDeviceToAudioDevice(void);
 

@@ -481,7 +481,7 @@ void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame) {
  * 			przejściu łącza w UP (wkłada klawisz wirtualny do menu)
  *
  * Wołana z esp32Link::handleSyncAck() przy każdym
- * przejściu łącza w UP. Wkłada klawisz wirtualny ESP32_LINK_RESTORED
+ * przejściu łącza w UP. Wkłada klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD
  * (kod HMI_INPUT_VIRTUAL 'N') do kolejki klawiszy radioMenu - tej
  * samej, do której trafiają klawisze z ESP32 (keyboardToRadioMeny).
  * Task menu wykona go w swoim wątku, po klawiszach już czekających:
@@ -501,7 +501,7 @@ void esp32LinkUpToRadioMenu(void) {
 	if ((pRadioMenu == nullptr) || isRadioPowerOffInProgress()) {	//power off w toku - ReturnInit niepotrzebny, menu go już nie obsłuży
 		return;
 	}
-	keyboardUnion linkRestoredKey = { ESP32_LINK_RESTORED };
+	keyboardUnion linkRestoredKey = { ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD };
 	pRadioMenu->queueRadioMenuKbrdSend(&linkRestoredKey);
 }
 
@@ -510,7 +510,7 @@ void esp32LinkUpToRadioMenu(void) {
  * 			esp32 (wkłada klawisz wirtualny do menu)
  *
  * Wołana z esp32Link::checkDownTooLong() (task i2cLink, tylko wersja
- * Release). Wkłada klawisz wirtualny ESP32_LINK_LOST_POWER_OFF (kod
+ * Release). Wkłada klawisz wirtualny ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD (kod
  * HMI_INPUT_VIRTUAL 'N') do kolejki klawiszy radioMenu; task menu
  * wykona radioMenu::menuFunction_esp32LinkLostPowerOff() ->
  * radioPowerOff(). Opis mechanizmu: comunicationLink.h.
@@ -527,8 +527,40 @@ void esp32LinkLostToRadioMenu(void) {
 	if ((pRadioMenu == nullptr) || isRadioPowerOffInProgress()) {
 		return;
 	}
-	keyboardUnion linkLostKey = { ESP32_LINK_LOST_POWER_OFF };
+	keyboardUnion linkLostKey = { ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD };
 	pRadioMenu->queueRadioMenuKbrdSend(&linkLostKey);
+}
+
+/********************************************************************
+ * @brief  Zlecenie odświeżenia diody statusu (led3, errorLed)
+ * 			bieżącego źródła (wkłada klawisz wirtualny do menu)
+ *
+ * Wołana przez wykrywającego zmianę stanu, od którego zależy led3
+ * (BT: parser ramek stanu połączenia; później SD/USB: nośnik, tuner:
+ * antena). Wkłada klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD (kod
+ * HMI_INPUT_VIRTUAL 'N') do kolejki klawiszy radioMenu; task menu
+ * wykona funkcję led3 BIEŻĄCEGO urządzenia (wiązaną w jego
+ * ReturnInit) - ta przelicza kolor ze swojego stanu i wysyła diodę
+ * tylko przy zmianie.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Czeka max MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS (nie 700 ms jak
+ * 			esp32LinkUpToRadioMenu) - zwykle woła ją task parsera; pełna
+ * 			kolejka menu - klawisz gubiony + log (następny ReturnInit
+ * 			ustawi led3 z aktualnego stanu). Power off w toku albo brak
+ * 			radioMenu - nic nie robi.
+ *******************************************************************/
+void led3RefreshToRadioMenu(void) {
+	if ((pRadioMenu == nullptr) || isRadioPowerOffInProgress()) {
+		return;
+	}
+	keyboardUnion led3RefreshKey = { LED3REFRESH_VIRTUAL_KEYBOARD };
+	if (pRadioMenu->queueRadioMenuKbrdSend(&led3RefreshKey, pdMS_TO_TICKS(MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS)) != pdTRUE) {
+		pPrintf->feedPrintf("parserFunction: LED3 refresh key dropped - radioMenu queue full.");
+	}
 }
 
 }

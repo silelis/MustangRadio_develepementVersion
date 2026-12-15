@@ -11,6 +11,7 @@
 
 void radioMenuPeripherySubwoofer_Init(void *context);			//context: radioMenu* (z myList::bindCurrent / execCurrent*)
 void radioMenuPeripherySubwoofer_DestroyInit(void *context);
+void radioMenuPeripherySubwoofer_Led3Refresh(void *context);	//klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - dioda statusu (led3) TEGO urządzenia; wiązana w ReturnInit
 void radioMenuPeripherySubwoofer_ReturnInit(void *context);	//klawisze, stepper, LED - z Init oraz po restarcie ESP32 (łącze UP); z menu do peryferium się nie "wraca" (wyjście zawsze DestroyInit)
 
 

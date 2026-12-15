@@ -74,8 +74,9 @@ private:
 namespace parserFunction {
 void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame);
 void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame);
-void esp32LinkUpToRadioMenu(void);	//łącze z esp32 UP (woła esp32Link::handleSyncAck) - zlecenie ReturnInit bieżącego urządzenia: klawisz wirtualny ESP32_LINK_RESTORED do kolejki menu (opis w .cpp)
-void esp32LinkLostToRadioMenu(void);	//S4c: łącze z esp32 DOWN zbyt długo (esp32Link::checkDownTooLong, Release) - zlecenie power off: klawisz wirtualny ESP32_LINK_LOST_POWER_OFF do kolejki menu (opis w .cpp)
+void esp32LinkUpToRadioMenu(void);	//łącze z esp32 UP (woła esp32Link::handleSyncAck) - zlecenie ReturnInit bieżącego urządzenia: klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD do kolejki menu (opis w .cpp)
+void esp32LinkLostToRadioMenu(void);	//S4c: łącze z esp32 DOWN zbyt długo (esp32Link::checkDownTooLong, Release) - zlecenie power off: klawisz wirtualny ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD do kolejki menu (opis w .cpp)
+void led3RefreshToRadioMenu(void);	//zmiana stanu diody statusu (led3) bieżącego źródła - klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu (opis w .cpp)
 }
 
 #endif /* SRC_ESP32I2CCOMUNICATIONDRIVER_H_ */
