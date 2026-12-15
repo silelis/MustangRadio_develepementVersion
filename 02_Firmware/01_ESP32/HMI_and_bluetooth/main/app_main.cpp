@@ -28,12 +28,7 @@
 //#include "NVSeeprom/NVSeeprom.h"
 
 #include "i2c_engine/i2c_link_stm32.h"	// p_stm32Link->waitForUp() - start BT dopiero przy łączu UP
-#if USED_BLUETOOTH_STACK == USE_BTSTACK
-#include "a2dpSikn/a2dp_sink_demo_main_incl_err.h"
-#error "Btstack had been tested and is working but code had not been implemented"
-#elif USED_BLUETOOTH_STACK == USE_ESP32A2DP
 #include "bt_audio/bt_audio.h"
-#endif
 
 #include "driver/uart.h"
 void init_uart();
@@ -67,6 +62,8 @@ TaskHandle_t handlerTask_stepperMotorDataPasrser;
 TaskHandle_t handlerTask_i2cSlaveTransmit; //uchwyt do taska obsługującego transmisję z i2c slave to i2c master
 TaskHandle_t handlerTask_i2cSlaveReceive; //uchwyt do taska obsługającego odbieranie danych z i2c slave to i2c master
 TaskHandle_t handlerTask_i2cReceivedDataParser; //uchwyt do taska obsługającego parsowanie otrzymanych z i2c danych
+TaskHandle_t handlerTask_btAudio;	//uchwyt taska bluetooth
+
 //#include "driver/i2c_slave.h"
 
 extern "C" void app_main(void)
@@ -155,12 +152,6 @@ extern "C" void app_main(void)
 
 
 	
-//TODO: ten stosu susunąć
-#if USED_BLUETOOTH_STACK == USE_BTSTACK
-	btstack_init();
-	btstack_main(0, NULL);
-	btstack_run_loop_execute();
-#endif
 	
 	while (true)
 	{
