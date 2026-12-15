@@ -9,6 +9,7 @@
 #include "i2c_link_stm32.h"
 #include "i2c_engine_slave.h"	// transport: i2cSendDataToTransisionQueue()
 #include "bt_audio/bt_audio.h"	// bt_audio_sink::i2sHighImpedanceEnabled() - high-Z pinów I2S przy DOWN (setDown)
+#include "tasksFunctions/tasksFunctionsBtAudio.h"	// pBtAudio - zlecenie BT Off przy DOWN (setDown)
 #include "Leds/Leds_backlight.h"	// LEDS_BACKLIGHT - kolejka taska diod (karuzela DOWN, downLedsTask)
 
 extern LEDS_BACKLIGHT *pLedDisplay;			// tasksFunctionsLeds.cpp - obiekt diod (tworzony PO stm32Link - używany dopiero w DOWN po UP)
@@ -390,9 +391,12 @@ void stm32Link::keepaliveTimerRestart(void)
  * źródło nadające po I2S (KONTEKST_BLUETOOTH.md, 1.0). Statyczna
  * metoda bt_audio_sink - gpio_config, bezpieczne z dowolnego tasku;
  * ramka stanu pinów do STM32 odpada na bramce (łącze już DOWN).
- * Piny I2S włącza ponownie TYLKO STM32 (BT On w ReturnInit - wątek BT,
- * krok B2); do tego czasu po powrocie łącza BT zostaje wyciszony.
- * todo (wątek BT, B2): także BT Off (A2DP) - przez task BT, nie tutaj.
+ * Zaraz po high-Z zlecenie BT Off do taska BT (QueueSendDeviceOffRequest
+ * - Off wykonuje task BT, nie ten task): samo high-Z nie wystarcza -
+ * przy włączonym BT biblioteka przejmuje piny I2S przy ponownym
+ * połączeniu telefonu (test 2026-12-15).
+ * BT włącza ponownie TYLKO STM32 (BT On w ReturnInit - wątek BT,
+ * krok B2).
  * Parameters:
  * const char *reason - przyczyna (do logu)
  * Returns:
@@ -404,7 +408,11 @@ void stm32Link::setDown(const char *reason)
 	{
 		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
 		printf("%s link DOWN (%s)\n", this->TAG, reason);
-		bt_audio_sink::i2sHighImpedanceEnabled(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);	// ochrona wspólnej szyny I2S -> DAC: STM32 mógł przełączyć się na inne źródło I2S (KONTEKST_BLUETOOTH.md, 1.0); BT Off (A2DP) - wątek BT (B2)
+		bt_audio_sink::i2sHighImpedanceEnabled(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);	// ochrona wspólnej szyny I2S -> DAC: STM32 mógł przełączyć się na inne źródło I2S (KONTEKST_BLUETOOTH.md, 1.0)
+		if (pBtAudio != nullptr)	// obiekt BT powstaje po obiekcie łącza (taskFunctionsStaticHandlersInit)
+		{
+			pBtAudio->QueueSendDeviceOffRequest();	// BT Off (A2DP end) w tasku BT - błąd zlecenia: log w metodzie, high-Z zostaje
+		}
 	}
 }
 

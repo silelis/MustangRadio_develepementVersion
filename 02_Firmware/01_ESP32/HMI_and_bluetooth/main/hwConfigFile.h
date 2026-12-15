@@ -14,6 +14,7 @@
 
 //nazwa urządzenie BLUETOOTH
 #define BT_AUDIO_NAME 			"SileliS Radio"
+#define BT_AUDIO_PARSER_QUEUE_LEN	10		//kolejka ramek BT od STM32 (parser I2C -> task BT)
 //definicj pinów I2S - zgodnie z projektem hardware
 #define I2S_PIN_BCK				GPIO_NUM_26
 #define I2S_PIN_WS				GPIO_NUM_27

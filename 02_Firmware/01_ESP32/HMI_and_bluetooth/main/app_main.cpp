@@ -25,6 +25,7 @@
 #include "tasksFunctions/tasksFunctions.h"
 #include "tasksFunctions/tasksFunctionsLeds.h"
 #include "tasksFunctions/tasksFunctionsStepperMotor.h"
+#include "tasksFunctions/tasksFunctionsBtAudio.h"
 //#include "NVSeeprom/NVSeeprom.h"
 
 #include "i2c_engine/i2c_link_stm32.h"	// p_stm32Link->waitForUp() - start BT dopiero przy łączu UP
@@ -123,6 +124,9 @@ extern "C" void app_main(void)
 	assert(taskCreated == pdPASS);
 	//configASSERT(xTaskCreatePinnedToCore(stepperMotorDataParser, "StepMotParser", 3048, NULL, tskIDLE_PRIORITY + 1, &handlerTask_stepperMotor, TASK_TO_CORE1));
 		
+	taskCreated = xTaskCreate(btAudioReceivedDataParser, "BT audio", 1024 * 4, pBtAudio, tskIDLE_PRIORITY + 1, &handlerTask_btAudio);	//ramki BT od STM32 (On/Off - długie operacje A2DP); BT włącza się tylko komendą STM32; stos do zmierzenia
+	configASSERT(taskCreated == pdPASS);
+
 	taskCreated = xTaskCreate(i2cReceivedDataParser, "I2C parser", 128 * 20, NULL, tskIDLE_PRIORITY + 2, &handlerTask_i2cReceivedDataParser);	//tworzy taska, który parsuje, sprawdza dane otrzymane z i2c
 	configASSERT(taskCreated == pdPASS);
 	
@@ -143,10 +147,6 @@ extern "C" void app_main(void)
 	// BT startuje dopiero przy łączu UP (STM32 odczytał SYNC_ACK), więc pierwsze ramki BT nie trafiają w okno, w którym STM32 nie czyta.
 
 
-	extern stm32Link *p_stm32Link;	// tasksFunctions.cpp
-	p_stm32Link->waitForUp();	// BT startuje dopiero przy łączu UP (po pierwszym SYNC od STM32) - pierwsze ramki BT nie trafią w okno, w którym STM32 jeszcze nie czyta (panic startu z BT)
-	bt_audio_sink testBT(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);
-	testBT.btAudioDeviceOn();
 
 
 

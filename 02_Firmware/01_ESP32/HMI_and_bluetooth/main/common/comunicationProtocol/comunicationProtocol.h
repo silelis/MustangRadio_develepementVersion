@@ -146,6 +146,11 @@ static_assert(sizeof(i2cFrame_btAudio) <= I2C_FRAME_MAX_LEN, "ramka BT dłuższa
 #define BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS	0x02	//onAVRCPlayStatusCallbackStates
 #define BT_SUBCOMMAND_STATE_I2S_PINS			0x03	//highZstateState
 //#define BT_SUBCOMMAND_STATE_AUDIO				0x04	//onAudioStateCallbackStates - nieużywane
+//KOMENDY BT wysyłane przez STM32 do ESP32 (_CMD_) - osobna numeracja od _STATE_ (od 0x10, żeby w logach nie myliły się z ramkami stanu)
+//ESP32: wykonuje task btAudioReceivedDataParser (kolejka obiektu BT); te same komendy ESP32 zleca sobie sam (np. Off przy utracie łącza)
+#define BT_SUBCOMMAND_CMD_DEVICE_ON_OFF			0x10	//btAudioDeviceOn_Off: BT_AUDIO_DEVICE_ON / BT_AUDIO_DEVICE_OFF
+#define BT_SUBCOMMAND_CMD_AUDIO					0x11	//audioSinkCommand: bt_AudioCommand (Play, Stop, Pause, Next, Previous, FastForward, Rewind)
+#define BT_SUBCOMMAND_CMD_STATE_REQUEST			0x12	//bez danych - ESP32 odsyła wszystkie ramki stanu (_STATE_), np. migawka po UP
 
 #define BT_AUDIO_DEVICE_ON	true
 #define BT_AUDIO_DEVICE_OFF	false
