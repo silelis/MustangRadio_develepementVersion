@@ -91,7 +91,9 @@ void stm32Link::SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
  * już sprawdzona. Kroki:
  *  1. log boot ID STM32,
  *  2. zmiana boot ID STM32 (przy znanym poprzednim) = STM32 się
- *     zrestartował (dziś tylko log; S4b: migawka stanu BT),
+ *     zrestartował - setDown (log, high-Z I2S, zlecenie BT Off): przy
+ *     restarcie szybszym niż timeout KEEPALIVE łącze było jeszcze UP,
+ *     a STM32 po starcie gra swoje źródło; dalej jak przy DOWN (pkt 4),
  *  3. zapamiętanie boot ID STM32,
  *  4. przy łączu DOWN: podsumowanie odrzuconych ramek, zerowanie
  *     liczników, syncAckPending (S4b3a) - przejście w UP dopiero, gdy
@@ -111,7 +113,7 @@ void stm32Link::handleSync(i2cFrame_system *systemFrame)
 	printf("%s SYNC received, STM32 bootId: 0x%04x (own: 0x%04x)\n", this->TAG, (unsigned int)senderBootId, (unsigned int)this->i2cLink.ownBootId);
 	if ((this->i2cLink.peerBootId != 0) && (this->i2cLink.peerBootId != senderBootId))
 	{
-		printf("%s STM32 restarted (bootId changed).\n", this->TAG);
+		this->setDown("STM32 restarted (bootId changed)");	// restart STM32 przy łączu UP (szybszy niż timeout KEEPALIVE): log, high-Z I2S i zlecenie BT Off jak przy utracie łącza - STM32 po starcie gra swoje źródło; łącze wraca do UP poniżej (syncAckPending)
 	}
 	this->i2cLink.peerBootId = senderBootId;
 	if (this->isUp() == false)
