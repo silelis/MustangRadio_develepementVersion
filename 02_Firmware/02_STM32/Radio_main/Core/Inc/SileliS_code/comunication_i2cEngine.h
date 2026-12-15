@@ -49,6 +49,7 @@ public:
 	uint32_t getI2cError(void);	//kod błędu HAL ostatniej transmisji (HAL_I2C_GetError) - do printf w driverze urządzenia
 	BaseType_t i2cMasterMutexTake(void);	//mutex szyny i2c - Take i Give w tym samym tasku, nie w ISR
 	BaseType_t i2cMasterMutexGive(void);
+	i2cErrorAction i2cErrorHandler(uint16_t DevAddress_7bit, i2cErrorType errorType, uint32_t errorDetail);	//JEDYNA obsługa błędów I2C STM32: log + licznik, zwraca akcję (wykonuje wywołujący); błędy magistrali - odzyskanie magistrali w środku (opis w .cpp)
 
 protected:
 	i2cQueue4DynamicData *pI2C_MasterInitialiseReadFromSlave_AdressessQueue; //kolejka przechowująca informacje o tym, z ktorego slave należy przeczytać dane (przechowuje adres i2c slave do odczytu)
@@ -64,6 +65,8 @@ private:
 	const char *TAG = "I2C master log:";
 	SemaphoreHandle_t handle_i2cBusMutex;	//mutex blokujący szynę i2c STM'a podczas transmisji / odbioru danych przez inny task (Take i Give zawsze w tym samym tasku, nie w ISR; dziedziczenie priorytetu)
 	HAL_StatusTypeDef waitForTransferEnd(uint16_t DevAddress_7bit);	//czeka na koniec bieżącej transmisji DMA - wywoływana WYŁĄCZNIE wewnątrz metod transmisji, PO starcie DMA
+	void i2cBusRecovery(void);	//odzyskanie magistrali po błędzie: HAL_I2C_DeInit, 9 impulsów SCL + STOP (piny jako GPIO), HAL_I2C_Init - woła WYŁĄCZNIE i2cErrorHandler
+	uint32_t errorCounter[I2C_ERR_TYPE_COUNT] = {};	//liczba błędów każdego rodzaju od startu (log handlera; zapis z kilku tasków - tylko diagnostyka)
 	//void createI2C_DataObject(i2cQueue4DynamicData* queueToCreate);		//tworzy kolejkę przechowującą dane
 
 };

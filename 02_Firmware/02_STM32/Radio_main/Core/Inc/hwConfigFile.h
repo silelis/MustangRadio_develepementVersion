@@ -13,8 +13,10 @@
 
 #define PERIPHERY_MENU_TIMEOUT_TASK_DELAY	2000
 #define ESP_I2C_BUS_DELAY					7	//[ms] przerwa po transmisji do ESP32 na ponowne uzbrojenie odbioru (dobrane doświadczalnie; okno ESP32 do 1 ticku = 10 ms - KONTEKST 3.5; zmniejszać dopiero po wymuszeniu przełączenia zadania w callbacku ESP32)
-#define I2C_MASTER_STALL_PRINT_PERIOD_MS	1000	//co ile [ms] i2cMaster::waitForTransferEnd() wypisuje diagnostykę (stan HAL, ISR, piny SCL/SDA, licznik DMA), gdy transmisja i2c się nie kończy
-#define I2C_MASTER_STALL_ASSERT_MS			10000	//po ilu [ms] niekończącej się transmisji i2c i2cMaster::waitForTransferEnd() robi assert(0)
+#define I2C_MASTER_STALL_TIMEOUT_MS			50		//[ms] i2cMaster::waitForTransferEnd(): transmisja i2c nie skończyła się w tym czasie -> diagnostyka (stan HAL, ISR, piny SCL/SDA, licznik DMA) + i2cErrorHandler(I2C_ERR_STALL) -> odzyskanie magistrali; ramka (max 32 B) trwa kilka ms
+#define I2C_MASTER_NACK_RETRIES				3		//ile razy i2cMaster ponawia transmisję po NACK (slave nie potwierdził) - potem HAL_ERROR dla drivera urządzenia
+#define I2C_MASTER_NACK_RETRY_DELAY_MS		2		//[ms] przerwa przed ponowieniem po NACK
+#define I2C_BUS_RECOVERY_HALF_PERIOD_MS		1		//[ms] pół okresu zegara SCL przy odzyskiwaniu magistrali (i2cBusRecovery: 9 impulsów SCL + STOP na pinach jako GPIO)
 #define I2C_DEVICE_READY_TIMEOUT_MS			2		//[ms] limit pojedynczego pingu w i2cMaster::isDeviceReady() (sam adres przy 100/400 kHz to < 0,1 ms)
 #define I2C_LINK_SYNC_PERIOD_MS				1000	//[ms] okres nadzoru łącza z ESP32 (task i2cLink): łącze DOWN -> SYNC, UP -> KEEPALIVE; musi być dłuższy niż ESP32_I2C_TX_TIMEOUT_MS - opis: comunicationLink.h
 #define I2C_LINK_KEEPALIVE_MISSES_TO_DOWN	5		//ile KEEPALIVE z rzędu bez KEEPALIVE_ACK -> łącze DOWN (~5 s przy I2C_LINK_SYNC_PERIOD_MS)

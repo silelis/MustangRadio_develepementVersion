@@ -552,8 +552,9 @@ void stepperMotorDataParser(void *TaskParameters)
 			case MOTOR_SUBCOMMAND_POWER_OFF:		//0x07
 				pMotor->radioPowerOffInSecond(loclaStepperMotorFrame.stepperData.stepperUnion.radioRestartCountdown);
 				break;
-			default:
-				assert(0);
+			default:	// nieznana podkomenda - ramka odrzucona (pData już zwolniony wyżej), silnik bez zmian (dawniej assert)
+				p_i2cSlave->i2cErrorHandler(I2C_ERR_UNKNOWN_SUBCOMMAND, (I2C_COMMAND_GROUP_STEPPER << 8) | loclaStepperMotorFrame.stepperData.stepperSubcommand);	// akcja DROP_FRAME
+				break;
 			}	
 		}
 		else
@@ -646,29 +647,48 @@ void i2cReceivedDataParser(void *nothing)
 						p_stm32Link->SystemFrameParser(&parsingData);	// ramki łącza - stm32Link (switch po podkomendzie, przetwarzanie w locie)
 						p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);	// ramka przetworzona w locie - pData zwalniany tutaj
 						break;
-					case I2C_COMMAND_GROUP_NVS: //0x02
-						assert(0);
+					case I2C_COMMAND_GROUP_NVS: //0x02 - grupa jeszcze nieobsługiwana przez ESP32 (dawniej assert)
+						p_i2cSlave->i2cErrorHandler(I2C_ERR_UNKNOWN_GROUP, fakeCommHeader->commandGroup);	// akcja DROP_FRAME
+						p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);
 						break;
 					case I2C_COMMAND_GROUP_LEDS:	//0x03
+						if (parsingData.dataSize != sizeof(i2cFrame_hmiLeds))	// CRC poprawne, ale długość nie pasuje do grupy - task diod skopiowałby sizeof(hmiLeds) spoza ramki
+						{
+							p_i2cSlave->i2cErrorHandler(I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_LEDS << 8) | parsingData.dataSize);	// akcja DROP_FRAME
+							p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);
+							break;
+						}
 						pLedDisplay->QueueSendDataToLedTask(&parsingData);	//task diod czeka na kolejce (bez vTaskSuspend / vTaskResume) - ramka go budzi
 						pLedDisplay->blinkTimeMultiplierSetMaxValue();	//jeżeli jest mryganie to natychniast zostanie przerwana petla opóźniajaca
 						break;
 					case I2C_COMMAND_GROUP_STEPPER:		//0x04
+						if (parsingData.dataSize != sizeof(i2cFrame_stepper))	// jak wyżej (task silnika kopiuje sizeof(i2cFrame_stepper))
+						{
+							p_i2cSlave->i2cErrorHandler(I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_STEPPER << 8) | parsingData.dataSize);	// akcja DROP_FRAME
+							p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);
+							break;
+						}
 						//extern TaskHandle_t handlerTask_stepperMotorDataPasrser;
 						pMotor->QueueSendDataToMotorDataQueue(&parsingData);
 						//vTaskResume(handlerTask_stepperMotorDataPasrser);
 						break;
 					case I2C_COMMAND_GROUP_BTAUDIO:		//0x05
+						if (parsingData.dataSize != sizeof(i2cFrame_btAudio))	// jak wyżej (task BT kopiuje sizeof(i2cFrame_btAudio))
+						{
+							p_i2cSlave->i2cErrorHandler(I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_BTAUDIO << 8) | parsingData.dataSize);	// akcja DROP_FRAME
+							p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);
+							break;
+						}
 						if (pBtAudio->QueueSendDataToBtAudioQueue(&parsingData) != pdTRUE)
 						{
-							printf("I2C parser: BT audio queue full - frame dropped\n");
-							p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);	//pełna kolejka - QueueSend nie zwalnia pData
+							printf("I2C parser: BT audio queue full - frame dropped\n");	//pData zwolniła już kolejka (i2cQueue4DynamicData::QueueSend przy błędzie)
 						}
 						break;
 					default:
 						//nie wiadomo do jakiej "commandGroup" należą dane więc jest jakiś bład trzeba je usunąć, aby nie było przepełnienia pamięci
+						p_i2cSlave->i2cErrorHandler(I2C_ERR_UNKNOWN_GROUP, fakeCommHeader->commandGroup);	// akcja DROP_FRAME (dawniej assert); PRZED zwolnieniem - fakeCommHeader wskazuje pData
 						p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);	
-						assert(0);
+						break;
 				}
 			}
 			else

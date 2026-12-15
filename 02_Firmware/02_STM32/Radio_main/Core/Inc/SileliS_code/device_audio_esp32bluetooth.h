@@ -40,7 +40,7 @@ public:
 private:
 	btAudioState *pBtAudioState;	//radioStruct.audioDevices.bluetooth - piszą processReceivedData (parser) i setDeviceOnOff(OFF) (highZdisabled)
 	i2cQueue4DynamicData *pI2C_MasterTransmitToSlave_DataQueue;	//kolejka TX do ESP32
-	BaseType_t sendDataToI2cTransmitQueue(btAudioStruct *btAudioData);	//ramka BT do kolejki TX (wzorzec StepperOptoPowerOFF, bez wycieku pData)
+	BaseType_t sendDataToI2cTransmitQueue(btAudioStruct *btAudioData);	//ramka BT do kolejki TX (wzorzec StepperOptoPowerOFF; pełna kolejka - pData zwalnia QueueSend)
 	static constexpr const char *TAG = "BT audio device log:";
 };
 

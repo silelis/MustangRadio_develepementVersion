@@ -12,6 +12,7 @@
 #include <new>	//std::nothrow
 
 extern myPrintfTask *pPrintf;
+extern i2cMaster *pi2cMaster;	//tasksFunctions.cpp - i2cErrorHandler (nieznana podkomenda BT)
 
 /********************************************************************
  * @brief  Konstruktor klasy esp32BtControl
@@ -73,7 +74,8 @@ esp32BtControl::~esp32BtControl() {
  * 			tylko zapis stanu, log i (przy zmianie połączenia) klawisz
  * 			wirtualny; nic blokującego.
  * @warning NIE zwalnia pamięci ramki - pData zwalnia task parsera.
- * 			Nieznany subcommand -> printf + assert(0).
+ * 			Nieznany subcommand -> i2cMaster::i2cErrorHandler
+ * 			(I2C_ERR_UNKNOWN_SUBCOMMAND, akcja DROP_FRAME; dawniej assert).
  *******************************************************************/
 void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudioState *btAudioStateData) {
 	assert(btAudioStateData);
@@ -102,7 +104,7 @@ void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudio
 		break;
 	default:
 		pPrintf->feedPrintf("%s unknown btAudioSubcommand value: 0x%x", TAG, btAudioFrame->btAudioData.btAudioSubcommand);
-		assert(0);
+		pi2cMaster->i2cErrorHandler(I2C_SLAVE_ADDRESS_ESP32, I2C_ERR_UNKNOWN_SUBCOMMAND, (I2C_COMMAND_GROUP_BTAUDIO << 8) | btAudioFrame->btAudioData.btAudioSubcommand);	//akcja DROP_FRAME - ramka odrzucona (dawniej assert)
 		break;
 	}
 }
@@ -120,7 +122,7 @@ void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudio
  * @retval [pdTRUE] ramka w kolejce TX - właściciel pData: task TX I2C
  * 			(zwalnia po wysyłce; łącze DOWN - bramka)
  * @retval [pdFALSE] brak pamięci (assert) albo kolejka TX pełna > 700 ms
- * 			- pData zwolniony TUTAJ (kolejka przy błędzie go nie usuwa)
+ * 			- pData zwalnia QueueSend (i2cQueue4DynamicData przy błędzie)
  *******************************************************************/
 BaseType_t esp32BtControl::sendDataToI2cTransmitQueue(btAudioStruct *btAudioData) {
 	i2cFrame_btAudio btAudioToSend = {};	//zerowanie - wypełnienie w CRC
@@ -137,11 +139,7 @@ BaseType_t esp32BtControl::sendDataToI2cTransmitQueue(btAudioStruct *btAudioData
 	dataToTransmitQueue.slaveDevice7bitAddress = I2C_SLAVE_ADDRESS_ESP32;
 	dataToTransmitQueue.dataSize = sizeof(i2cFrame_btAudio);
 	memcpy(dataToTransmitQueue.pData, &btAudioToSend, sizeof(i2cFrame_btAudio));
-	BaseType_t queued = this->pI2C_MasterTransmitToSlave_DataQueue->QueueSend(&dataToTransmitQueue);	//domyślnie 700 ms
-	if (queued != pdTRUE) {
-		delete[] static_cast<char*>(dataToTransmitQueue.pData);	//kolejka TX nie zwalnia pData przy błędzie - bez wycieku
-	}
-	return queued;
+	return this->pI2C_MasterTransmitToSlave_DataQueue->QueueSend(&dataToTransmitQueue);	//domyślnie 700 ms; pełna kolejka - pData zwalnia QueueSend (i2cQueue4DynamicData)
 }
 
 /********************************************************************

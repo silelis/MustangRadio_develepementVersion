@@ -1,7 +1,9 @@
 #include "tasksFunctionsBtAudio.h"
 #include <algorithm>	//std::min
 #include <string.h>
+#include "i2c_engine/i2c_engine_slave.h"	// i2cErrorHandler - nieznana podkomenda BT
 
+extern i2cEngin_slave *p_i2cSlave;	// tasksFunctions.cpp
 bt_audio_sink *pBtAudio = nullptr;
 
 /*---------------------------------------------------------------
@@ -68,6 +70,7 @@ void btAudioReceivedDataParser(void *btAudioObject)
 					break;
 				default:
 					printf("BT audio task: unknown subcommand 0x%02x\n", (unsigned int)localBtAudioFrame.btAudioData.btAudioSubcommand);
+					p_i2cSlave->i2cErrorHandler(I2C_ERR_UNKNOWN_SUBCOMMAND, (I2C_COMMAND_GROUP_BTAUDIO << 8) | localBtAudioFrame.btAudioData.btAudioSubcommand);	// akcja DROP_FRAME (log + licznik), BT bez zmian
 					break;
 			}
 		}

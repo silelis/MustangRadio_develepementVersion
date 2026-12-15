@@ -63,9 +63,9 @@ Panic ESP32 przy starcie z BT (`TIMEOUT_IN_TRANSMITION`, `assert` w `i2c_engine_
     - **STM32 Release** (CubeIDE headless: `stm32cubeidec.exe --launcher.suppressErrors -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data <tymczasowy workspace> -import <Radio_main> -build Radio_main/Release`; katalog `Release/` w `.gitignore`): **błąd znaleziony i naprawiony** – konfiguracja Release nie miała opcji „Use float with printf/scanf from newlib-nano” (`-u _printf_float` / `-u _scanf_float`, Debug ma) → pierwszy log `Radio firmware version: %.2f` → nieudana alokacja w `feedPrintf()` → `operator new` → `abort()` → STM32 w `_exit`, brak logów (diagnoza: próbkowanie PC + gdb `bt`). Poprawka: obie opcje dopisane do konfiguracji Release w `.cproject` (jak w Debug). **Jeśli CubeIDE był otwarty przy zmianie – przed zapisem ustawień projektu w IDE zrobić Refresh / ponowne otwarcie projektu, żeby IDE nie nadpisało `.cproject`.** Release: 0 błędów, rozmiar 61 kB (Debug 120 kB); test: reset ESP32 x2, 20 s pracy ✅. W Release asserty aktywne (brak `NDEBUG`).
     - **ESP32 „Release”** = `CONFIG_COMPILER_OPTIMIZATION_SIZE` (`-Os`), asserty włączone – zbudowany POZA repo (kopia `sdkconfig` w katalogu tymczasowym, `cmake -G Ninja -S <projekt> -B <katalog> -DSDKCONFIG=<katalog>/sdkconfig` + `ninja`); projektowe `sdkconfig` bez zmian (Debug `-Og`). 0 błędów, test z STM32 Release ✅. Decyzja o docelowej konfiguracji produkcyjnej ESP32 (Size / Perf, poziom assertów) – otwarta.
     - **Zgłoszone, NIE poprawiane (decyzja użytkownika):** `device_ledsController.cpp:37` – `pSetLed may be used uninitialized` (tylko z optymalizacją; `switch` bez `default`); `main.c:34` (USER CODE) – literówka `#include "SileliS_code/tasksFunctionsCppWrapper.h".h"`.
-  - Potem: pełna obsługa błędów (niżej).
+  - Potem: pełna obsługa błędów – ZROBIONA 2026-12-15 (sekcja „OBSŁUGA BŁĘDÓW I2C” niżej).
 
-### USUWANIE `assert` – mapa `pData` i stanu (przegląd 2026-12-05; zasada 13)
+### USUWANIE `assert` – mapa `pData` i stanu (przegląd 2026-12-05; zasada 13) – stan 2026-12-15: wszystkie `assert(0)` / `//todo` I2C zamienione (sekcja niżej), wyciek NVS naprawiony; zasada „kto zwalnia `pData`” obowiązuje dalej
 Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym sprawdzić: kto zwalnia `pData`, czy nie ma podwójnego zwolnienia, czy stan wraca do `idle`.
 - **WYCIEK:** ESP32 parser `i2cReceivedDataParser` (`tasksFunctions.cpp`), `case I2C_COMMAND_GROUP_NVS: assert(0);` – `pData` NIE zwalniane (inaczej niż `default` i błąd CRC) → przy usuwaniu dodać `QueueDeleteDataFromPointer(parsingData)`.
 - **ZAWIESZENIE stanu:** ESP32 `i2cSlaveTransmit` `timeoutInTransmition` / `errorInTransmition` – `pData` zwalniane, ale stan nie wraca do `idle` (S2); ESP32 ISR `i2c_slave_rx_done_callback` (`assert(queueSendResult == pdTRUE)`) – zgubione zdarzenie i nieuzbrojony odbiór; STM32 `esp32I2cIntrrruptRequest` (`default`) – stan `errorpackageDataInReception` nie wraca do `idle` (S3).
@@ -73,26 +73,65 @@ Po usunięciu `assert` kod ZA nim zaczyna się wykonywać – przy każdym spraw
 - Znane: STM32 `tasksFunctions.cpp` task TX sprawdza `pData == nullptr` dopiero PO wysłaniu.
 - Parser ESP32: `pData` ramki zwalniany w tej gałęzi `switch`, w której kończy się jej życie (`case SYSTEM` – zaraz po `SystemFrameParser()`; LED/silnik przekazują `pData` dalej) – NIE jednym `delete` po `switch`.
 
-### !!! NASTĘPNY – obsługa błędów I2C (decyzja użytkownika 2026-12-15: wracamy do niej przed dalszym BT)
-**Powód – błąd na sprzęcie 2026-12-15 (start STM32 od razu na BT, gałąź `praca-bt`):** reset STM32 → ESP32 widzi nowy boot ID w SYNC → `setDown` → **BT Off** (task BT), a zaraz po UP przychodzi z `ReturnInit` STM32 **BT On** – dwie ciężkie operacje kontrolera BT tuż po sobie przy ruchu I2C. STM32: `TX ERROR, dataSize: 21, HAL status: 1, err: 0x05` (BERR + AF/NACK) → `link DOWN (TX error)` → następna wysyłka `TX START ERROR addr:0x3c HAL status:1 err:0x10` (błąd DMA – po błędzie magistrali I2C/DMA nie są przywracane) → **`assertion "0" failed: comunication_i2cEngine.cpp, line 459`** (`i2cMaster::I2C_Master_Transmite_DMA`, `default:` – `//todo: obsługa błędów komunikacji i2c`). Skutek: STM32 nie nadaje nic po I2C (tylko kolejkuje SYNC), ESP32 po 5 s `no KEEPALIVE` → BT Off; radio martwe do resetu. Ponowny reset STM32 (ESP32 był już w DOWN – bez Off po restarcie, samo On) – bez błędu.
-- **STM32 (pkt 1 i 6 niżej):** po błędzie magistrali (BERR / NACK / DMA) – odzyskanie I2C/DMA (`HAL_I2C_DeInit/Init`, ew. 9 impulsów SCL + STOP) zamiast `assert(0)` w `I2C_Master_Transmite_DMA` (HAL_BUSY i START ERROR) i w `waitForTransferEnd`.
-- **ESP32:** podczas ciężkich operacji BT (A2DP `end()` / `start()`, start kontrolera, zapisy NVS) slave I2C (I2C0) odpowiada błędnie (BERR / NACK po stronie STM32) – do zbadania (ISR slave poza IRAM? wyłączony cache przy flash?); rozważyć: nie robić Off po wykryciu restartu STM32, jeśli łącze zaraz wraca i STM32 i tak wyśle On / Off (BT: `KONTEKST_BLUETOOTH.md`).
-- Związek z BT: przy starcie radia na BT led3 (dioda statusu BT) często nie świeci – ramki LED giną przy zerwaniu łącza; przy przejściu innym źródłem → BT (bez Off po restarcie) led3 działa (test 2026-12-15).
+### OBSŁUGA BŁĘDÓW I2C – ZROBIONE i PRZETESTOWANE 2026-12-15 (E0–E7, gałąź `praca-bt`; punkt wyjścia: tag `golden-sample-przed-obsluga-bledow-i2c`)
+**Powód (błąd na sprzęcie 2026-12-15):** start STM32 na BT → ESP32 widzi nowy boot ID → `setDown` → BT Off, zaraz po UP z `ReturnInit` BT On → STM32 `TX ERROR err 0x05` (BERR + AF) → następna wysyłka `TX START ERROR err 0x10` (DMA zostało w złym stanie) → `assert(0)` w `I2C_Master_Transmite_DMA` → radio martwe do resetu.
 
-### PÓŹNIEJ – pełna obsługa błędów I2C (ustalenia użytkownika 2026-12-05)
-1. **STM32: JEDNA metoda `i2cMaster::i2cErrorHandler(addr7, i2cErrorType, halError)`: `switch` po adresie I2C, w `case` adresu drugi `switch` po rodzaju błędu** (przyszłe slave'y: si468x, TDA741x, 24C16 – nowy `case`). Błędy szyny w każdym `case` → wspólna metoda prywatna (np. `i2cBusRecovery()`; do potwierdzenia). Log UART + liczniki [adres][błąd] (własny mutex). Błędy szyny zgłasza task trzymający mutex szyny; handler mutexu szyny NIE bierze.
-2. **ESP32: JEDNA metoda `i2cErrorHandler()` TYLKO dla roli SLAVE (łącze ze STM32, I2C0)** – decyzja użytkownika 2026-12-09; master dla MCP23008 (I2C1) NIE wchodzi do handlera (błędy MCP23008 obsługiwane lokalnie, jak dziś – np. wynik `updateOLAT()` logowany w `powerOff.cpp`). Błędy z ISR – tylko flaga/licznik, zgłasza task.
-3. **Handler ZWRACA akcję (`i2cErrorAction`), wykonuje ją WYWOŁUJĄCY** (właściciel `pData` i stanu). Enumy (`typedef enum : uint8_t`, wspólny plik): `i2cErrorType` (szyna: NACK, BUSY, STALL, BERR, ARLO, OVR, DMA, START; protokół: zła długość, długość ≠ grupa, CRC, nieznana komenda, timeout, zły stan, brak pamięci, pełna kolejka, nieznany adres), `i2cErrorAction` (RETRY, DROP_FRAME, RESYNC_DEVICE, BUS_RECOVERED, DEVICE_OFFLINE, FATAL).
-4. **Logi na UART** (STM32 `pPrintf`, ESP32 `printf`).
-5. **Liczniki błędów z rzędu** (ESP32 `txErrorsInRow`, CRC po obu stronach – od S4b3 przełączają łącze w DOWN) – wejścia handlera; akcje po N błędach (np. czyszczenie kolejki TX, RESYNC_DEVICE) do ustalenia.
-   Kroki: szkielet handlera bez zmiany zachowania (FATAL = log + `assert`) po obu stronach → zamiana `assert(0)`/`//todo`; walidacja `header.dataSize == sizeof` ramki grupy (DROP_FRAME) po obu stronach; ESP32: liczba odebranych bajtów z `rx_fifo_end_addr` zamiast długości z nagłówka (w `rx_data.data` mogą być stare bajty);
-   STM32 szyna: NACK → ponowienie N razy; BUSY/STALL → `I2C_Master_Abort()` + odzyskanie szyny (9 impulsów SCL + STOP na PB8/PB9 jako GPIO) + `HAL_I2C_DeInit/Init`; `I2C_MASTER_STALL_ASSERT_MS` 10 s (trzyma mutex szyny) → kilkadziesiąt ms; wynik `setI2cAdressToAdressQueue()` (dziś ignorowany) → handler.
-6. Miejsca `assert` do objęcia: STM32 `comunication_i2cEngine.cpp` (BUSY/START/STALL, `ping()`), sterownik ESP32 (TX/RX), nieznany adres w taskach (`tasksFunctions.cpp`); ESP32 parser, ISR (pełna kolejka) – rola slave; `i2c_engine_master.cpp` (MCP23008) – POZA handlerem (decyzja 2026-12-09).
-7. **Pytanie otwarte:** błędy programu (brak pamięci, za długa ramka, nieznany adres w kodzie) też przez handler z akcją FATAL (log + `assert`)? (rekomendacja: tak).
-- Później: zapis STM32 → ESP32 może przepaść bez śladu (okno nieuzbrojonego odbioru ESP32, STM32 dostał ACK) – potwierdzenia / odświeżanie stanu; `case` si468x / TDA741x / 24C16.
+**Zasady (ustalenia użytkownika 2026-12-05 / 2026-12-15):**
+- Po każdej stronie JEDEN handler: STM32 `i2cMaster::i2cErrorHandler(addr7, i2cErrorType, detail)` (`switch` po adresie slave, w nim po rodzaju; nowy slave – si468x, TDA741x, 24C16 – nowy `case` adresu), ESP32 `i2cEngin_slave::i2cErrorHandler(i2cErrorType, detail)` – TYLKO rola slave (master MCP23008 poza handlerem, decyzja 2026-12-09).
+- Handler: licznik rodzaju (`errorCounter[I2C_ERR_TYPE_COUNT]`), log UART, **ZWRACA akcję – wykonuje ją WYWOŁUJĄCY** (właściciel `pData` i stanu). Błędy magistrali STM32 handler naprawia sam (`i2cBusRecovery()`), zwraca `BUS_RECOVERED`.
+- Enumy wspólne (`comunicationStructures.h`, `typedef enum : uint8_t`): `i2cErrorType` – 0 NACK, 1 TRANSFER, 2 START_BUSY, 3 START_FAILED, 4 STALL, 5 RX_BAD_LENGTH, 6 LENGTH_GROUP_MISMATCH, 7 UNKNOWN_GROUP, 8 UNKNOWN_SUBCOMMAND, 9 QUEUE_FULL, 10 BAD_STATE, 11 TX_BAD_LENGTH, 12 NO_MEMORY, 13 UNKNOWN_ADDRESS; `i2cErrorAction` – 0 RETRY, 1 DROP_FRAME, 2 RESYNC_DEVICE, 3 BUS_RECOVERED, 4 FATAL. Numery są w logach.
+- Format logu: STM32 `I2C master log: ERROR addr:0x3c type:<i2cErrorType> detail:0x… count:<n> -> action:<i2cErrorAction>`, ESP32 `I2C SLAVE log: ERROR type:… detail:… count:… -> action:…`. `detail`: kod błędu HAL / rejestr ISR / długość / `(grupa << 8) | podkomenda`.
+- Błędy programu (zła długość TX, brak pamięci, nieznany adres w kodzie) – przez handler z akcją FATAL, wywołujący robi `assert` (decyzja 1 – tak).
+- Błędy łącza (CRC z rzędu, brak KEEPALIVE, błędy wysyłki ESP32) – bez zmian w `esp32Link` / `stm32Link`, poza handlerem.
+
+**Mapowanie STM32 (adres ESP32 0x3C):**
+| rodzaj | akcja | kto wykonuje |
+|---|---|---|
+| NACK (AF) | RETRY: do `I2C_MASTER_NACK_RETRIES` (3) ponowień co `I2C_MASTER_NACK_RETRY_DELAY_MS` (2 ms) – decyzja 2 | `I2C_Master_Transmite_DMA` / `_Receive_DMA`; po wyczerpaniu → HAL_ERROR → sterownik ESP32: `setDown` |
+| TRANSFER (BERR/ARLO/OVR/DMA), START_BUSY, START_FAILED, STALL | `i2cBusRecovery()` → BUS_RECOVERED | handler; wywołujący: ramka odrzucona, `setDown` → SYNC → UP → `ReturnInit` |
+| RX_BAD_LENGTH, BAD_STATE | RESYNC_DEVICE | sterownik ESP32: bufor zwolniony, `idle`, `setDown` |
+| LENGTH_GROUP_MISMATCH, UNKNOWN_GROUP, UNKNOWN_SUBCOMMAND | DROP_FRAME | parser (`parseReceivedData`, `esp32Link::SystemFrameParser`, `esp32BtControl::processReceivedData`); `pData` zwalnia task parsera jak zawsze |
+| TX_BAD_LENGTH, NO_MEMORY, UNKNOWN_ADDRESS, nieznany adres slave | FATAL → `assert` | wywołujący |
+
+**Mapowanie ESP32 (slave):** QUEUE_FULL, RX_BAD_LENGTH, LENGTH_GROUP_MISMATCH, UNKNOWN_GROUP, UNKNOWN_SUBCOMMAND → DROP_FRAME (powtarzające się – łącze: CRC z rzędu / brak KEEPALIVE → DOWN → SYNC); TX_BAD_LENGTH, NO_MEMORY i rodzaje mastera → FATAL.
+
+**Co zmieniono (pliki):**
+- STM32 `comunication_i2cEngine.{h,cpp}`: `i2cErrorHandler()`, `i2cBusRecovery()` (prywatna; `HAL_I2C_DeInit` – MspDeInit zatrzymuje DMA, piny jako GPIO open-drain, do 9 impulsów SCL póki SDA = 0, STOP, `HAL_I2C_Init`; log stanu SCL/SDA przed/po; „SCL still low” – slave trzyma zegar, nie do odzyskania od mastera), `errorCounter[]`; obie metody transmisji: pętla ponowień NACK, HAL_BUSY / błąd startu → handler (dawniej `assert`); `waitForTransferEnd()`: STALL po `I2C_MASTER_STALL_TIMEOUT_MS` **50 ms** (dawniej 10 s z trzymanym mutexem szyny; decyzja 3) – jeden log diagnostyczny + handler; `ping()` bez `assert`. `hwConfigFile.h`: `I2C_MASTER_STALL_TIMEOUT_MS`, `I2C_MASTER_NACK_RETRIES`, `I2C_MASTER_NACK_RETRY_DELAY_MS`, `I2C_BUS_RECOVERY_HALF_PERIOD_MS` (zamiast `I2C_MASTER_STALL_PRINT_PERIOD_MS` / `_ASSERT_MS`).
+- STM32 `comunication_esp32i2cComunicationDriver.cpp`: TX zła długość / brak pamięci → FATAL; RX zła długość → RESYNC; nieoczekiwany stan odbioru (2 miejsca) → BAD_STATE (dawniej `assert`); **nowa walidacja `dataSize == sizeof(ramki grupy)`** dla KEYBOARD i BTAUDIO (SYSTEM – w `esp32Link`); nieznana grupa → DROP (dawniej `assert`). `comunication_esp32Link.cpp`, `device_audio_esp32bluetooth.cpp` (`extern i2cMaster *pi2cMaster`): zła długość / nieznana podkomenda → handler (dawniej log / `assert`). `tasksFunctions.cpp`: nieznany adres w taskach RX/TX/parsera i `pData == nullptr` → FATAL.
+- ESP32 `i2c_engine_slave.{h,cpp}`: `i2cErrorHandler()`, `errorCounter[]`, `isrLostEvents` (ISR przy pełnej `s_receive_queue` tylko liczy; task `i2cSlaveReceive` zgłasza `QUEUE_FULL` przy następnym zdarzeniu – `printf` nie z ISR; dawniej `assert` w ISR), RX zła długość → DROP, brak pamięci / TX zła długość → FATAL. `i2c_link_stm32.cpp`: SYSTEM zła długość / podkomenda → handler. `tasksFunctions.cpp` (parser): **walidacja długości LEDS / STEPPER / BTAUDIO** (task diod / silnika / BT kopiuje `sizeof` – krótsza ramka = odczyt poza buforem), grupa NVS i nieznana grupa → DROP + zwolnienie `pData` (dawniej `assert`, przy NVS wyciek), silnik: nieznana podkomenda → DROP. `tasksFunctionsBtAudio.cpp`: nieznana podkomenda → handler.
+- ESP32 **E7: `CONFIG_I2C_ISR_IRAM_SAFE=y`** (`sdkconfig` + `sdkconfig.defaults`) – ISR slave działa też przy operacjach na flash (BT, NVS). Warunki sprawdzone w IDF 5.2 (`i2c_slave.c`): callback i `i2cTxStateNextFromISR` w IRAM (`IRAM_ATTR`, `switch` bez tablic skoków), `user_data` (kolejka) i bufor odbioru w wewnętrznym RAM (brak PSRAM).
+- `i2c_slave_receive()` zostaje z `ESP_ERROR_CHECK` – zwraca błąd tylko przy złych argumentach (błąd programu).
+- Przy okazji: usunięte 3 podwójne zwolnienia `pData` – `i2cQueue4DynamicData::QueueSend` **SAM zwalnia `pData` przy niepowodzeniu** (ESP32 parser BT, `bt_audio_sink::QueueSendDeviceOffRequest`, STM32 `esp32BtControl::sendDataToI2cTransmitQueue`).
+
+**Testy (wstrzykiwanie debuggerem, bez kodu testowego – skrypty gdb w scratchpadzie: `stm_inject.py` – ST-Link + OpenOCD, `esp_inject.py` – J-Link + OpenOCD):**
+| test | wstrzyknięcie | wynik |
+|---|---|---|
+| T1 START_FAILED | `hdma_i2c1_tx.State = BUSY` przy `HAL_I2C_Master_Transmit_DMA` (dzisiejsza awaria) | `type:3 detail:0x10 -> action:3`, recovery, DOWN, UP po ~1 s, `ReturnInit` ✅ |
+| T3 NACK | `DevAddress = 0x62` (7 bit 0x31, nic tam nie ma; NIE 0x50–0x57 – EEPROM) w pierwszej próbie | `type:0 detail:0x04 -> action:0`, ponowienie udane, łącze UP ✅ |
+| T4 SDA w stanie niskim | PB9 jako wyjście GPIO = 0 (`GPIOB->MODER/ODR`) przed startem | `type:2` START_BUSY, recovery „before 1/0 … after 1/1”, DOWN → UP ✅ |
+| T5 SCL w stanie niskim w trakcie | PB8 jako wyjście = 0 na wejściu `waitForTransferEnd` | STALL po 50 ms (log: SCL/SDA, DMA cnt), `type:4`, recovery „before 0/0 … after 1/1”, DOWN → UP ✅ |
+| S1 nieznana grupa | `commandGroup = 0x7e` przed `switch` w `parseReceivedData` | `type:7 -> action:1` (DROP) ✅ |
+| S2 długość SYSTEM | `dataSize = 7` | `type:6 detail:0x07 -> action:1` ✅ |
+| S3 RX zła długość | `dataSize = 200` po odczycie | `type:5 detail:0xc8 -> action:2`, DOWN (RX bad frame length) → UP ✅ |
+| S4 zły stan | stan odbioru = `idle` po udanym odczycie | `type:10 -> action:2`, DOWN → UP ✅ |
+| E1 ESP32 RX zła długość | `dataSize = 200` w `i2cSlaveReceive` | `type:5 -> action:1`, ESP32 pracuje ✅ |
+| E2 ESP32 nieznana grupa | `commandGroup = 0x7e` w parserze | `type:7 -> action:1` ✅ |
+| E3 ESP32 długość SYSTEM | `dataSize = 7` | `type:6 -> action:1` ✅ |
+| E4 ESP32 pełna kolejka w ISR | `isrLostEvents = 3` | `type:9 detail:0x03 -> action:1` ✅ |
+| E5 ESP32 nieznana podkomenda BT | grupa 5, `dataSize = sizeof(i2cFrame_btAudio)`, podkomenda 0x7e (bez poprawnej długości – wychwyciła kontrola długości: `type:6 detail:0x050a`) | `type:8 detail:0x057e -> action:1` ✅ |
+| Restart STM32 na BT ×5 (prawdziwa awaria) | `STM32_Programmer_CLI -rst` co 12 s | za każdym razem UP + `ReturnInit`, bez `assert` ✅ (patrz otwarte – 1 BERR na restart) |
+| Reset obu (ESP32 J-Link + STM32) | – | NACK ×3 przy starcie ESP32 → DOWN → UP, bez błędów magistrali ✅ |
+- NIE testowane celowo: akcja FATAL (zamierzone zatrzymanie na `assert`), kolizja z 24Cxx (zawieszone linie sprawdzone przez GPIO), STEPPER – nieznana podkomenda (ta sama ścieżka handlera co E5).
+
+**OTWARTE po E0–E7:**
+- **BERR przy BT Off po stronie ESP32 nadal występuje** (`IRAM_SAFE` nie pomógł): przy restarcie STM32 na BT ESP32 robi Off (nowy boot ID), w tym czasie 1 × `type:1 detail:0x05` (BERR + AF), recovery, DOWN, po ~1 s UP i drugi `ReturnInit` bez błędu. Radio działa (dawniej zawieszenie). Przyczyna do zbadania (wyłączanie kontrolera BT / sekcje krytyczne na rdzeniu z ISR I2C? przypięcie ISR I2C do innego rdzenia niż BT?); rozważyć: bez Off po wykryciu restartu STM32, jeśli łącze zaraz wraca (BT: `KONTEKST_BLUETOOTH.md`).
+- Led3 przy starcie na BT nie świeci także po resecie bez błędów I2C → problem BT / diod, nie I2C (wątek BT, gałąź `poprawki-bt`).
+- Liczniki `errorCounter[]` – tylko w logu (licznik przy rodzaju); odczyt zbiorczy / akcje po N błędach z rzędu – do ustalenia.
+- ESP32: liczba odebranych bajtów z `rx_fifo_end_addr` zamiast długości z nagłówka (w `rx_data.data` mogą być stare bajty) – pomysł z 2026-12-05.
+- Zapis STM32 → ESP32 może przepaść bez śladu (okno nieuzbrojonego odbioru ESP32, STM32 dostał ACK) – potwierdzenia / odświeżanie stanu.
+- Wynik `setI2cAdressToAdressQueue()` (STM32, dziś ignorowany) – do handlera przy okazji.
+- `case` si468x / TDA741x / 24C16 w handlerze STM32 – przy dodawaniu tych urządzeń.
 - ESP-IDF: zostaje 5.2.8 (decyzja 2026-12-09, sekcja 5) – bez migracji.
-
----
 
 ## 0. Zasady pracy z użytkownikiem (OBOWIĄZKOWE)
 

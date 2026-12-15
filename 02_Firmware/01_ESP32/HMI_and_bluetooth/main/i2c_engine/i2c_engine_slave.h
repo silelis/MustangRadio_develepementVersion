@@ -30,6 +30,7 @@ public:
 	void i2cSlaveReceive(void);
 	BaseType_t i2cSendDataToTransisionQueue(i2cFrame_transmitQueue* tempFrameToParserQueue);
 	void attachLink(stm32Link *pointer_to_stm32Link);	// podłącza obiekt łącza (bramka, liczniki wysyłki) - raz, przed startem tasków I2C
+	i2cErrorAction i2cErrorHandler(i2cErrorType errorType, uint32_t errorDetail);	// JEDYNA obsługa błędów I2C w roli slave (log, licznik, akcja) - opis w i2c_engine_slave.cpp; NIE z ISR
 	
 	
 protected:
@@ -58,5 +59,7 @@ private:
 	bool i2cTxStateNextIfReadDone(void);	// to samo co i2cTxStateNextFromISR, ale z tasku i2cSlaveTransmit (zabezpieczenie, gdy callback przepadł)
 	esp_err_t i2cTxWaitForFifoLoaded(void);	// czeka, aż ISR sterownika przeniesie dane z ring buffera do TX FIFO (przed ustawieniem ...InTransmition)
 	stm32Link *pLink = nullptr;	// łącze ze STM32 (attachLink) - stan DOWN/UP dla bramki, liczniki ramek odrzuconych i błędów wysyłki; opis podziału: comunicationLink.h, pkt 0
+	uint32_t errorCounter[I2C_ERR_TYPE_COUNT] = {};	// liczniki błędów wg rodzaju (i2cErrorHandler) - diagnostyka
+	volatile uint32_t isrLostEvents = 0;	// zdarzenia I2C utracone w ISR (pełna s_receive_queue) - ISR tylko liczy, zgłasza task i2cSlaveReceive przez i2cErrorHandler (printf nie z ISR)
 	volatile bool txQuietFrame = false;	// bieżąca ramka TX to KEEPALIVE_ACK - bez logów DIAG (i2cSlaveTransmit, "Transmition from me" w i2cSlaveReceive); tylko do logów
 };

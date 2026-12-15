@@ -11,6 +11,7 @@
 #include "rng.h"	//hrng - boot ID łącza (generateBootId)
 
 extern myPrintfTask *pPrintf;
+extern i2cMaster *pi2cMaster;	//tasksFunctions.cpp - i2cErrorHandler (błędy protokołu ramek SYSTEM)
 
 /********************************************************************
  * @brief  Konstruktor łącza z ESP32
@@ -234,13 +235,16 @@ BaseType_t esp32Link::sendSystemFrame(uint8_t systemSubcommand) {
  *
  * @return NONE
  *
- * @note   Zła długość / nieznana podkomenda - log i odrzucenie (bez assert).
+ * @note   Zła długość (I2C_ERR_LENGTH_GROUP_MISMATCH) / nieznana
+ * 			podkomenda (I2C_ERR_UNKNOWN_SUBCOMMAND) - i2cMaster::
+ * 			i2cErrorHandler (log, licznik), akcja DROP_FRAME - odrzucenie.
  * 			pData zwalnia task parsera (i2cMasterParseReceivedData) po powrocie.
  *******************************************************************/
 void esp32Link::SystemFrameParser(i2cFrame_transmitQueue receivedFrame) {
 	if (receivedFrame.dataSize != sizeof(i2cFrame_system)) {
 		pPrintf->feedPrintf("%s SYSTEM frame wrong length: %u (expected %u)", this->TAG,
 				(unsigned int) receivedFrame.dataSize, (unsigned int) sizeof(i2cFrame_system));
+		pi2cMaster->i2cErrorHandler(I2C_SLAVE_ADDRESS_ESP32, I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_SYSTEM << 8) | receivedFrame.dataSize);	//akcja DROP_FRAME
 		return;
 	}
 	i2cFrame_system *systemFrame = (i2cFrame_system*) receivedFrame.pData;
@@ -254,6 +258,7 @@ void esp32Link::SystemFrameParser(i2cFrame_transmitQueue receivedFrame) {
 	default:
 		pPrintf->feedPrintf("%s unexpected SYSTEM subcommand: 0x%02x", this->TAG,
 				(unsigned int) systemFrame->systemData.systemSubcommand);
+		pi2cMaster->i2cErrorHandler(I2C_SLAVE_ADDRESS_ESP32, I2C_ERR_UNKNOWN_SUBCOMMAND, (I2C_COMMAND_GROUP_SYSTEM << 8) | systemFrame->systemData.systemSubcommand);	//akcja DROP_FRAME
 		break;
 	}
 }

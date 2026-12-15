@@ -127,3 +127,42 @@ struct systemStruct {
 		//kolejne komendy systemowe (np. power off) - kolejne pola unii
 	} systemUnion;
 };
+
+/*---------------------------------------------------------------
+ * Obsługa błędów I2C (STM32: i2cMaster::i2cErrorHandler, ESP32:
+ * i2cEngin_slave::i2cErrorHandler - rola slave). Zgłaszający podaje
+ * RODZAJ błędu, handler loguje go (UART), liczy i ZWRACA akcję;
+ * akcję wykonuje WYWOŁUJĄCY (właściciel pData i stanu) - opis zasad:
+ * KONTEKST_I2C.md, "Obsługa błędów I2C". Typy nie są przesyłane po
+ * I2C (: uint8_t - jak pozostałe enumy wspólnego pliku).
+ * Błędy łącza już obsługiwane przez obiekty łącza (CRC, timeouty /
+ * błędy wysyłki ESP32, brak KEEPALIVE) - bez zmian, poza handlerem.
+ *---------------------------------------------------------------*/
+typedef enum : uint8_t {
+	//szyna / transport (STM32 - master)
+	I2C_ERR_NACK = 0,				//slave nie potwierdził (AF) - po I2C_MASTER_NACK_RETRIES ponowieniach: błąd transmisji
+	I2C_ERR_TRANSFER,				//transmisja zakończona błędem magistrali: BERR / ARLO / OVR / DMA (szczegóły: kod HAL)
+	I2C_ERR_START_BUSY,				//start transmisji: HAL_BUSY (SDA / SCL trzymane nisko albo uchwyt HAL nie READY)
+	I2C_ERR_START_FAILED,			//start transmisji: HAL_ERROR (np. DMA niegotowe po poprzednim błędzie magistrali)
+	I2C_ERR_STALL,					//transmisja nie skończyła się w I2C_MASTER_STALL_TIMEOUT_MS
+	//protokół (dane od drugiej strony)
+	I2C_ERR_RX_BAD_LENGTH,			//długość odebranej ramki (nagłówek) spoza zakresu nagłówek..I2C_FRAME_MAX_LEN
+	I2C_ERR_LENGTH_GROUP_MISMATCH,	//długość ramki inna niż sizeof(ramki) jej grupy komend
+	I2C_ERR_UNKNOWN_GROUP,			//nieznana / nieobsługiwana grupa komend (commandGroup)
+	I2C_ERR_UNKNOWN_SUBCOMMAND,		//nieznana podkomenda w znanej grupie
+	I2C_ERR_QUEUE_FULL,				//ESP32: kolejka zdarzeń odbioru pełna w przerwaniu - zdarzenie (ramka) utracone
+	I2C_ERR_BAD_STATE,				//maszyna stanów odbioru / nadawania w nieoczekiwanym stanie
+	//błędy programu
+	I2C_ERR_TX_BAD_LENGTH,			//długość ramki do wysłania spoza zakresu (ramkę zbudował program)
+	I2C_ERR_NO_MEMORY,				//brak pamięci na pData (new nothrow)
+	I2C_ERR_UNKNOWN_ADDRESS,		//adres slave nieznany w kodzie (task I2C STM32)
+	I2C_ERR_TYPE_COUNT				//liczba rodzajów - rozmiar tablicy liczników błędów (nie rodzaj błędu)
+} i2cErrorType;
+
+typedef enum : uint8_t {
+	I2C_ERR_ACTION_RETRY = 0,		//ponowić transmisję (NACK - do I2C_MASTER_NACK_RETRIES razy)
+	I2C_ERR_ACTION_DROP_FRAME,		//odrzucić ramkę (zwolnić pData), praca dalej
+	I2C_ERR_ACTION_RESYNC_DEVICE,	//odrzucić ramkę + łącze z urządzeniem DOWN (ponowna synchronizacja, ReturnInit po UP)
+	I2C_ERR_ACTION_BUS_RECOVERED,	//handler odzyskał magistralę (STM32: i2cBusRecovery) - transmisja przepadła: odrzucić ramkę + łącze DOWN
+	I2C_ERR_ACTION_FATAL			//błąd programu - log + assert (wywołujący)
+} i2cErrorAction;
