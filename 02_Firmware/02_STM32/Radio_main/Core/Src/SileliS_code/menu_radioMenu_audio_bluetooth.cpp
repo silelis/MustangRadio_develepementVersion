@@ -10,16 +10,23 @@
 #include <SileliS_code/device_ledsController.h>
 #include <SileliS_code/menu_radioMenu.h>	//radioMenu (context) - bindowanie klawiszy w ReturnInit
 #include <SileliS_code/comunication_esp32i2cComunicationDriver.h>	//parserFunction::led3RefreshToRadioMenu() - led3 wg stanu po ReturnInit
+#include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl - sterowanie BT w ESP32
+#include <SileliS_code/comunication_i2cEngine.h>	//pi2cMaster->getTransmitQueue() - kolejka TX do ESP32
+#include "hwConfigFile.h"	//BT_AUDIO_OFF_HIGHZ_WAIT_MS / BT_AUDIO_OFF_HIGHZ_POLL_MS
+#include <new>	//std::nothrow
 
 extern myPrintfTask *pPrintf;
 extern ledsController *pHmiLeds;	//obiekt sterowania diodami HMI (ESP32 przez I2C) - tworzony w tasksFunctions.cpp:203
-
-//wersja testowa: tylko log, context (radioMenu*) nieużywany
+extern i2cMaster *pi2cMaster;		//tasksFunctions.cpp - kolejka TX do ESP32
+extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - stan BT: radioStruct.audioDevices.bluetooth
+esp32BtControl *pEsp32BtControl = nullptr;	//obiekt BT: istnieje od radioMenuAudioBluetooth_Init do _DestroyInit (BT bieżącym źródłem); parser go NIE używa (część statyczna klasy)
 
 //wejście do urządzenia (power on / przejście z poprzedniego audio): utworzenie urządzenia + ReturnInit (klawisze, LED, stepper)
 void radioMenuAudioBluetooth_Init(void *context) {
 	pPrintf->feedPrintf("Bluetooth Init");
-	//inicjuj urządzenie (w tym antena i active antena oraz i2s)
+	//inicjuj urządzenie: obiekt sterowania BT w ESP32 (komendy po I2C); większe zasoby do pracy - tutaj
+	pEsp32BtControl = new (std::nothrow) esp32BtControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue());
+	assert(pEsp32BtControl);
 
 	//odczyt aktualnego numeru węzła RadioMenu
 
@@ -37,6 +44,9 @@ void radioMenuAudioBluetooth_ReturnInit(void *context) {
 	radioMenu *menu = (radioMenu*) context;	//context: radioMenu* (myList::execCurrent*)
 	assert(menu);
 	pPrintf->feedPrintf("Bluetooth ReturnInit");
+	//BT gra tylko na polecenie STM32: On zawsze (ESP32 ma guard podwójnego On - po link UP / powrocie z EQ / restarcie), potem migawka stanu
+	pEsp32BtControl->setDeviceOnOff(BT_AUDIO_DEVICE_ON);
+	pEsp32BtControl->getAllStates();
 	//bindowanie klawiatury
 	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
 			std::bind(radioMenuAudioBluetooth_Led3Refresh, context));
@@ -53,17 +63,32 @@ void radioMenuAudioBluetooth_ReturnInit(void *context) {
 	parserFunction::led3RefreshToRadioMenu();	//led3 wg bieżącego stanu: klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - task menu wykona funkcję led3 BIEŻĄCEGO urządzenia po zakończeniu ReturnInit
 }
 
-//wyjście z urządzenia (przejście do następnego audio)
+//wyjście z urządzenia (przejście do następnego audio, power off): BT Off + czekanie na high-Z pinów I2S ESP32
+//(max BT_AUDIO_OFF_HIGHZ_WAIT_MS, odpytywanie co BT_AUDIO_OFF_HIGHZ_POLL_MS) - dopiero potem menu włącza następne
+//źródło (wspólna szyna I2S -> DAC); na końcu usunięcie obiektu BT
 void radioMenuAudioBluetooth_DestroyInit(void *context) {
 	(void) context;
 	pPrintf->feedPrintf("Bluetooth DestroyInit");
 	//Włączenie audio mute na korektorze audio i wzmacniacz audio wyłaczyć
 
-	//zatrzymaj odtwarzanie
-
-	//i2s w stan wysokiej impedancji
+	//BT Off (ESP32: high-Z I2S, potem OFF) + żądanie stanu - ESP32 wykonuje komendy po kolei, więc migawka (z highZenabled) przychodzi PO Off
+	pEsp32BtControl->setDeviceOnOff(BT_AUDIO_DEVICE_OFF);
+	pEsp32BtControl->getAllStates();
+	//czekanie na high-Z pinów I2S ESP32 (stan z parsera; setDeviceOnOff(OFF) ustawił highZdisabled do potwierdzenia)
+	TickType_t waitStart = xTaskGetTickCount();
+	while (pEsp32BtControl->isI2sPinsState_HIGH_Z() != highZenabled) {
+		if ((xTaskGetTickCount() - waitStart) >= pdMS_TO_TICKS(BT_AUDIO_OFF_HIGHZ_WAIT_MS)) {
+			pPrintf->feedPrintf("Bluetooth DestroyInit: ESP32 I2S high-Z not confirmed in %d ms (link DOWN?) - continue", BT_AUDIO_OFF_HIGHZ_WAIT_MS);
+			break;
+		}
+		vTaskDelay(pdMS_TO_TICKS(BT_AUDIO_OFF_HIGHZ_POLL_MS));
+	}
+	pPrintf->feedPrintf("Bluetooth DestroyInit: I2S high-Z wait %u ms", (unsigned int) ((xTaskGetTickCount() - waitStart) * portTICK_PERIOD_MS));
 
 	//destroj urządzenia
+	esp32BtControl *btToDelete = pEsp32BtControl;
+	pEsp32BtControl = nullptr;	//najpierw wskaźnik (funkcje klawiszy BT sprawdzają nullptr), potem delete
+	delete btToDelete;
 }
 
 /********************************************************************
@@ -80,7 +105,7 @@ void radioMenuAudioBluetooth_DestroyInit(void *context) {
  * KTO AKTYWUJE: parserFunction::led3RefreshToRadioMenu()
  * (comunication_esp32i2cComunicationDriver.cpp) wkłada klawisz
  * LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu; woła ją wykrywający
- * zmianę stanu, od którego zależy led3 - tu: esp32BtControl::processReceivedData() przy zmianie stanu połączenia z telefonem (krok S2).
+ * zmianę stanu, od którego zależy led3 - tu: esp32BtControl::processReceivedData() przy zmianie połączony <-> niepołączony z telefonem.
  * Klawisz wkłada też (przez tę samą funkcję) ReturnInit TEGO
  * urządzenia - led3 od razu wg bieżącego stanu.
  * Task menu (manageRadioButtonsAndMenu -> executeButtonFunction)
@@ -90,15 +115,24 @@ void radioMenuAudioBluetooth_DestroyInit(void *context) {
  *
  * @return NONE
  *
- * @note   Na razie nic nie wykonuje - w ciele wzór ustawienia led3.
+ * @note   Połączony telefon (CONNECTED) - MEDIA_CONNECTED (zielony
+ * 			ciągły); pozostałe stany - MEDIA_NOT_CONNECTED (miga czerwony /
+ * 			zielony). Wysyła wszystkie diody (ramka LED zawiera 3 diody).
+ * 			Obiekt BT nie istnieje (pEsp32BtControl == nullptr) - nic.
  * @warning Kontekst: task menu (jedyny użytkownik ledsController) -
  * 			nie wołać z innego tasku.
  *******************************************************************/
 void radioMenuAudioBluetooth_Led3Refresh(void *context) {
 	(void) context;
-	//wzór ustawienia led3 - na razie nic nie wykonuje:
-	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
-	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
-	//	pPrintf->feedPrintf("Bluetooth Led3Refresh: LED send error (I2C TX queue full)");
-	//}
+	if (pEsp32BtControl == nullptr) {	//obiekt BT już usunięty (np. klawisz czekał w kolejce przy power off) - BT nie jest bieżącym źródłem
+		return;
+	}
+	if (pEsp32BtControl->isConnectionState() == BT_ESP_A2D_CONNECTION_STATE_CONNECTED) {
+		pHmiLeds->setLedErrorBlinking(MEDIA_CONNECTED);		//telefon połączony - zielony ciągły
+	} else {
+		pHmiLeds->setLedErrorBlinking(MEDIA_NOT_CONNECTED);	//DISCONNECTED / CONNECTING / DISCONNECTING - miga czerwony / zielony
+	}
+	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
+		pPrintf->feedPrintf("Bluetooth Led3Refresh: LED send error (I2C TX queue full)");
+	}
 }

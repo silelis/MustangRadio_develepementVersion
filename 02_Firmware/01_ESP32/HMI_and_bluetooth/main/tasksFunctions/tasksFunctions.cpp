@@ -650,10 +650,8 @@ void i2cReceivedDataParser(void *nothing)
 						assert(0);
 						break;
 					case I2C_COMMAND_GROUP_LEDS:	//0x03
-						extern TaskHandle_t handlerTask_ledDisplay;
-						pLedDisplay->QueueSendDataToLedTask(&parsingData);
+						pLedDisplay->QueueSendDataToLedTask(&parsingData);	//task diod czeka na kolejce (bez vTaskSuspend / vTaskResume) - ramka go budzi
 						pLedDisplay->blinkTimeMultiplierSetMaxValue();	//jeżeli jest mryganie to natychniast zostanie przerwana petla opóźniajaca
-						vTaskResume(handlerTask_ledDisplay);
 						break;
 					case I2C_COMMAND_GROUP_STEPPER:		//0x04
 						//extern TaskHandle_t handlerTask_stepperMotorDataPasrser;

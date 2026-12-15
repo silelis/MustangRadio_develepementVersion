@@ -49,6 +49,7 @@ LEDS_BACKLIGHT::LEDS_BACKLIGHT(int gpioNum, uint8_t maxLed, led_pixel_format_t l
 	led_strip_rmt_config_t rmt_config = 
 	{
 		.resolution_hz = 10 * 1000 * 1000,		// 10MHz
+		.mem_block_symbols = 320,				// cała ramka (11 diod x 24 bity = 264 symbole) w pamięci RMT naraz - bez dokładania w przerwaniu; domyślne 64 przy aktywnym BT (przerwania kontrolera BT / flash) dawały przekłamane kolory diod
 	};
 	ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &this->ledStrip));
 	

@@ -8,7 +8,6 @@
 //#include "tasksFunctions.h"
 #include <SileliS_code/device_ledsController.h>
 #include <SileliS_code/device_StepperOptoPowerOFF.h>
-#include <SileliS_code/device_btAudio.h>
 #include <SileliS_code/menu_radioMegaStruct.h>
 #include <SileliS_code/menu_radioMenu.h>
 #include "SileliS_code/tasksFunctions.h"
@@ -58,7 +57,6 @@ extern "C" void __malloc_unlock(struct _reent *r) {
 	(void) xTaskResumeAll();
 }
 
-btAudioDevice *pBtAudio = nullptr;	//obiekt BT audio (stan BT z ESP32) - używany w parserFunction::btAudioToBtAudioDevice() (extern)
 
 
 //task parsujący otrzymane z i2c slave dane (przełącza parsowanie po adresie slave z jakiego dane zostały otrzymane
@@ -262,12 +260,10 @@ static void initTaskFunctions(void) {
 	pESP32Link = &esp32LinkObject;
 	pESP32->attachLink(pESP32Link);	//PRZED taskami I2C - bramki i obsługa błędów transportu korzystają z łącza
 	//obiekty urządzeń fizycznie w ESP32 - WSZYSTKIE przed taskami, które z nich korzystają (parser, menu); konstruktory pasywne - nic nie wysyłają, potrzebują tylko kolejki TX pi2cMaster
-	static ledsController hmiLedsObject(pi2cMaster->getTransmitQueue());	//static KONIECZNE: jak wyżej (task usuwa się sam); PRZED pBtAudio - btAudioDevice dostanie pHmiLeds (dioda statusu)
+	static ledsController hmiLedsObject(pi2cMaster->getTransmitQueue());	//static KONIECZNE: jak wyżej (task usuwa się sam)
 	pHmiLeds = &hmiLedsObject;
 	static StepperOptoPowerOFF stepperMotorObject(pi2cMaster->getTransmitQueue());	//jak wyżej
 	pStepperMotor = &stepperMotorObject;
-	static btAudioDevice btAudioObject(&radioStruct.audioDevices.bluetooth);	//jak wyżej; PRZED taskiem parsera (i2cMasterParseReceivedData) - ramki BT przetwarzane w locie, parser nie może trafić na nullptr
-	pBtAudio = &btAudioObject;
 
 	BaseType_t taskCreated;	//wynik xTaskCreate - operacja zawsze poza makrem asercji, makro tylko sprawdza wynik
 	//tworzenie taska czytającego dane po I2C ze slave
