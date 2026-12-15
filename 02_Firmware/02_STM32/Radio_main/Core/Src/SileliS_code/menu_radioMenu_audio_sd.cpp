@@ -9,6 +9,7 @@
 #include "SileliS_code/myPrintfTask.h"
 #include <SileliS_code/device_ledsController.h>
 #include <SileliS_code/menu_radioMenu.h>	//radioMenu (context) - bindowanie klawiszy w ReturnInit
+#include <SileliS_code/comunication_esp32i2cComunicationDriver.h>	//parserFunction::led3RefreshToRadioMenu() - led3 wg stanu po ReturnInit
 
 extern myPrintfTask *pPrintf;
 extern ledsController *pHmiLeds;	//obiekt sterowania diodami HMI (ESP32 przez I2C) - tworzony w tasksFunctions.cpp:203
@@ -49,6 +50,7 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("SD ReturnInit: LED send error (I2C TX queue full)");
 	}
+	parserFunction::led3RefreshToRadioMenu();	//led3 wg bieżącego stanu: klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - task menu wykona funkcję led3 BIEŻĄCEGO urządzenia po zakończeniu ReturnInit
 }
 
 //wyjście z urządzenia (przejście do następnego audio)
@@ -79,6 +81,8 @@ void radioMenuAudioSd_DestroyInit(void *context) {
  * (comunication_esp32i2cComunicationDriver.cpp) wkłada klawisz
  * LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu; woła ją wykrywający
  * zmianę stanu, od którego zależy led3 - tu: wykrywanie nośnika (do zrobienia).
+ * Klawisz wkłada też (przez tę samą funkcję) ReturnInit TEGO
+ * urządzenia - led3 od razu wg bieżącego stanu.
  * Task menu (manageRadioButtonsAndMenu -> executeButtonFunction)
  * wykonuje funkcję led3 BIEŻĄCEGO urządzenia.
  *

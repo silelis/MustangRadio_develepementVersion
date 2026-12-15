@@ -537,7 +537,8 @@ void esp32LinkLostToRadioMenu(void) {
  *
  * Wołana przez wykrywającego zmianę stanu, od którego zależy led3
  * (BT: parser ramek stanu połączenia; później SD/USB: nośnik, tuner:
- * antena). Wkłada klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD (kod
+ * antena) oraz na końcu KAŻDEGO ReturnInit urządzenia (led3 od razu
+ * wg bieżącego stanu - po wyczyszczeniu diod). Wkłada klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD (kod
  * HMI_INPUT_VIRTUAL 'N') do kolejki klawiszy radioMenu; task menu
  * wykona funkcję led3 BIEŻĄCEGO urządzenia (wiązaną w jego
  * ReturnInit) - ta przelicza kolor ze swojego stanu i wysyła diodę
@@ -548,7 +549,8 @@ void esp32LinkLostToRadioMenu(void) {
  * @return NONE
  *
  * @note   Czeka max MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS (nie 700 ms jak
- * 			esp32LinkUpToRadioMenu) - zwykle woła ją task parsera; pełna
+ * 			esp32LinkUpToRadioMenu) - woła ją task parsera albo sam task
+ * 			menu (ReturnInit - własna kolejka, bez zakleszczenia); pełna
  * 			kolejka menu - klawisz gubiony + log (następny ReturnInit
  * 			ustawi led3 z aktualnego stanu). Power off w toku albo brak
  * 			radioMenu - nic nie robi.
