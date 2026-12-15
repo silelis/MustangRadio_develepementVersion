@@ -9,4 +9,4 @@
 - Ograniczenia: część nagłówków C/C++ z makrami parsuje się częściowo (ostrzeżenia przy skanie); 4 pliki ESP32 nie są w UTF-8 (`tasksFunctionsLeds.h`, `tasksFunctionsStorage.*`, `tasksFunctionsStepperMotor.h`).
 
 ## Konteksty wątków
-- `KONTEKST_I2C.md` – łącze STM32 ↔ ESP32 (I2C, synchronizacja, keep-alive, power off), zasady pracy z użytkownikiem; pozostałe wątki: `KONTEKST_BLUETOOTH.md`, `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`, `KONTEKST_AUDIO_TDA7419.md`, `Kontekst_FM_AM_DAB_firmware.md`, `KONTEKST_SI468X_POPRAWKI_HW.md`, `KONTEKST_MP3.md` (odtwarzacz plików audio – pomysł).
+- `KONTEKST_I2C.md` – łącze STM32 ↔ ESP32 (I2C, synchronizacja, keep-alive, power off), zasady pracy z użytkownikiem; pozostałe wątki: `KONTEKST_BLUETOOTH.md`, `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`, `KONTEKST_AUDIO_TDA7419.md`, `Kontekst_FM_AM_DAB_firmware.md`, `KONTEKST_SI468X_POPRAWKI_HW.md`, `KONTEKST_MP3.md` (odtwarzacz plików audio – pomysł), `KONTEKST_ESP32_PRINTF.md` (logi przez task printujący, wspólna klasa STM32 / ESP32).
