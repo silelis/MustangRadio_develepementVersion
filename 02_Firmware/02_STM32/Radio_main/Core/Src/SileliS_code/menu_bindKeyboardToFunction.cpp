@@ -17,6 +17,28 @@ bindKeyboardToFunction::bindKeyboardToFunction() {
 	this->buildExecutableButtonsArrayEmpty();
 }
 
+/********************************************************************
+ * @brief  Buduje / czyści tablicę ExecutableButtonsArray
+ *
+ * Pierwsze wywołanie (radioMenuButtonsAssignedInMainMenu == false,
+ * konstruktor) wypełnia także pozycje klawiszy GLOBALNYCH: głównego
+ * menu [0..6] i wirtualnych (bindowane raz w konstruktorze radioMenu).
+ * Każde wywołanie zeruje (nullptr) klawisze URZĄDZEŃ [7..25] (EQ +/-,
+ * BUT1..BUT5 krótkie / długie / puszczone, kalibracja wskazówki) -
+ * klawisze globalne zostają.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   radioMenu woła ją przy każdej zmianie urządzenia (następne
+ * 			audio / peryferium, wyjście z peryferiów - timeout, długie
+ * 			EQ, VOL; wybór audio po numerze) - nowe urządzenie wiąże swoje
+ * 			klawisze w ReturnInit; inaczej klawisz wywołałby funkcję
+ * 			poprzedniego urządzenia.
+ * @warning Wołać z tasku radioMenu (tablica nie jest chroniona przed
+ * 			równoległym dostępem).
+ *******************************************************************/
 void bindKeyboardToFunction::buildExecutableButtonsArrayEmpty(void) {
 	if (this->radioMenuButtonsAssignedInMainMenu==false){
 		//--- KLAWISZE FIZYCZNE GŁÓWNEGO MENU [0..6] - bindowane raz w konstruktorze radioMenu, nie czyszczone ---
