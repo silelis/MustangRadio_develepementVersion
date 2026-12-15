@@ -54,7 +54,11 @@ esp32BtControl::~esp32BtControl() {
  *
  * Na podstawie btAudioSubcommand zapisuje pole unii btAudioUnion do
  * struktury i loguje zmianę:
- * - BT_SUBCOMMAND_STATE_DEVICE_ON_OFF		-> btAudioDeviceOn_Off,
+ * - BT_SUBCOMMAND_STATE_DEVICE_ON_OFF		-> btAudioDeviceOn_Off; przy
+ *   zmianie wyłączony -> włączony - parserFunction::led3RefreshToRadioMenu()
+ *   (ramkę stanu ON ESP32 wysyła PO zakończeniu BT On - ramki LED z
+ *   ReturnInit wysłane w trakcie On/Off potrafią przepaść w odbiorze ESP32,
+ *   test 2026-12-15: start na BT -> led3 ciemny),
  * - BT_SUBCOMMAND_STATE_CONNECTION			-> onConnCallbackStates; przy
  *   zmianie połączony <-> niepołączony (MEDIA_CONNECTED <->
  *   MEDIA_NOT_CONNECTED) - parserFunction::led3RefreshToRadioMenu()
@@ -71,8 +75,8 @@ esp32BtControl::~esp32BtControl() {
  *
  * @note   Wywoływana w locie przez parser (parserFunction::
  * 			btAudioToBtAudioDevice, task i2cMasterParseReceivedData) -
- * 			tylko zapis stanu, log i (przy zmianie połączenia) klawisz
- * 			wirtualny; nic blokującego.
+ * 			tylko zapis stanu, log i (przy włączeniu BT / zmianie
+ * 			połączenia) klawisz wirtualny; nic blokującego.
  * @warning NIE zwalnia pamięci ramki - pData zwalnia task parsera.
  * 			Nieznany subcommand -> i2cMaster::i2cErrorHandler
  * 			(I2C_ERR_UNKNOWN_SUBCOMMAND, akcja DROP_FRAME; dawniej assert).
@@ -80,10 +84,15 @@ esp32BtControl::~esp32BtControl() {
 void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudioState *btAudioStateData) {
 	assert(btAudioStateData);
 	switch (btAudioFrame->btAudioData.btAudioSubcommand) {
-	case BT_SUBCOMMAND_STATE_DEVICE_ON_OFF:
+	case BT_SUBCOMMAND_STATE_DEVICE_ON_OFF: {
+		bool wasOn = btAudioStateData->btAudioDeviceOn_Off;
 		btAudioStateData->btAudioDeviceOn_Off = btAudioFrame->btAudioData.btAudioUnion.btAudioDeviceOn_Off;
 		pPrintf->feedPrintf("%s device on/off: %d", TAG, (int) btAudioStateData->btAudioDeviceOn_Off);
+		if ((wasOn == false) && btAudioStateData->btAudioDeviceOn_Off) {	//BT włączony (ESP32 skończył On) - led3 wg stanu; ramki LED z ReturnInit mogły przepaść w trakcie On/Off (KONTEKST_BLUETOOTH.md)
+			parserFunction::led3RefreshToRadioMenu();	//task menu wykona funkcję led3 BIEŻĄCEGO urządzenia
+		}
 		break;
+	}
 	case BT_SUBCOMMAND_STATE_CONNECTION: {
 		bool wasConnected = (btAudioStateData->onConnCallbackStates == BT_ESP_A2D_CONNECTION_STATE_CONNECTED);
 		btAudioStateData->onConnCallbackStates = btAudioFrame->btAudioData.btAudioUnion.onConnCallbackStates;
