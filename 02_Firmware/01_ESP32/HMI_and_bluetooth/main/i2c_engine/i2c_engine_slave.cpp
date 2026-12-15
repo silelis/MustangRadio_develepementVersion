@@ -471,7 +471,7 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 			{
 				this->i2cErrorHandler(I2C_ERR_QUEUE_FULL, lostEvents);	// akcja DROP_FRAME - zdarzenia już utracone, praca dalej
 			}
-			bool quietEvent = false;	// keep-alive (co 1 s) bez logów DIAG - log tylko, gdy keep-alive zginie (comunicationLink.h, pkt 10)
+			bool quietEvent = false;	// true = zdarzenie prawidłowe, bez logów DIAG; logi tylko dla nieprawidłowości (NOT to me / NOT from me). Blokujący printf (~20 ms przy 115200) opóźniał ponowne uzbrojenie odbioru - ramki STM32 wysyłane co ESP_I2C_BUS_DELAY ginęły (led3 przy starcie na BT, 2026-12-15)
 			if (rx_data.cbData.rxToEsp32 == recpeptionToMe)
 			{
 				void *tempData = nullptr;	// bufor ramki dla parsera - alokowany tylko dla ramki o poprawnej długości
@@ -503,10 +503,14 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 				// printf("Data len is%s\n", data_rd);
 				// printf("I2C rec. len:%d\n", fakeCommHeader->dataSize);
 				// printf("I2C rec\n");
-				quietEvent = stm32Link::isKeepaliveFrame(rx_data.data, fakeCommHeader->dataSize);	// KEEPALIVE od STM32
-				if (!quietEvent)
+				quietEvent = true;	// odbiór ramki do ESP32 - prawidłowy, bez logu (dawniej DIAG Reception to me + linia cb dla każdej ramki poza KEEPALIVE)
 				{
-					printf("%s DIAG Reception to me\n", this->TAG);
+					if (fakeCommHeader->commandGroup == I2C_COMMAND_GROUP_LEDS)	// DIAG TYMCZASOWY: zawartość ramki LED (src / led3) - do usunięcia po potwierdzeniu naprawy (KONTEKST_BLUETOOTH.md)
+					{
+						printf("%s DIAG LED frame src:%02x%02x%02x led3:%02x%02x%02x/%02x%02x%02x\n", this->TAG,
+							   rx_data.data[3], rx_data.data[4], rx_data.data[5], rx_data.data[15], rx_data.data[16], rx_data.data[17],
+							   rx_data.data[18], rx_data.data[19], rx_data.data[20]);
+					}
 				}
 			}
 			// DIAGNOSTYKA rozpoznawania transakcji do/od ESP32 (jak w commit 8d705b12)
@@ -516,11 +520,7 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 			}
 			else if (rx_data.cbData.rxToEsp32 == transmitionFromMe)
 			{
-				quietEvent = this->txQuietFrame;	// odczyt KEEPALIVE_ACK przez STM32
-				if (!quietEvent)
-				{
-					printf("%s DIAG Transmition from me\n", this->TAG);
-				}
+				quietEvent = true;	// odczyt ramki ESP32 przez STM32 - prawidłowy, bez logu (dawniej DIAG Transmition from me dla każdej ramki poza KEEPALIVE_ACK)
 			}
 			else if (rx_data.cbData.rxToEsp32 == transmitionNotFromMe)
 			{

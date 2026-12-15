@@ -165,7 +165,7 @@ extern "C" void app_main(void)
 
 void init_uart() {
 	uart_config_t uart_config = {
-		.baud_rate = 115200,
+		.baud_rate = 921600,	//prędkość konsoli aplikacji - liczba w kodzie (decyzja użytkownika: sdkconfig może wrócić do domyślnych); 921600 - krótki printf, logi nie blokują tasków I2C (KONTEKST_BLUETOOTH.md); dawniej 115200. !!! TA SAMA WARTOŚĆ MUSI BYĆ W SDKCONFIG: CONFIG_ESP_CONSOLE_UART_CUSTOM=y + CONFIG_ESP_CONSOLE_UART_BAUDRATE=921600 (sdkconfig i sdkconfig.defaults) - bootloader i monitor IDF (idf.py monitor / Espressif-IDE) biorą prędkość z sdkconfig; inna wartość = krzaki w logach
 		.data_bits = UART_DATA_8_BITS,
 		.parity = UART_PARITY_DISABLE,
 		.stop_bits = UART_STOP_BITS_1,
