@@ -451,11 +451,11 @@ enum esp32_i2cComunicationDriver::i2cReceiveStates esp32_i2cComunicationDriver::
 }
 
 #include <SileliS_code/menu_radioMenu.h>
-#include <SileliS_code/device_btAudio.h>
+#include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::processReceivedData() - stan BT z ESP32
 #include <SileliS_code/device_powerOff.h>	//isRadioPowerOffInProgress() - klawisze odrzucane w trakcie wyłączania
 
 extern radioMenu *pRadioMenu;		//from tasksFunctions.cpp
-extern btAudioDevice *pBtAudio;		//from tasksFunctions.cpp
+extern radioMegaStruct radioStruct;	//from tasksFunctions.cpp - stan BT (radioStruct.audioDevices.bluetooth)
 namespace parserFunction {
 void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame) {
 	if (pRadioMenu == nullptr) {	//radioMenu tworzone w initTaskFunctions() PO tasku parsera (konstruktor startuje urządzenie -> LED przez kolejkę TX) - klawisz z czasu startu odrzucony; pData zwalnia task parsera
@@ -473,7 +473,7 @@ void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame) {
 }
 
 void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame) {
-	pBtAudio->processReceivedData(btAudioFrame);
+	esp32BtControl::processReceivedData(btAudioFrame, &radioStruct.audioDevices.bluetooth);	//statyczna - zapis stanu także bez obiektu BT (inne źródło, migawka po wyjściu z BT)
 }
 
 /********************************************************************

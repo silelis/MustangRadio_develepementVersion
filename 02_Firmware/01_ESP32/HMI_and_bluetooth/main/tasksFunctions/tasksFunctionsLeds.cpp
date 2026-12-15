@@ -80,11 +80,12 @@ void humanMahineDisplayLeds(void *nothiong)
 	
 	uint8_t ledsPrimarySecondary = 0;
 	i2cFrame_transmitQueue tempBuffer;
-	
+	TickType_t queueWaitTicks = pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME);	//diody ciągłe: czekanie na ramkę bez limitu (portMAX_DELAY); mruganie: krok mrugania
+
 	for (;;)
 	{
 		//xSemaphoreTake(handlerMutex_ledDisplay_Backlight, portMAX_DELAY);
-		if (pLedDisplay->QueueReceiveFormI2cParsingTask(&tempBuffer, pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME)) == pdTRUE)
+		if (pLedDisplay->QueueReceiveFormI2cParsingTask(&tempBuffer, queueWaitTicks) == pdTRUE)
 		{
 			//i2cFrame_hmiLeds* tempHmiLedsFrame;
 			//tempHmiLedsFrame = (i2cFrame_hmiLeds*) tempBuffer.pData; 
@@ -110,17 +111,12 @@ void humanMahineDisplayLeds(void *nothiong)
 			
 			//xSemaphoreGive(handlerMutex_ledDisplay_Backlight);
 			pLedDisplay->MutexGive();
-			if (pLedDisplay->QueueMessagesWaiting() == 0)
-			{
-				extern TaskHandle_t handlerTask_ledDisplay;
-				//vTaskSuspend(NULL); //all primary == secondary so suspend this task
-				vTaskSuspend(handlerTask_ledDisplay);
-			}
+			queueWaitTicks = portMAX_DELAY;	//diody ciągłe - czekanie na następną ramkę w kolejce; dawniej vTaskSuspend: ramka włożona między sprawdzeniem kolejki a zawieszeniem nie budziła taska (zgubione wybudzenie - led3 z ReturnInit STM32 czasem nie świecił)
 		}
-		else		
+		else
 		{
 			//if at least one led primary != secondary
-			
+			queueWaitTicks = pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME);	//mruganie - krok co LED_DISPLAY_BLINK_TIME
 			switch (ledsPrimarySecondary)
 			{
 			case 0:

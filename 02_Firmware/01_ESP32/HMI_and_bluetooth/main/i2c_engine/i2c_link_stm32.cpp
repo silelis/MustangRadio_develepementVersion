@@ -13,7 +13,7 @@
 #include "Leds/Leds_backlight.h"	// LEDS_BACKLIGHT - kolejka taska diod (karuzela DOWN, downLedsTask)
 
 extern LEDS_BACKLIGHT *pLedDisplay;			// tasksFunctionsLeds.cpp - obiekt diod (tworzony PO stm32Link - używany dopiero w DOWN po UP)
-extern TaskHandle_t handlerTask_ledDisplay;	// app_main.cpp - task diod (humanMahineDisplayLeds), wznawiany po włożeniu ramki
+extern TaskHandle_t handlerTask_ledDisplay;	// app_main.cpp - task diod (humanMahineDisplayLeds); tylko sprawdzenie, czy już utworzony (karuzela DOWN)
 #include "assert.h"
 #include <stdio.h>
 #include <string.h>
@@ -490,8 +490,7 @@ void stm32Link::downLedsTask(void *thisLink)
 		memcpy(ledsQueueItem.pData, &ledsFrame, sizeof(i2cFrame_hmiLeds));
 		ledsQueueItem.dataSize = sizeof(i2cFrame_hmiLeds);
 		pLedDisplay->QueueSendDataToLedTask(&ledsQueueItem);	// jak parser przy I2C_COMMAND_GROUP_LEDS; pełna kolejka - QueueSend zwalnia pData
-		pLedDisplay->blinkTimeMultiplierSetMaxValue();	// przerwanie ewentualnej pętli mrugania
-		vTaskResume(handlerTask_ledDisplay);
+		pLedDisplay->blinkTimeMultiplierSetMaxValue();	// przerwanie ewentualnej pętli mrugania; task diod czeka na kolejce - ramka go budzi (bez vTaskResume)
 	}
 }
 
