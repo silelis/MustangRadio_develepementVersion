@@ -25,6 +25,7 @@ https://github.com/pschatzmann/ESP32-A2DP/wiki/Espressif-IDF-as-a-Component*/
 #include  "common/comunication_calculate_checksum/comunication_calculate_checksum.h"
 #include  "common/comunicationProtocol/comunicationProtocol.h"
 #include  "common/comunicationStructures/comunicationStructures.h"
+#include  "common/i2c_slave_master_queueClass/i2c_slave_master_queueClass.h"	//i2cQueue4DynamicData - kolejka parser I2C -> task BT
 
 /*
 typedef enum 
@@ -50,15 +51,6 @@ public:
     ~bt_audio_sink(void);
     static esp_err_t i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pin_data);
 
-protected:
-    void btAudioPlay(void);
-    void btAudioStop(void);
-    void btAudioPause(void);
-    void btAudioNext(void);
-    void btAudioPrevious(void);
-    void btAudioFastForward(void);
-    void btAudioRewind(void);
-
 public:
     void btAudioDeviceOn(void);
     void btAudioDeviceOff(void);
@@ -67,6 +59,20 @@ public:
     void sendToMasterConnectionState(void);		//BT_SUBCOMMAND_STATE_CONNECTION z btConnectionState.onConnCallbackStates
     void sendToMasterAVRCPlayStatus(void);		//BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS z btConnectionState.onAVRCPlayStatusCallbackStates
     void sendToMasterI2sPinsState(void);		//BT_SUBCOMMAND_STATE_I2S_PINS z btConnectionState.highZstateState
+
+	void btAudioPlay(void);
+	void btAudioStop(void);
+	void btAudioPause(void);
+	void btAudioNext(void);
+	void btAudioPrevious(void);
+	void btAudioFastForward(void);
+	void btAudioRewind(void);
+
+    //kolejka ramek BT od STM32: parser I2C -> task btAudioReceivedDataParser (On/Off i komendy A2DP trwają długo - nie w tasku parsera)
+    BaseType_t QueueSendDataToBtAudioQueue(i2cFrame_transmitQueue *pvItemToQueue);	//parser I2C, bez czekania; pdFALSE - pData NIE zwolniony (zwalnia wywołujący)
+    BaseType_t QueueReceiveFormI2cParsingTask(i2cFrame_transmitQueue *pvBuffer, TickType_t xTicksToWait);	//task BT
+    void QueueDeleteDataFormI2cParsingTask(i2cFrame_transmitQueue structWithPointer);	//task BT - zwalnia pData po skopiowaniu ramki
+    BaseType_t QueueSendDeviceOffRequest(void);	//zlecenie BT Off do taska BT (utrata łącza, power off) - ta sama ramka co komenda STM32; high-Z robi wywołujący od razu
 
 private:
     static i2sPinStates i2sState;	//i2sPinStates - wspólny enum z comunicationStructures.h (wysyłany do STM32)
@@ -89,6 +95,7 @@ private:
     int pin_data;
     I2SStream *i2s = nullptr;
     BluetoothA2DPSinkExt *a2dp_sink = nullptr;
+    i2cQueue4DynamicData *ParserDataToBtAudioQueue = nullptr;	//tworzona w konstruktorze
 
     
     esp_err_t i2sHighImpedanceDisable(void);

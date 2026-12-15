@@ -270,6 +270,8 @@ esp_err_t bt_audio_sink::i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pi
 
 
 bt_audio_sink::bt_audio_sink(int pin_bck, int pin_ws, int pin_data){
+    this->ParserDataToBtAudioQueue = new (std::nothrow) i2cQueue4DynamicData(BT_AUDIO_PARSER_QUEUE_LEN);	//nothrow: przy braku pamięci nullptr -> configASSERT niżej
+    configASSERT(this->ParserDataToBtAudioQueue);
     this->pin_bck = pin_bck;
     this->pin_ws = pin_ws;
     this->pin_data = pin_data;
@@ -284,10 +286,64 @@ bt_audio_sink::~bt_audio_sink(void){
     this->a2dp_sink = nullptr;
     delete this->i2s;
     this->i2s = nullptr;
+    delete this->ParserDataToBtAudioQueue;	//pData ramek zostawionych w kolejce nie są zwalniane - obiekt statyczny, destruktor nie jest wołany
+    this->ParserDataToBtAudioQueue = nullptr;
     bt_audio_sink::instance = nullptr;	//dopiero po end() i delete - callbacki podczas end() mogą jeszcze korzystać z instance
     this->pin_bck = -1;
     this->pin_ws = -1;
     this->pin_data = -1;
+}
+
+BaseType_t bt_audio_sink::QueueSendDataToBtAudioQueue(i2cFrame_transmitQueue *pvItemToQueue)
+{
+    return this->ParserDataToBtAudioQueue->QueueSend(pvItemToQueue, 0);	//0: parser I2C nie czeka na pełnej kolejce
+}
+
+BaseType_t bt_audio_sink::QueueReceiveFormI2cParsingTask(i2cFrame_transmitQueue *pvBuffer, TickType_t xTicksToWait)
+{
+    return this->ParserDataToBtAudioQueue->QueueReceive(pvBuffer, xTicksToWait);
+}
+
+void bt_audio_sink::QueueDeleteDataFormI2cParsingTask(i2cFrame_transmitQueue structWithPointer)
+{
+    this->ParserDataToBtAudioQueue->QueueDeleteDataFromPointer(structWithPointer);
+}
+
+/*---------------------------------------------------------------
+ * Zlecenie BT Off do taska BT: ramka BT_SUBCOMMAND_CMD_DEVICE_ON_OFF =
+ * BT_AUDIO_DEVICE_OFF (jak komenda STM32) do kolejki obiektu BT.
+ * Wołane przy utracie łącza ze STM32 (stm32Link::setDown) i przy
+ * lokalnym power off (radioPowerOff) - PO high-Z pinów I2S. Samo
+ * high-Z nie wystarcza: przy włączonym BT biblioteka przejmuje piny
+ * I2S przy ponownym połączeniu telefonu (test 2026-12-15). Off
+ * (end(), długie) wykonuje task BT - po ewentualnym On z kolejki.
+ * Bez czekania - bezpieczne z dowolnego tasku.
+ * Returns:
+ * pdTRUE - zlecenie w kolejce (właściciel pData: task BT)
+ * pdFALSE - brak pamięci / pełna kolejka (log; pData zwolniony)
+ *---------------------------------------------------------------*/
+BaseType_t bt_audio_sink::QueueSendDeviceOffRequest(void)
+{
+    i2cFrame_btAudio offFrame = {};	//jak komenda STM32 BT_SUBCOMMAND_CMD_DEVICE_ON_OFF = OFF
+    offFrame.btAudioData.btAudioSubcommand = BT_SUBCOMMAND_CMD_DEVICE_ON_OFF;
+    offFrame.btAudioData.btAudioUnion.btAudioDeviceOn_Off = BT_AUDIO_DEVICE_OFF;
+    seti2cFrame_btAudioHeaderData(&offFrame);	//kompletna ramka (nagłówek, CRC) - task BT nie odróżnia jej od ramki ze STM32
+    i2cFrame_transmitQueue queueItem;
+    queueItem.pData = new (std::nothrow) char[sizeof(i2cFrame_btAudio)];
+    if (queueItem.pData == nullptr)
+    {
+        printf("BT audio: Off request - no memory\n");	//high-Z zrobił już wywołujący
+        return pdFALSE;
+    }
+    memcpy(queueItem.pData, &offFrame, sizeof(i2cFrame_btAudio));
+    queueItem.dataSize = sizeof(i2cFrame_btAudio);
+    if (this->QueueSendDataToBtAudioQueue(&queueItem) != pdTRUE)
+    {
+        printf("BT audio: Off request dropped - queue full\n");
+        delete[] static_cast<char*>(queueItem.pData);	//kolejka nie zwalnia pData przy błędzie
+        return pdFALSE;
+    }
+    return pdTRUE;
 }
 
 esp_err_t bt_audio_sink::i2sHighImpedanceDisable(void)

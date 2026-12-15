@@ -1,6 +1,7 @@
 #include "tasksFunctions.h"
 #include "tasksFunctions/tasksFunctionsLeds.h"
 #include "tasksFunctions/tasksFunctionsStepperMotor.h"
+#include "tasksFunctions/tasksFunctionsBtAudio.h"
 #include "tasksFunctions/tasksFunctionsStorage.h"
 #include "i2c_engine/i2c_engine_slave.h"
 #include "i2c_engine/i2c_link_stm32.h"	// łącze ze STM32 (SYNC / KEEPALIVE) - parser ramek SYSTEM, app_main (waitForUp)
@@ -105,6 +106,10 @@ void taskFunctionsStaticHandlersInit(void)
 	static StepperOptoPowerOFF motorObject(p_MCP23008);	//jak wyżej
 	pMotor = &motorObject;
 
+	//tworzy obiekt BT (Off, piny I2S high-Z) - PRZED taskami: parser I2C przekazuje do niego ramki BT
+	printf("Bluetooth audio init\n");
+	static bt_audio_sink btAudioObject(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);	//jak wyżej; ramki stanu OFF z konstruktora odpadają na bramce (łącze jeszcze DOWN)
+	pBtAudio = &btAudioObject;
 
 }
 
@@ -654,6 +659,13 @@ void i2cReceivedDataParser(void *nothing)
 						//extern TaskHandle_t handlerTask_stepperMotorDataPasrser;
 						pMotor->QueueSendDataToMotorDataQueue(&parsingData);
 						//vTaskResume(handlerTask_stepperMotorDataPasrser);
+						break;
+					case I2C_COMMAND_GROUP_BTAUDIO:		//0x05
+						if (pBtAudio->QueueSendDataToBtAudioQueue(&parsingData) != pdTRUE)
+						{
+							printf("I2C parser: BT audio queue full - frame dropped\n");
+							p_i2cSlave->i2cSlaveReceiveDataToDataParserQueue->QueueDeleteDataFromPointer(parsingData);	//pełna kolejka - QueueSend nie zwalnia pData
+						}
 						break;
 					default:
 						//nie wiadomo do jakiej "commandGroup" należą dane więc jest jakiś bład trzeba je usunąć, aby nie było przepełnienia pamięci
