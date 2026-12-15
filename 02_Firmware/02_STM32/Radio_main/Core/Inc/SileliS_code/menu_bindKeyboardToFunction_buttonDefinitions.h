@@ -15,6 +15,9 @@
  *    (buildExecutableButtonsArrayEmpty, blok radioMenuButtonsAssignedInMainMenu);
  *  - klawisz konkretnego urządzenia - w ReturnInit tego urządzenia, razem
  *    z jego klawiszami fizycznymi.
+ *  Klawisze urządzeń ([7..25]) odpina buildExecutableButtonsArrayEmpty()
+ *  przy każdej zmianie urządzenia (radioMenu: następne audio / peryferium,
+ *  wyjście z peryferiów - timeout, długie EQ, VOL; wybór audio po numerze).
  *  Nowy klawisz wirtualny: #define na końcu pliku + pozycja w
  *  buildExecutableButtonsArrayEmpty() + zwiększenie
  *  EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE.

@@ -278,6 +278,7 @@ bool radioMenu::setCurrentAudioNodeIndex(uint8_t nodeIndex, bool noNodeInitialis
 
 	if (!noNodeInitialised) {
 		if (nodeIndex == this->audioDevices->getCurrentNodeIndex()) return true;	//to samo urządzenie - nic nie robimy
+		this->buildExecutableButtonsArrayEmpty();				//klawisze poprzedniego urządzenia odpięte (zostają globalne) - nowe wiąże swoje w ReturnInit
 		this->audioDevices->execCurrentDestroyInit(this);		//deinit poprzedniego urządzenia
 	}
 	this->audioDevices->moveToIndex(nodeIndex);
@@ -297,6 +298,7 @@ void radioMenu::menuFunction_equButShortPressed(void) {
 		this->peripheryMenu_TimeoutCounterReset();
 		vTaskResume(this->peripheryMenu_taskHandle);
 	} else {
+		this->buildExecutableButtonsArrayEmpty();	//klawisze bieżącego peryferium odpięte (zostają globalne) - następne wiąże swoje w ReturnInit
 		this->curretDevice->moveToNextInLoop(this);	//this (radioMenu*) trafia jako context do callbacków DestroyInit/Init - to zwykłe funkcje, bez this nie mają dostępu do radioMenu (klawisze, LED); wcześniej przekazywano NULL
 	}
 
@@ -412,6 +414,7 @@ void radioMenu::menuFunction_volButShortPressed(void) {
 	//printf("%s switch to next audioDevices.\r\n", this->radioMainMenu->getCurrentNodeTag());
 	pPrintf->feedPrintf("%s switch to next audioDevices.",
 			this->radioMainMenu->getCurrentNodeTag());
+	this->buildExecutableButtonsArrayEmpty();	//klawisze bieżącego audio odpięte (zostają globalne) - następne audio wiąże swoje w ReturnInit
 	this->curretDevice->moveToNextInLoop(this);	//this (radioMenu*) jako context dla callbacków - jak w menuFunction_equButShortPressed()
 }
 
@@ -420,6 +423,7 @@ void radioMenu::menuFunction_swithPeripheryDeviceToAudioDevice(void) {
 	pPrintf->feedPrintf("%s switch from peripheryDevices to audioDevices.",
 			this->radioMainMenu->getCurrentNodeTag());
 	this->peripheryDevices->execCurrentDestroyInit(this);	//wyjście z peryferiów: DestroyInit BIEŻĄCEGO peryferium - musi być PRZED resetToFirst(), potem current = pierwsze peryferium
+	this->buildExecutableButtonsArrayEmpty();	//klawisze peryferium odpięte (zostają globalne): powrót po timeout / długim EQ - ReturnInit audio wiąże klawisze audio od nowa; VOL - Init następnego audio
 	this->peripheryDevices->resetToFirst();
 	this->setCurrentDeviceMenu_audio();
 	this->curretDevice->printCurrent();
