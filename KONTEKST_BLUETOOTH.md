@@ -1,7 +1,7 @@
 # KONTEKST: Mustang Radio – wątek BLUETOOTH (sterowanie BT ze STM32, dioda statusu BT)
 
 > **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_I2C.md` (zasady pracy – sekcja 0, środowisko i procedura testów sprzętowych – sekcja 1, stan łącza STM32 ↔ ESP32 – sekcja BIEŻĄCE / ZROBIONE). Zasady pracy z głównego pliku obowiązują także tutaj.
-> Utworzony 2026-12-06 (wydzielony z `KONTEKST_I2C.md`). Wątek BT – osobna gałąź (np. `bluetooth`) z `main` PO scaleniu `poprawa-i2c`.
+> Utworzony 2026-12-06 (wydzielony z `KONTEKST_I2C.md`). Wątek BT – na `main` (decyzja użytkownika 2026-12-15; `poprawa-i2c` scalona).
 > Przed commitem w wątku BT aktualizuj TEN plik (zrobione → krótko do „ZROBIONE – BT”).
 
 > **!!! NA SAMYM POCZĄTKU WĄTKU BT – TEST ZE SŁUCHAWKAMI / TELEFONEM (ustalenie użytkownika 2026-12-07):** użytkownik puszcza muzykę z telefonu przez BT (odsłuch ze słuchawkami / głośnikiem), Claude ZATRZYMUJE STM32 (OpenOCD stlink `halt`, sesja z `tcl_port`, potem `resume` – procedura: `KONTEKST_I2C.md`, sekcja 1). Sprawdzić: (1) ESP32 po ~5 s loguje `link DOWN (no KEEPALIVE from STM32)` i `I2S pins high impedance mode had been initialized`; (2) **muzyka gaśnie** (potwierdza użytkownik); (3) po wznowieniu STM32 łącze wraca (SYNC → UP → ReturnInit) – zanotować, czy BT zostaje wyciszony (oczekiwane do czasu BT On ze STM32 – krok B2). Wynik zapisać tutaj przed dalszymi krokami.
@@ -57,8 +57,7 @@
 - BT na ESP32: On → telefon łączy się → Off (telefon traci radio z listy, STM32 dostaje DISCONNECTED/STOPPED/piny/OFF); On ponownie (auto-reconnect); podwójne On / Off; kolejność high-Z → OFF.
 - Przy każdym teście: brak `TIMEOUT_IN_TRANSMITION` i `RX/TX frame length out of range` w logach.
 
-### 1.4 Na koniec: usunięcie BTstack – **ZAPYTAJ UŻYTKOWNIKA**
-- `app_main.cpp` (`#if USED_BLUETOOTH_STACK == USE_BTSTACK …`, `//TODO: ten stosu susunąć`), include `a2dpSikn/…`, `hwConfigFile.h` (`USE_BTSTACK`), `Components/btstack/`, `main/a2dpSikn/`, `main/CMakeLists.txt`. Zapytać: usunąć / zakomentować / zostawić za `#if`.
+### 1.4 Usunięcie BTstack – ZROBIONE 2026-12-15 (opis w ZROBIONE – BT)
 
 ---
 
@@ -82,6 +81,11 @@ Uwaga: w stanie DOWN łącza 3. dioda = karuzela ESP32 (`KONTEKST_I2C.md`, sekcj
 ---
 
 ## ZROBIONE – BT (fakty potrzebne dalej)
+
+### ESP32 – BTstack usunięty (2026-12-15, decyzja użytkownika: tylko ESP32-A2DP + Bluedroid ESP-IDF)
+- Usunięte: przełącznik `USED_BLUETOOTH_STACK` / `USE_BTSTACK` / `USE_ESP32A2DP` (`hwConfigFile.h`, bloki `#if` w `app_main.cpp`), `main/a2dpSikn/`, `Components/btstack/`, `btstack` z `REQUIRES` i `a2dp_sink_demo.cpp` z `SRCS` (`main/CMakeLists.txt`), `CONFIG_BTSTACK_AUDIO` (`sdkconfig`, `sdkconfig.defaults`; opcje `CONFIG_BTDM_*` zostają – potrzebne Bluedroid). `idf.py reconfigure build` OK.
+- Wątek BT prowadzony na `main` (gałąź `poprawa-i2c` była już scalona – lokalnie usunięta).
+- IDE: czerwony znacznik przy `#include "bt_audio/bt_audio.h"` = fałszywy alarm clangd (`constructor_redeclared` w `arduino-audio-tools` `Int24_3bytes_t.h` / `Int24_4bytes_t.h`: dla clang `int32_t` = `int`, dla GCC ESP32 = `long`, `USE_INT24_FROM_INT` z `PlatformConfig/esp32.h`); GCC kompiluje poprawnie.
 
 ### STM32 – odbiór ramek stanu BT z ESP32 (2026-11-23)
 - Stan BT w `radioStruct.audioDevices.bluetooth` (`btAudioState`), pisze WYŁĄCZNIE `btAudioDevice` (`device_btAudio.{h,cpp}`, `processReceivedData()` – `switch` po `BT_SUBCOMMAND_STATE_*`).

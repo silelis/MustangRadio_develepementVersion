@@ -7,7 +7,6 @@ idf_component_register(
         tasksFunctions/tasksFunctions.cpp
         NVSeeprom/NVSeeprom.cpp
         StepperOptoPowerOFF/StepperOptoPowerOFF.cpp
-        a2dpSikn/a2dp_sink_demo.cpp
         i2c_engine/i2c_engine_slave.cpp
         i2c_engine/i2c_link_stm32.cpp
         powerOff/powerOff.cpp
@@ -22,7 +21,6 @@ idf_component_register(
 	bt_audio/bt_audio.cpp
     INCLUDE_DIRS "."
     REQUIRES
-	btstack 
         espressif__led_strip 
         driver 
         nvs_flash

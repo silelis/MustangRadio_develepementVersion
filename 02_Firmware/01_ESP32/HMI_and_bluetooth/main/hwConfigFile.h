@@ -12,11 +12,6 @@
 #include "chip_config_ESP32_WROOM32D_DEVBOARD.h"
 #endif
 
-//Wybór stosu bluetooth audio
-#define USE_BTSTACK 0
-#define USE_ESP32A2DP 1
-#define USED_BLUETOOTH_STACK	USE_ESP32A2DP //or USE_BTSTACK - można użyć tylko jeden
-
 //nazwa urządzenie BLUETOOTH
 #define BT_AUDIO_NAME 			"SileliS Radio"
 //definicj pinów I2S - zgodnie z projektem hardware
@@ -66,7 +61,7 @@
 
 
 
-#define NVS_RADIO_CONFIG_NAMESPACE			"RadioConfig"		//not for bluetooth which is controlled via BTstack nvs functions
+#define NVS_RADIO_CONFIG_NAMESPACE			"RadioConfig"		//not for bluetooth - ESP32-A2DP keeps its own NVS data (last connected device address)
 #define NVS_PARTITION_NAME_DEFAULT			NULL
 //#define NVS_EREASE_COUNTDOWN_TIME			10
 
