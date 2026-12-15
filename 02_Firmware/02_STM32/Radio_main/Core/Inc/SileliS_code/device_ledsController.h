@@ -23,6 +23,12 @@
 #define COLOR_GREEN_BLUE 		{0, 128, 128}		//cyjan
 #define COLOR_RED_GREEN_BLUE 	{128, 128, 128}		//biały (= COLOR_WHITE)
 
+//STAN ŹRÓDŁA na diodzie statusu (led3, errorLed): para kolorów primary, secondary (ten sam kolor = świeci ciągle);
+//użycie w funkcji led3 urządzenia: pHmiLeds->setLedErrorBlinking(MEDIA_CONNECTED); + sendDataToI2cTransmitQueueLeds();
+//kolejne stany dopisywać tutaj (radio w projektowaniu)
+#define MEDIA_NOT_CONNECTED		COLOR_RED, COLOR_GREEN		//miga czerwony / zielony - brak połączenia / nośnika (BT: telefon, SD/USB: nośnik)
+#define MEDIA_CONNECTED			COLOR_GREEN, COLOR_GREEN	//zielony ciągły - połączenie / nośnik obecny
+
 class ledsController {
 public:
 
