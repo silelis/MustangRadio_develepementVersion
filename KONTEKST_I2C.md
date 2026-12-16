@@ -90,6 +90,8 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
 
 ## 5. DO ZROBIENIA / OTWARTE – I2C i ogólne
 
+- **Logi `i2c slave transmit IDLE / PACKAGE_DATA_IN_TRANSMITION / PACKAGE_DATA_TRANSMITED`** (ESP32 `i2cSlaveTransmit()`, 2–3 linie na każdą ramkę do STM32) – decyzja o usunięciu PO zakończeniu prac I2C (polecenie użytkownika 2026-12-16); razem z nimi martwe stałyby się `txQuietFrame`, `isTimeToPrintTxState`, `stm32Link::isKeepaliveFrame()`. Log błędu (`frame dropped`) zostaje.
+- Pojedynczy `DIAG Transmition NOT from me` (ESP32) przy power off STM32 (2026-12-16, 10:05:19 – tuż przed `POWER long press`): STM32 czytał z ESP32 bez danych do wysłania; bez skutków – do obserwacji.
 - Liczniki `errorCounter[]` – tylko w logu; odczyt zbiorczy / akcje po N błędach z rzędu – do ustalenia.
 - Wynik `setI2cAdressToAdressQueue()` (STM32, ignorowany) – do handlera przy okazji.
 - ESP32: liczba odebranych bajtów z `rx_fifo_end_addr` zamiast długości z nagłówka (pomysł).
@@ -105,4 +107,4 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
 - **Ostatni krok projektu:** usunąć pliki `KONTEKST_*.md` z repozytorium.
 
 ## 6. Inne wątki – osobne pliki
-`KONTEKST_BLUETOOTH.md` (BT, led3), `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`, `KONTEKST_AUDIO_TDA7419.md`, `Kontekst_FM_AM_DAB_firmware.md`, `KONTEKST_SI468X_POPRAWKI_HW.md`, `KONTEKST_MP3.md`.
+`KONTEKST_BLUETOOTH.md` (BT, led3), `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`, `KONTEKST_AUDIO_TDA7419.md`, `Kontekst_FM_AM_DAB_firmware.md`, `KONTEKST_SI468X_POPRAWKI_HW.md`, `KONTEKST_MP3.md`, `KONTEKST_ZNANE_BUGI.md` (znane błędy).

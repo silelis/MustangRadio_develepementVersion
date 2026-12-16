@@ -197,6 +197,32 @@ BaseType_t esp32BtControl::getAllStates(void) {
 	return queued;
 }
 
+/********************************************************************
+ * @brief  Komenda audio do telefonu (ESP32 wysyła ją przez AVRC)
+ *
+ * BT_SUBCOMMAND_CMD_AUDIO z bt_AudioCommand (Play, Pause, Next,
+ * Previous, FastForward, Rewind). Wysyłana TYLKO przy połączonym
+ * telefonie - bez połączenia nie ma do kogo jej wysłać; wtedy tylko
+ * log (brak połączenia pokazuje led3 - miga).
+ *
+ * @param  [audioCommand] [bt_AudioCommand]
+ *
+ * @return [BaseType_t] pdTRUE - komenda w kolejce TX; pdFALSE - telefon
+ * 			niepołączony lub pełna kolejka TX
+ *******************************************************************/
+BaseType_t esp32BtControl::setAudioCommand(bt_AudioCommand audioCommand) {
+	if (this->isConnectionState() != BT_ESP_A2D_CONNECTION_STATE_CONNECTED) {
+		pPrintf->feedPrintf("%s audio command %u NOT sent - phone not connected", TAG, (unsigned int) audioCommand);
+		return pdFALSE;
+	}
+	btAudioStruct command = {};
+	command.btAudioSubcommand = BT_SUBCOMMAND_CMD_AUDIO;
+	command.btAudioUnion.audioSinkCommand = audioCommand;
+	BaseType_t queued = this->sendDataToI2cTransmitQueue(&command);
+	pPrintf->feedPrintf("%s audio command %u%s", TAG, (unsigned int) audioCommand, (queued == pdTRUE) ? "" : " - NOT queued");
+	return queued;
+}
+
 //is...() - OD RAZU ostatni stan ze struktury (przysłany przez ESP32), bez komunikacji I2C; może nie odpowiadać
 //bieżącemu stanowi ESP32, jeśli zmiana jeszcze nie dotarła (komunikacja asynchroniczna)
 bool esp32BtControl::isDeviceOn(void) {

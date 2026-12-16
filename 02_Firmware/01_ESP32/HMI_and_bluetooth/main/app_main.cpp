@@ -28,7 +28,6 @@
 #include "tasksFunctions/tasksFunctionsBtAudio.h"
 //#include "NVSeeprom/NVSeeprom.h"
 
-#include "i2c_engine/i2c_link_stm32.h"	// p_stm32Link->waitForUp() - start BT dopiero przy łączu UP
 #include "bt_audio/bt_audio.h"
 
 #include "driver/uart.h"
@@ -125,7 +124,7 @@ extern "C" void app_main(void)
 	assert(taskCreated == pdPASS);
 	//configASSERT(xTaskCreatePinnedToCore(stepperMotorDataParser, "StepMotParser", 3048, NULL, tskIDLE_PRIORITY + 1, &handlerTask_stepperMotor, TASK_TO_CORE1));
 		
-	taskCreated = xTaskCreate(btAudioReceivedDataParser, "BT audio", 1024 * 4, pBtAudio, tskIDLE_PRIORITY + 1, &handlerTask_btAudio);	//ramki BT od STM32 (On/Off - długie operacje A2DP); BT włącza się tylko komendą STM32; stos do zmierzenia
+	taskCreated = xTaskCreate(btAudioReceivedDataParser, "BT audio", 1024 * 4, pBtAudio, tskIDLE_PRIORITY + 1, &handlerTask_btAudio);	//ramki BT od STM32 (On/Off - długie operacje A2DP); BT włącza się tylko komendą STM32; stos zmierzony 2026-12-16: ~2 KB wolne z 4 KB (po On/Off i komendach audio)
 	configASSERT(taskCreated == pdPASS);
 
 	taskCreated = xTaskCreate(i2cReceivedDataParser, "I2C parser", 128 * 20, NULL, tskIDLE_PRIORITY + 2, &handlerTask_i2cReceivedDataParser);	//tworzy taska, który parsuje, sprawdza dane otrzymane z i2c
@@ -134,26 +133,6 @@ extern "C" void app_main(void)
 
 
 
-/*
-	#error Jak nie dam vTaskDelay nawer 100ms to wywala mi panic - jest to zwiazane z his->btAudioDeviceOff();	w 270 linijce bt.cpp
-	Name : details
-		Details:0x3ffd0acb "assert failed: void i2cEngin_slave::i2cSlaveTransmit() i2c_engine_slave.cpp:639 (0)"
-		Default:0x3ffd0acb "assert failed: void i2cEngin_slave::i2cSlaveTransmit() i2c_engine_slave.cpp:639 (0)"
-		Decimal:1073547979
-		Hex:0x3ffd0acb
-		Binary:111111111111010000101011001011
-		Octal:07777205313
-*/
-	// S5 (2026-12-09): obejście vTaskDelay(100) usunięte - opisany wyżej panic startu BT rozwiązuje waitForUp() niżej:
-	// BT startuje dopiero przy łączu UP (STM32 odczytał SYNC_ACK), więc pierwsze ramki BT nie trafiają w okno, w którym STM32 nie czyta.
-
-
-
-
-
-
-	
-	
 	while (true)
 	{
 	         vTaskDelay(portMAX_DELAY);	 

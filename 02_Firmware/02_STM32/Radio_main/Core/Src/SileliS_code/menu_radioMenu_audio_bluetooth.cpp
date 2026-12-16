@@ -50,6 +50,12 @@ void radioMenuAudioBluetooth_ReturnInit(void *context) {
 	//bindowanie klawiatury
 	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
 			std::bind(radioMenuAudioBluetooth_Led3Refresh, context));
+	//klawisze BT (S3): komenda do telefonu tylko przy połączonym telefonie (sprawdza esp32BtControl::setAudioCommand); odpina czyszczenie przy zmianie urządzenia
+	menu->appendButtonArrayWithFunctionPointer( { BUT3_SHORT_PRESS }, std::bind(radioMenuAudioBluetooth_AudioCommand, context, PlayPauseToggle));	//przełącznik play / pause - decyduje ESP32 (strumień A2DP)
+	menu->appendButtonArrayWithFunctionPointer( { BUT4_SHORT_PRESS }, std::bind(radioMenuAudioBluetooth_AudioCommand, context, Next));
+	menu->appendButtonArrayWithFunctionPointer( { BUT4_LONG_PRESS }, std::bind(radioMenuAudioBluetooth_AudioCommand, context, FastForward));	//co 750 ms przy trzymanym klawiszu (ESP32 powtarza long press)
+	menu->appendButtonArrayWithFunctionPointer( { BUT2_SHORT_PRESS }, std::bind(radioMenuAudioBluetooth_AudioCommand, context, Previous));
+	menu->appendButtonArrayWithFunctionPointer( { BUT2_LONG_PRESS }, std::bind(radioMenuAudioBluetooth_AudioCommand, context, Rewind));		//jak FastForward
 
 	//ustawienie stepper motora
 
@@ -135,4 +141,27 @@ void radioMenuAudioBluetooth_Led3Refresh(void *context) {
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 		pPrintf->feedPrintf("Bluetooth Led3Refresh: LED send error (I2C TX queue full)");
 	}
+}
+
+/********************************************************************
+ * @brief  Klawisze BT (BUT2, BUT3, BUT4): komenda audio do telefonu
+ *
+ * Wiązana w radioMenuAudioBluetooth_ReturnInit() z komendą danego
+ * klawisza; odpinana przy zmianie urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ * @param  [audioCommand] [bt_AudioCommand] komenda klawisza (BUT3:
+ * 			PlayPauseToggle - przełącznik po stronie ESP32)
+ *
+ * @return NONE
+ *
+ * @note   Połączenie z telefonem sprawdza setAudioCommand() (bez
+ * 			połączenia - tylko log).
+ *******************************************************************/
+void radioMenuAudioBluetooth_AudioCommand(void *context, bt_AudioCommand audioCommand) {
+	(void) context;
+	if (pEsp32BtControl == nullptr) {	//obiekt BT już usunięty (np. klawisz czekał w kolejce przy zmianie źródła)
+		return;
+	}
+	pEsp32BtControl->setAudioCommand(audioCommand);	//sprawdza połączenie z telefonem
 }

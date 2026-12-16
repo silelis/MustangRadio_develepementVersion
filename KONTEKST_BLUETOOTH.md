@@ -1,21 +1,19 @@
 # KONTEKST: Mustang Radio – wątek BLUETOOTH (sterowanie BT ze STM32, dioda statusu led3)
 
 > **Dla Claude:** przeczytaj ten plik ORAZ `KONTEKST_I2C.md` (zasady pracy – sekcja 0, środowisko i testy – sekcja 1, łącze – sekcja 2). Przed commitem w wątku BT aktualizuj TEN plik.
-> Stan na **2026-12-15**: gałąź `poprawki-bt` (z `main`). Zrobione: BTstack usunięty, task BT na ESP32 + komendy STM32 → ESP32, klasa `esp32BtControl` na STM32, led3 (także przy starcie na BT).
+> Stan na **2026-12-16**: gałąź `poprawki-bt` (z `main`). Zrobione: BTstack usunięty, task BT na ESP32 + komendy STM32 → ESP32, klasa `esp32BtControl` na STM32, led3 (także przy starcie na BT).
 > Plik odchudzony 2026-12-15 – szczegóły zamkniętych kroków i testów: historia gita, np. `git show 556f922e:KONTEKST_BLUETOOTH.md`.
 
 ---
 
 ## 1. DO ZROBIENIA / OTWARTE (kolejność wg ustaleń)
 
-- Przejrzeć logi `i2c slave transmit IDLE / PACKAGE_…` (task TX ESP32) – czy potrzebne (polecenie użytkownika: usuwać niepotrzebne DIAG). Log `DIAG LED frame` usunięty 2026-12-16.
 - **BT wyłączanie (sprawdzone 2026-12-16):** VOL przy grającym telefonie → Off: DISCONNECTING → DISCONNECTED w ~0,2 s, high-Z po 440–560 ms (limit STM32 3000 ms), telefon nie gra dalej, brak trzasku – 5 prób OK. Biblioteka w `end()` zeruje `last_connection` PRZED `disconnect()` (`esp_a2d_disconnect(00:00…)`), mimo to rozłączenie działa. Wcześniej obserwowany błąd nie powtórzył się – przy powtórce: logger obu portów, zapisać czas. Ewentualnie później: pauza AVRC przed rozłączeniem (diff przygotowany 2026-12-16, nie wprowadzony).
 - **Radio NIE łączy się samo z telefonem (decyzja użytkownika 2026-12-16):** przełącznik `BLUETOOTH_AUTO_RECONNECTION_WITH_MOBILE` w `bt_audio.h` (0; stary kod auto-reconnect pod `#if`). Przyczyna błędu „telefon nie może się połączyć po dłuższym czasie”: przy `set_auto_reconnect(true)` biblioteka po zerwaniu łącza ponawia łączenie do 1000 razy (`AUTOCONNECT_TRY_NUM`, `BluetoothA2DPSink.cpp:740`) – ESP32 sam pagingował telefon, połączenie z telefonu dostawało błąd; pełne koło VOL (`end()`) przerywało pętlę. Błąd `esp_a2d_source_connect:259` przy On: wyścig w bibliotece – `reconnect()` zaraz po asynchronicznym `esp_a2d_sink_init()` (flaga IDF `g_a2dp_on_deinit` jeszcze true); przy 0 bez znaczenia. Test: 15 min BT On bez telefonu → ręczne połączenie z telefonu OK.
-- **S3 – klawisze BT (makiety):** BUT3 short play/pause, BUT4 short next, BUT4 long FF, BUT2 short previous, BUT2 long rewind; zabezpieczenia po obu stronach (STM32 nie wysyła przy BT niepołączonym).
-- Reakcje na błędy BT (nieudany reconnect, `ESP_AVRC_PLAYBACK_ERROR`, rozłączenie w trakcie grania) – co raportować do STM32 i jak pokazać.
-- Nie sprawdzone: `BT_SUBCOMMAND_CMD_AUDIO`, Off przy `radioPowerOff()` ESP32, zapas stosu taska BT (4 KB).
-- Do sprawdzenia: logi biblioteki przy On / Off: `Invalid AVRC event: 8`, `Unsupported AVRC event: 6`.
-- `app_main.cpp` – pozostałości po `waitForUp()` (blok `#error ... panic`, komentarz S5, include `i2c_link_stm32.h`) – czekają na decyzję użytkownika.
+- **S3 – klawisze BT (zrobione 2026-12-16, test na sprzęcie OK):** BUT3 short = `PlayPauseToggle` (o play / pause decyduje ESP32 – własny stan `playPauseTogglePlaying`, AVRC nie ma toggle), BUT4 short next, BUT4 long FF, BUT2 short previous, BUT2 long rewind (long press co 750 ms = jedna komenda przewijania). Zabezpieczenie TYLKO w STM32 (decyzja użytkownika – jeden MCU chroni): `esp32BtControl::setAudioCommand()` nie wysyła przy telefonie niepołączonym (log „NOT sent”). Znany błąd przełącznika: `KONTEKST_ZNANE_BUGI.md` (BT-1). Do commita.
+- Reakcje na błędy BT (nieudane połączenie, `ESP_AVRC_PLAYBACK_ERROR`, rozłączenie w trakcie grania) – **zamknięte (decyzja użytkownika 2026-12-16): wystarczy led3** (miga / świeci wg połączenia).
+- Sprawdzone 2026-12-16: **power off przy grającym BT** (przycisk POWER, ścieżka STM32): Off → DISCONNECTED po 0,2 s → high-Z → STM32 high-Z wait 440 ms → PA0 High. Stos taska BT: ~2 KB wolne z 4 KB. Nie sprawdzone (pominięte): komenda audio Stop (brak klawisza), ścieżka power off ESP32 (`powerOff.cpp` – high-Z przed Off; wymaga długiego DOWN łącza).
+- Logi biblioteki przy On / Off `Invalid AVRC event: 8`, `Unsupported AVRC event: 6` – **nieistotne (decyzja użytkownika 2026-12-16)**: biblioteka zgłasza nieobsługiwane zdarzenia AVRC, bez wpływu na działanie.
 - led3 dla pozostałych urządzeń (ciała `<Urządzenie>_Led3Refresh` puste): AM/FM/DAB – „Active antena”, SD/USB – „Media In” – ten sam wzorzec co BT.
 - Opcjonalnie: metadane, głośność, pozycja – nowe podkomendy stanu, jeśli STM32 potrzebuje. Lepsze kodeki – dopiero ESP-IDF ≥ 6.1 + ESP32-A2DP ≥ 1.8.12 (dziś tylko SBC; kodeki zgłaszać po udanej próbnej inicjalizacji przy każdym starcie, bez NVS).
 

@@ -58,6 +58,7 @@ void btAudioReceivedDataParser(void *btAudioObject)
 						case Previous:		btAudio->btAudioPrevious();		break;
 						case FastForward:	btAudio->btAudioFastForward();	break;
 						case Rewind:		btAudio->btAudioRewind();		break;
+						case PlayPauseToggle:		btAudio->btAudioPlayPauseToggle();	break;
 						default:
 							pPrintf->feedPrintf("BT audio task: unknown audio command 0x%02x", (unsigned int)localBtAudioFrame.btAudioData.btAudioUnion.audioSinkCommand);
 							break;
