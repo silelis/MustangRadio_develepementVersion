@@ -179,6 +179,18 @@ Aplikacja **nie korzysta z symboli linkera** (np. `_binary_..._start`) – czyta
    → program do wewnętrznego flasha, obrazy do QSPI, licencja nietknięta. Opcjonalnie post-build `arm-none-eabi-objcopy -O ihex` → jeden `.hex` z obiema częściami (do wgrania wymaga loadera).
 5. **Debug:** obrazy wgrane raz osobno: `-el ... -w qspi_si468x_rev026.bin 0x90000000 -v`; potem debug jak dziś (Debug `.elf` bez sekcji QSPI – bez kasowania i zapisu 1,6 MB przy każdym starcie). Ponownie tylko przy nowej wersji obrazów.
 
+### 6.4 Pułapki przy wklejaniu obrazów do `.elf`
+- **Nie generować `.bin` z `Radio_main.elf`** (`objcopy -O binary`): `.elf` obejmuje adresy od `0x08000000` do `0x90xxxxxx`, a `.bin` nie ma adresów – objcopy wypełni całą przerwę i powstanie plik ok. 2 GB. Do wgrywania tylko `.elf` albo `.hex` (`objcopy -O ihex`) – zawierają adresy.
+- **CubeIDE nie śledzi zależności od pliku z `.incbin`:** po podmianie `qspi_si468x_rev026.bin` trzeba zrobić *Clean* albo wymusić przebudowanie `qspi_si468x.S` – inaczej w `.elf` zostaną stare obrazy. Kontrola: `fwRevision` z tablicy w logu po starcie.
+- Inne sposoby wklejenia (rozważone 2026-12-16, odrzucone na rzecz `.incbin`): `objcopy -I binary` w pre-buildzie (symbole `_binary_<ścieżka>_start/_end/_size`, nazwy zależne od ścieżki, ręczny krok pre-build) oraz `TARGET(binary)` + `INPUT(...)` w skrypcie linkera (kapryśne – spacje w ścieżkach, kolejność `TARGET` / `OUTPUT_FORMAT`; ten sam skrypt dla Debug i Release, więc trudno wyłączyć obrazy w Debug).
+
+### 6.5 Wariant: obrazy jako tablice C
+- **Gotowe tablice są w repo:** `rev 026/DAB/dab_radio_5_0_5.h`, `FMHD/fmhd_radio_5_0_4.h`, `AMHD/amhd_radio_2_0_11.h` (`static const byte nazwa[] = {...}` – format z bibliotek Arduino, typ `byte`), `ROM_Patch/rom00_patch.016.h`, `ROM_Patch/rom00_patch_mini.c` (Segger Bin2C, `static const unsigned char _acrom00_patch_mini[940UL + 1]` – **o 1 bajt dłuższa** niż plik `.bin`; rozmiar brać z `.bin`, nie z `sizeof`).
+- Żeby trafiły do QSPI, w jednym pliku `.c` / `.cpp`: `__attribute__((section(".qspi_si468x"), used))` przy definicji, `typedef uint8_t byte;` przed `#include`; `static` w nagłówkach → dołączać **tylko w jednym** pliku (inaczej kopia na każdy plik).
+- Zalety: nie trzeba skryptu ani `.S`; tablicę obrazów (pkt 6.2) można zbudować w C (`sizeof`, adresy tablic) zamiast w skrypcie.
+- Wady: źródła po ok. 3,3 MB na obraz – wolna kompilacja i ciężki indeksator CubeIDE; CRC trzeba policzyć osobno (skrypt albo przy pierwszym uruchomieniu); **aplikacja odwołuje się do symboli tablic** → nie da się ich wyłączyć w Debug bez `#if` (inaczej błędy linkera), a gdy są w Debug, każdy start debugowania przepisuje ok. 1,6 MB QSPI. Dla Debug musiałby zostać odczyt przez stałą tablicę pod `0x90000000` (jak w pkt 6.2) – czyli i tak dwa sposoby dostępu.
+- **Decyzja (propozycja):** zostaje `.incbin` + skrypt (pkt 6.3); tablice C tylko jako awaryjny wariant / źródło do porównania przy teście CRC.
+
 ## 7. Klucz licencji
 
 - **Nie przechowywać klucza, który da się po prostu skopiować:** W25Q128 to osobny układ z jawną zawartością (programator z klipsem SOIC); **H7A3 nie ma OTFDEC** (sprzętowe deszyfrowanie QSPI – tylko H7B0/H7B3); RDP chroni tylko wnętrze STM32.
@@ -256,6 +268,7 @@ Uwagi:
 - [ ] Nazwa loadera (propozycja: `W25Q128_MustangRadio_H7A3`).
 - [ ] Czy `.stldr` trzymać w gicie (propozycja: tak, obok projektu).
 - [ ] Mapa QSPI (pkt 6.1) i format tablicy obrazów (pkt 6.2).
+- [ ] Sposób wklejenia obrazów: `.incbin` + skrypt (propozycja) czy tablice C (pkt 6.5).
 - [ ] Który ROM patch Si468x (`rom00_patch.016` czy `_mini`) – wątek tunera.
 - [ ] Licencja: jak klucz trafia do radia → OTP czy blok QSPI; algorytm podpisu (pkt 7).
 - [ ] Poprawka zapisu rejestrów statusu (pkt 4.1) – po kroku 3.
