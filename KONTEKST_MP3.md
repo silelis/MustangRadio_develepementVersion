@@ -10,7 +10,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ## 2. Stan sprzętu / firmware (2026-12-13)
 - STM32H7A3 (Cortex-M7 280 MHz, FPU podwójnej precyzji, ~1,4 MB RAM) – w `Radio_main.ioc` skonfigurowane tylko: DMA, FreeRTOS, I2C1, RNG, USART1. **Brak SDMMC, USB Host, SAI/I2S, FatFS** – do dodania.
-- ESP32 (BT A2DP) już nadaje po **wspólnej szynie I2S → DAC**; przy innym źródle ESP32 musi trzymać piny I2S w high-Z (`KONTEKST_BLUETOOTH.md`, 1.0 / 1.2) – odtwarzacz plików musi się w to wpasować (przełączanie źródła I2S przez STM32).
+- ESP32 (BT A2DP) już nadaje po **wspólnej szynie I2S → DAC**; przy innym źródle ESP32 musi trzymać piny I2S w high-Z (opis klasy `bt_audio_sink`, `bt_audio.h` – „HIGH-Z”; dawniej `KONTEKST_BLUETOOTH.md`, 1.0 / 1.2) – odtwarzacz plików musi się w to wpasować (przełączanie źródła I2S przez STM32).
 - **Do ustalenia ze schematu:** gdzie fizycznie podłączone gniazdo SD i USB (STM32 czy ESP32?), czy STM32 ma wyjście I2S/SAI na tę samą szynę do DAC, jaki DAC / jakie częstotliwości próbkowania obsługuje (44,1 / 48 / 96 kHz, 16 / 24 bit), MCLK.
 
 ## 3. Gdzie dekodować
@@ -45,6 +45,7 @@ Nośnik (SDMMC / USB MSC Host) → FatFS (długie nazwy, UTF-8) → rozpoznanie 
 6. USB Host (MSC) jako drugi nośnik.
 
 ## 7. Pytania otwarte
+- **led3 (dioda statusu) – SD / USB: „Media In” (nośnik włożony), do zrobienia przy tym wątku** (przeniesione z zamkniętego kontekstu BT 2026-12-16): ciało `radioMenu<Urządzenie>_Led3Refresh()` jest puste – wzorzec jak w BT (`radioMenuAudioBluetooth_Led3Refresh`, `menu_radioMenu_audio_bluetooth.cpp`): funkcja liczy kolor ze stanu urządzenia (`setLedErrorBlinking(MEDIA_CONNECTED / MEDIA_NOT_CONNECTED)` + `sendDataToI2cTransmitQueueLeds()`), wiązana w `ReturnInit` klawiszem wirtualnym `LED3REFRESH_VIRTUAL_KEYBOARD`; przy zmianie stanu wykrywający woła `parserFunction::led3RefreshToRadioMenu()` (nie wołać funkcji led3 bezpośrednio). led3 pokazuje stan TYLKO bieżącego urządzenia.
 - „jucebox” – przyjęto: **jukebox** = funkcje odtwarzacza; wzór / źródło dekoderów: **Rockbox** (sekcja 8).
 - Gdzie są gniazda SD / USB i czy STM32 ma I2S/SAI do DAC (schemat)?
 - Licencja firmware (do użytku własnego czy sprzedaż) → wybór bibliotek (GPL vs permissive).
@@ -169,7 +170,7 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 - **Pamięć dla DMA:** DTCM nie jest dostępny dla DMA1/2 – bufory w AXI SRAM / SRAM1-3 (sekcja w skrypcie linkera).
 - **Zegar audio:** 44,1 kHz i 48 kHz wymagają różnych ustawień PLL (PLL2/PLL3 z częścią ułamkową) – sprawdzić dokładność w CubeMX; MCLK, jeśli DAC go potrzebuje.
 - **Stos / sterta:** dekodery Rockbox mają duże tablice statyczne i bufory (MP3 kilkadziesiąt KB, AAC / WMA Pro więcej) – mierzyć zapas stosu tasków (jak w `KONTEKST_I2C.md`, pomiar 0xa5) i zużycie RAM.
-- **Wspólna szyna I2S z ESP32:** STM32 może nadawać dopiero, gdy ESP32 trzyma piny I2S w high-Z (`KONTEKST_BLUETOOTH.md`).
+- **Wspólna szyna I2S z ESP32:** STM32 może nadawać dopiero, gdy ESP32 trzyma piny I2S w high-Z (opis klasy `bt_audio_sink`, `bt_audio.h` – „HIGH-Z”).
 - **Rockbox a FreeRTOS:** kodeki zakładają własny wątek i `yield()` – na STM32 = osobny task FreeRTOS dla dekodera; funkcje typu `ci->yield` / `ci->sleep` mapować na `taskYIELD()` / `vTaskDelay()`.
 
 ### 8.6 Kolejność nauki / prób

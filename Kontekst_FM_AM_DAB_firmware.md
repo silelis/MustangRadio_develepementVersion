@@ -14,6 +14,8 @@
 
 ---
 
+- **led3 (dioda statusu) – AM / FM / DAB: „Active antena”, do zrobienia przy tym wątku** (przeniesione z zamkniętego kontekstu BT 2026-12-16): ciało `radioMenu<Urządzenie>_Led3Refresh()` jest puste – wzorzec jak w BT (`radioMenuAudioBluetooth_Led3Refresh`, `menu_radioMenu_audio_bluetooth.cpp`): funkcja liczy kolor ze stanu urządzenia (`setLedErrorBlinking(MEDIA_CONNECTED / MEDIA_NOT_CONNECTED)` + `sendDataToI2cTransmitQueueLeds()`), wiązana w `ReturnInit` klawiszem wirtualnym `LED3REFRESH_VIRTUAL_KEYBOARD`; przy zmianie stanu wykrywający woła `parserFunction::led3RefreshToRadioMenu()` (nie wołać funkcji led3 bezpośrednio). led3 pokazuje stan TYLKO bieżącego urządzenia.
+
 ## 2. WYMAGANIE (użytkownik 2026-12-07): wymienne tunery
 - Tuner wybierany przy kompilacji: **Si4689** (DAB/FM/AM) albo inny z rodziny **Si468x** (x – inny wariant; różne pasma), albo np. **TEA5767 – tylko FM**; docelowo także inne układy.
 - Pomysł użytkownika: **`#define` w `radio_audio_peryferia_setup.h`** (np. `TUNER_SI4689` / `TUNER_SI468x` / `TUNER_TEA5767`) – ten sam plik wybiera procesor audio (`KONTEKST_AUDIO_TDA7419.md`).

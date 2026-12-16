@@ -395,7 +395,7 @@ void stm32Link::keepaliveTimerRestart(void)
  * zdarzeń).
  * Od razu high-Z pinów I2S (S4b1a): ochrona wspólnej szyny I2S -> DAC
  * - STM32 mógł się podnieść / działać dalej i przełączyć na INNE
- * źródło nadające po I2S (KONTEKST_BLUETOOTH.md, 1.0). Statyczna
+ * źródło nadające po I2S (opis klasy bt_audio_sink - HIGH-Z). Statyczna
  * metoda bt_audio_sink - gpio_config, bezpieczne z dowolnego tasku;
  * ramka stanu pinów do STM32 odpada na bramce (łącze już DOWN).
  * Zaraz po high-Z zlecenie BT Off do taska BT (QueueSendDeviceOffRequest

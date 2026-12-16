@@ -14,7 +14,7 @@ extern StepperOptoPowerOFF *pMotor;	// tasksFunctionsStepperMotor.cpp
  * 1. Log z przyczyną.
  * 2. High-Z pinów I2S PRZED wyłączeniem (S4b1a) - przy zasilaniu z USB
  *    ESP32 i STM32 mogą żyć dalej, STM32 może nadawać inne źródło I2S
- *    (KONTEKST_BLUETOOTH.md, 1.0); zaraz potem zlecenie BT Off do taska
+ *    (opis klasy bt_audio_sink - HIGH-Z); zaraz potem zlecenie BT Off do taska
  *    BT (przy zasilaniu z USB ESP32 żyje dalej - task BT wykona Off).
  * 3. MCP23008 GP1 = 1 (pMotor->radioPowerOff, niepodzielny zapis
  *    MCP23008::updateOLAT - krok silnika nie nadpisze GP1) ->
