@@ -58,6 +58,8 @@
 
 #define	MAIN_KEYBOARD_QUEUE_LEN						25
 #define I2C_SLAVESET_BUFFER_KEYBOARD_LEN			MAIN_KEYBOARD_QUEUE_LEN	-1
+#define PRINTF_TASK_QUEUE_LEN						64		//długość kolejki logów (myPrintfTask, klasa wspólna z STM32) - element 8 B (wskaźnik + długość), tekst na stercie
+#define PRINTF_FEED_TIMEOUT_MS						0		//[ms] myPrintfTask::feedPrintf: task logujący NIE czeka na miejsce w kolejce - przy pełnej log pominięty i liczony (logi nie wpływają na czasy I2C / BT)
 //#define I2C_SLAVE_QUEUESET_COMBINED_LEN				I2C_SLAVESET_BUFFER_KEYBOARD_LEN			
 
 

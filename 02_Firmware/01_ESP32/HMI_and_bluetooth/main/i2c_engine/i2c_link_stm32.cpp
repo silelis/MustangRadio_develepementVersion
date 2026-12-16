@@ -20,6 +20,7 @@ extern TaskHandle_t handlerTask_ledDisplay;	// app_main.cpp - task diod (humanMa
 #include <new>	// std::nothrow
 #include "esp_random.h"	// esp_random() - boot ID ESP32
 #include "common/comunication_calculate_checksum/comunication_calculate_checksum.h"	// calculate_checksum() - CRC ramek SYSTEM (sendSystemFrame)
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 /*---------------------------------------------------------------
  * Konstruktor łącza ze STM32. Losuje boot ID ESP32 i tworzy grupę
@@ -40,7 +41,7 @@ stm32Link::stm32Link(i2cEngin_slave *pointer_to_i2cSlave)
 	configASSERT(this->pI2cSlave);
 	this->i2cLink.ownBootId = (uint16_t)esp_random();	// boot ID ESP32 - losowany przy każdym starcie (zmiana = ESP32 się zrestartował)
 	if (this->i2cLink.ownBootId == 0) { this->i2cLink.ownBootId = 1; }	// 0 zarezerwowane jako "nieznany"
-	printf("%s link boot ID: 0x%04x\n", this->TAG, (unsigned int)this->i2cLink.ownBootId);
+	pPrintf->feedPrintf("%s link boot ID: 0x%04x", this->TAG, (unsigned int)this->i2cLink.ownBootId);
 	this->i2cLink.linkEvents = xEventGroupCreate();	// łącze startuje jako DOWN (bity skasowane) - UP po pierwszym SYNC od STM32
 	configASSERT(this->i2cLink.linkEvents);
 	BaseType_t taskCreated = xTaskCreate(stm32Link::downLedsTask, "linkDownLeds", 4096, this, tskIDLE_PRIORITY + 1, nullptr);	// karuzela DOWN na diodach (S4b2) + kontrola keep-alive -> setDown (printf + high-Z I2S ~1,4 KB stosu - pomiar 2026-12-09: przy 2048 B zostawało 52 B); operacja poza makrem asercji
@@ -69,7 +70,7 @@ void stm32Link::SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
 {
 	if (systemFrameData->dataSize != sizeof(i2cFrame_system))
 	{
-		printf("I2C SYSTEM parser: wrong frame length: %u (expected %u)\n", (unsigned int)systemFrameData->dataSize, (unsigned int)sizeof(i2cFrame_system));
+		pPrintf->feedPrintf("I2C SYSTEM parser: wrong frame length: %u (expected %u)", (unsigned int)systemFrameData->dataSize, (unsigned int)sizeof(i2cFrame_system));
 		this->pI2cSlave->i2cErrorHandler(I2C_ERR_LENGTH_GROUP_MISMATCH, (I2C_COMMAND_GROUP_SYSTEM << 8) | systemFrameData->dataSize);	// akcja DROP_FRAME
 		return;
 	}
@@ -83,7 +84,7 @@ void stm32Link::SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
 		this->handleKeepalive(systemFrame);
 		break;
 	default:
-		printf("I2C SYSTEM parser: unexpected subcommand: 0x%02x\n", (unsigned int)systemFrame->systemData.systemSubcommand);
+		pPrintf->feedPrintf("I2C SYSTEM parser: unexpected subcommand: 0x%02x", (unsigned int)systemFrame->systemData.systemSubcommand);
 		this->pI2cSlave->i2cErrorHandler(I2C_ERR_UNKNOWN_SUBCOMMAND, (I2C_COMMAND_GROUP_SYSTEM << 8) | systemFrame->systemData.systemSubcommand);	// akcja DROP_FRAME
 		break;
 	}
@@ -114,7 +115,7 @@ void stm32Link::SystemFrameParser(i2cFrame_transmitQueue *systemFrameData)
 void stm32Link::handleSync(i2cFrame_system *systemFrame)
 {
 	uint16_t senderBootId = systemFrame->systemData.systemUnion.linkData.senderBootId;
-	printf("%s SYNC received, STM32 bootId: 0x%04x (own: 0x%04x)\n", this->TAG, (unsigned int)senderBootId, (unsigned int)this->i2cLink.ownBootId);
+	pPrintf->feedPrintf("%s SYNC received, STM32 bootId: 0x%04x (own: 0x%04x)", this->TAG, (unsigned int)senderBootId, (unsigned int)this->i2cLink.ownBootId);
 	if ((this->i2cLink.peerBootId != 0) && (this->i2cLink.peerBootId != senderBootId))
 	{
 		this->setDown("STM32 restarted (bootId changed)");	// restart STM32 przy łączu UP (szybszy niż timeout KEEPALIVE): log, high-Z I2S i zlecenie BT Off jak przy utracie łącza - STM32 po starcie gra swoje źródło; łącze wraca do UP poniżej (syncAckPending)
@@ -163,7 +164,7 @@ void stm32Link::handleKeepalive(i2cFrame_system *systemFrame)
 {
 	if ((this->isUp() == false) && (this->i2cLink.peerBootId != 0))	// DOWN po utracie łącza: bez KEEPALIVE_ACK - STM32 po brakach przejdzie w DOWN i wyśle SYNC (UP + ReturnInit); start ESP32 (peerBootId 0) - odpowiedź, STM32 wykryje restart po boot ID
 	{
-		printf("%s KEEPALIVE in link DOWN - no ACK, waiting for SYNC\n", this->TAG);
+		pPrintf->feedPrintf("%s KEEPALIVE in link DOWN - no ACK, waiting for SYNC", this->TAG);
 		return;
 	}
 	this->keepaliveTimerRestart();	// STM32 żyje - odliczanie I2C_LINK_KEEPALIVE_TIMEOUT_MS od nowa
@@ -224,7 +225,7 @@ void stm32Link::waitForUp(void)
 {
 	if (this->isUp() == false)
 	{
-		printf("%s waiting for link UP (SYNC from STM32)\n", this->TAG);
+		pPrintf->feedPrintf("%s waiting for link UP (SYNC from STM32)", this->TAG);
 	}
 	xEventGroupWaitBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT, pdFALSE, pdTRUE, portMAX_DELAY);
 }
@@ -266,7 +267,7 @@ void stm32Link::printDroppedSummary(void)
 {
 	if (this->i2cLink.droppedFrames != 0)
 	{
-		printf("%s link DOWN - %u frame(s) dropped (last group 0x%02x)\n", this->TAG, (unsigned int)this->i2cLink.droppedFrames, (unsigned int)this->i2cLink.droppedLastGroup);
+		pPrintf->feedPrintf("%s link DOWN - %u frame(s) dropped (last group 0x%02x)", this->TAG, (unsigned int)this->i2cLink.droppedFrames, (unsigned int)this->i2cLink.droppedLastGroup);
 		this->i2cLink.droppedFrames = 0;
 	}
 	this->i2cLink.droppedLogTick = xTaskGetTickCount();
@@ -297,7 +298,7 @@ void stm32Link::reportTxSuccess(const void *frame, size_t frameSize)
 		{
 			this->i2cLink.syncAckPending = false;
 			xEventGroupSetBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
-			printf("%s link UP (SYNC_ACK read by STM32)\n", this->TAG);
+			pPrintf->feedPrintf("%s link UP (SYNC_ACK read by STM32)", this->TAG);
 		}
 	}
 }
@@ -367,7 +368,7 @@ BaseType_t stm32Link::sendSystemFrame(uint8_t systemSubcommand, uint16_t echoBoo
 	BaseType_t frameQueued = this->pI2cSlave->i2cSendDataToTransisionQueue(&dataToTransmitQueue);
 	if ((systemSubcommand != SYSTEM_I2C_KEEPALIVE_ACK) || (frameQueued != pdTRUE))	// KEEPALIVE_ACK co 1 s - bez logu (tylko błąd)
 	{
-		printf("%s SYSTEM 0x%02x %s, echo: 0x%04x\n", this->TAG, (unsigned int)systemSubcommand, (frameQueued == pdTRUE) ? "queued" : "NOT queued", (unsigned int)echoBootId);
+		pPrintf->feedPrintf("%s SYSTEM 0x%02x %s, echo: 0x%04x", this->TAG, (unsigned int)systemSubcommand, (frameQueued == pdTRUE) ? "queued" : "NOT queued", (unsigned int)echoBootId);
 	}
 	return frameQueued;
 }
@@ -413,7 +414,7 @@ void stm32Link::setDown(const char *reason)
 	if (this->isUp())
 	{
 		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
-		printf("%s link DOWN (%s)\n", this->TAG, reason);
+		pPrintf->feedPrintf("%s link DOWN (%s)", this->TAG, reason);
 		bt_audio_sink::i2sHighImpedanceEnabled(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);	// ochrona wspólnej szyny I2S -> DAC: STM32 mógł przełączyć się na inne źródło I2S (KONTEKST_BLUETOOTH.md, 1.0)
 		if (pBtAudio != nullptr)	// obiekt BT powstaje po obiekcie łącza (taskFunctionsStaticHandlersInit)
 		{
@@ -532,7 +533,7 @@ void stm32Link::reportRxCrcError(void)
 	{
 		this->i2cLink.rxCrcErrorsInRow++;
 	}
-	printf("%s CRC error from STM32 (%u in a row)\n", this->TAG, (unsigned int)this->i2cLink.rxCrcErrorsInRow);
+	pPrintf->feedPrintf("%s CRC error from STM32 (%u in a row)", this->TAG, (unsigned int)this->i2cLink.rxCrcErrorsInRow);
 	if (this->i2cLink.rxCrcErrorsInRow >= I2C_LINK_CRC_ERRORS_TO_DOWN)
 	{
 		this->setDown("CRC errors from STM32");	// log tylko przy zmianie UP -> DOWN

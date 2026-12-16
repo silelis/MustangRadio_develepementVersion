@@ -32,6 +32,7 @@
 #include "bt_audio/bt_audio.h"
 
 #include "driver/uart.h"
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 void init_uart();
 
 
@@ -99,15 +100,15 @@ extern "C" void app_main(void)
 	
 	
 	//oddaje mutex, zasób jest dostępny dla pierwszego tasku, który się po niego zgłosi
-	printf("%s Display leds task starting\n", main_TAG);
+	pPrintf->feedPrintf("%s Display leds task starting", main_TAG);
 	taskCreated = xTaskCreate(humanMahineDisplayLeds, "Leds control", 128 * 8, NULL, tskIDLE_PRIORITY, &handlerTask_ledDisplay);	//tworzy task dla diód sygnalizacyjnych (korzystają z WS2812)
 	configASSERT(taskCreated == pdPASS);
-	printf("%s Backlight leds task starting\n", main_TAG);
+	pPrintf->feedPrintf("%s Backlight leds task starting", main_TAG);
 	taskCreated = xTaskCreate(humanMahineBacklightLeds, "Backlight control", 128 * 8, NULL, tskIDLE_PRIORITY, &handlerTask_backlightDisplay);	//tworzy task dla dod podświetlenia (korzystają z WS2812)
 	configASSERT(taskCreated == pdPASS);
 	
 	//konfiguruje kolejkę, która będzie zawierać elementy odpowiedzi z debounceAndGpiosCheckCallback
-	printf("%s Buttons and encoders (aka keyboard) init\n", main_TAG);
+	pPrintf->feedPrintf("%s Buttons and encoders (aka keyboard) init", main_TAG);
 	handlerQueue_MainKeyboard = NULL;
 	handlerQueue_MainKeyboard = xQueueCreate(MAIN_KEYBOARD_QUEUE_LEN, sizeof(keyboardUnion));
 	configASSERT(handlerQueue_MainKeyboard);
@@ -115,7 +116,7 @@ extern "C" void app_main(void)
 	//tworzy obiekt obsługujący klawiaturę
 	static KEYBOARD klawiatura(handlerQueue_MainKeyboard, handlerTask_backlightDisplay);	//obiekt statyczny (.bss, nie stos taska main), konstruktor przy pierwszym wywołaniu
 	handlerTask_keyboardQueueParametersParser = NULL;
-	printf("%s Keyboard queue pareser task starting\n", main_TAG);
+	pPrintf->feedPrintf("%s Keyboard queue pareser task starting", main_TAG);
 
 	taskCreated = xTaskCreate(keyboardQueueParametersParser, "Keyboard Param", 128 * 20, handlerQueue_MainKeyboard, tskIDLE_PRIORITY+1, &handlerTask_keyboardQueueParametersParser);	//tworzy taska, który parsuje, sprawdza dane które przerwania od klawiatury wipsały w kolejkę: handlerQueue_MainKeyboard, w przerwaniach nie można tego zrobić, bo zajęło by to za dużo czasu
 	configASSERT(taskCreated == pdPASS);
@@ -165,7 +166,7 @@ extern "C" void app_main(void)
 
 void init_uart() {
 	uart_config_t uart_config = {
-		.baud_rate = 921600,	//prędkość konsoli aplikacji - liczba w kodzie (decyzja użytkownika: sdkconfig może wrócić do domyślnych); 921600 - krótki printf, logi nie blokują tasków I2C (KONTEKST_BLUETOOTH.md); dawniej 115200. !!! TA SAMA WARTOŚĆ MUSI BYĆ W SDKCONFIG: CONFIG_ESP_CONSOLE_UART_CUSTOM=y + CONFIG_ESP_CONSOLE_UART_BAUDRATE=921600 (sdkconfig i sdkconfig.defaults) - bootloader i monitor IDF (idf.py monitor / Espressif-IDE) biorą prędkość z sdkconfig; inna wartość = krzaki w logach
+		.baud_rate = 115200,	//prędkość konsoli aplikacji - liczba w kodzie (decyzja użytkownika: sdkconfig może wrócić do domyślnych). !!! TA SAMA WARTOŚĆ MUSI BYĆ W SDKCONFIG: CONFIG_ESP_CONSOLE_UART_CUSTOM=y + CONFIG_ESP_CONSOLE_UART_BAUDRATE (sdkconfig i sdkconfig.defaults) - bootloader i monitor IDF biorą prędkość z sdkconfig; inna wartość = krzaki. 115200: logi idą przez task printujący (myPrintfTask), wolny UART nie blokuje tasków I2C / BT (KONTEKST_ESP32_PRINTF.md); 921600 tylko gdyby gubiły się logi
 		.data_bits = UART_DATA_8_BITS,
 		.parity = UART_PARITY_DISABLE,
 		.stop_bits = UART_STOP_BITS_1,

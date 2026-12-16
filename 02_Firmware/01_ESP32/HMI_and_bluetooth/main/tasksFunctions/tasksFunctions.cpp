@@ -7,6 +7,7 @@
 #include "i2c_engine/i2c_link_stm32.h"	// łącze ze STM32 (SYNC / KEEPALIVE) - parser ramek SYSTEM, app_main (waitForUp)
 #include "powerOff/powerOff.h"	// radioPowerOff() - długie POWER, gdy klawisza nie da się wysłać (łącze DOWN)
 #include <new>	// std::nothrow
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 static BaseType_t esp32PrepareKbrdDataAndSent_to_QueueSend(const i2cFrame_keyboardFrame * pvItemToQueue, size_t itemSize);
 
@@ -18,6 +19,30 @@ static BaseType_t esp32PrepareKbrdDataAndSent_to_QueueSend(const i2cFrame_keyboa
 //extern LEDS_BACKLIGHT *pLedDisplay;		//obiekt sterujący pracą ledów (diody i backlioght)
 //static 	StepperOptoPowerOFF * pMotor;	//obiekt sterujący pracą silnika krokowego, jego krańcówej i power off radia
 /*static*/ i2cEngin_slave *p_i2cSlave;		//obiekt sterujący komunikacją z stm32 po szynie i2c
+myPrintfTask *pPrintf = nullptr;	//logi przez task printujący (feedPrintf) - klasa wspólna z STM32; tworzony NA POCZĄTKU taskFunctionsStaticHandlersInit()
+
+/*---------------------------------------------------------------
+ * Task printujący: wypisuje logi z kolejki pPrintf (feedPrintf
+ * w dowolnym tasku tylko wkłada tekst - nie czeka na UART; wzorzec
+ * STM32 printfTask). Niski priorytet - wypisywanie nie zabiera
+ * czasu taskom I2C / BT (KONTEKST_ESP32_PRINTF.md).
+ * Parameters:
+ * void *nothing - nieużywany
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+static void printfTask(void *nothing)
+{
+	i2cFrame_transmitQueue itemToPrint;
+	for (;;)
+	{
+		if (pPrintf->QueueReceive(&itemToPrint, portMAX_DELAY) == pdTRUE)
+		{
+			pPrintf->myPrintf(itemToPrint);	// myPrintf() sam zwalnia itemToPrint.pData - nie usuwać ponownie (double free)
+		}
+	}
+}
+
 stm32Link *p_stm32Link = nullptr;	//łącze ze STM32 (stan DOWN/UP, SYNC_ACK / KEEPALIVE_ACK) - parser ramek SYSTEM, app_main; transport dostaje wskaźnik przez attachLink()
 
 
@@ -34,9 +59,14 @@ stm32Link *p_stm32Link = nullptr;	//łącze ze STM32 (stan DOWN/UP, SYNC_ACK / K
  *---------------------------------------------------------------*/ 
 void taskFunctionsStaticHandlersInit(void)
 {
+	//logi: obiekt + task printujący PRZED wszystkimi innymi obiektami (ich konstruktory logują przez pPrintf->feedPrintf)
+	static myPrintfTask printfTaskObject(PRINTF_TASK_QUEUE_LEN);	//obiekt statyczny jak pozostałe
+	pPrintf = &printfTaskObject;
+	BaseType_t printfTaskCreated = xTaskCreate(printfTask, "Printf", 1024 * 3, NULL, tskIDLE_PRIORITY + 1, NULL);	//+1: na samym idle przy BT mógłby nie dostawać CPU; stos 3 KB (printf / fwrite) - do zmierzenia
+	configASSERT(printfTaskCreated == pdPASS);
 
 	//tworzenie obiektu i2cSlave komunikującewgo się STM32 po szynie i2c
-	printf("I2C slave bus init\n");
+	pPrintf->feedPrintf("I2C slave bus init");
 	static i2cEngin_slave i2cSlaveObject(I2C_SLAVE_PORT, I2C_SLAVE_PIN_SDA, I2C_SLAVE_PIN_SCL, I2C_SLAVE_ADDRESS_ESP32, I2C_ADDR_BIT_LEN_7, I2C_SLAVE_INTERRUP_REQUEST_PIN);	//obiekt statyczny (.bss), konstruktor przy pierwszym wywołaniu (z app_main)
 	p_i2cSlave = &i2cSlaveObject;
 	static stm32Link stm32LinkObject(p_i2cSlave);	//łącze ze STM32 (boot ID, stan DOWN/UP); obiekt statyczny jak wyżej
@@ -72,19 +102,19 @@ void taskFunctionsStaticHandlersInit(void)
 	
 	
 	//tworzy obiekt obsługujący NVS flash radio
-	printf("NVS storage init\n");
+	pPrintf->feedPrintf("NVS storage init");
 	static NVS storageObject(NVS_RADIO_CONFIG_NAMESPACE);	//obiekt statyczny (.bss), konstruktor przy pierwszym wywołaniu (z app_main)
 	pSTORAGE = &storageObject;
 	//storage->CAUTION_NVS_ereaseAndInit(NVS_EREASE_COUNTDOWN_TIME);
 	
 	//tworzy obiekt obsługujący ledy sygnalizacyjne i podświetlenia
-	printf("Backlight and display leds init\n");
+	pPrintf->feedPrintf("Backlight and display leds init");
 	static LEDS_BACKLIGHT ledDisplayObject(LED_DISPLAY_GPIO, LED_DISPLAY_LEDS_QUANTITY, LED_PIXEL_FORMAT_GRB, LED_MODEL_WS2812);	//jak wyżej
 	pLedDisplay = &ledDisplayObject;
 	pLedDisplay->ledStripClearAll();
 	
 	//tworzy obiekt obsługujący szyne i2c master komunikującą się z  MCP23008
-	printf("I2C master bus init\n");
+	pPrintf->feedPrintf("I2C master bus init");
 	static i2cEngin_master i2cMasterObject(I2C_MASTER_PORT, I2C_MASTER_PIN_SDA, I2C_MASTER_PIN_SCL);	//obiekt statyczny (.bss), konstruktor przy pierwszym wywołaniu (z app_main)
 	i2cEngin_master *p_i2cMaster = &i2cMasterObject;
 
@@ -95,19 +125,19 @@ void taskFunctionsStaticHandlersInit(void)
 	*/
 
 
-	printf("MCP23008 on I2C master bus init\n");
+	pPrintf->feedPrintf("MCP23008 on I2C master bus init");
 	static MCP23008 MCP23008Object(MCP23008_I2C_DEVICE_OPCODE, p_i2cMaster, I2C_MASTER_SPEED);	//jak wyżej
 	MCP23008* p_MCP23008 = &MCP23008Object;
 
 
 
 	//tworzy obiekt obsługujący silnik krokowy, krańsówki i power off radia
-	printf("Stepper motor and powerOFF gpio init\n");
+	pPrintf->feedPrintf("Stepper motor and powerOFF gpio init");
 	static StepperOptoPowerOFF motorObject(p_MCP23008);	//jak wyżej
 	pMotor = &motorObject;
 
 	//tworzy obiekt BT (Off, piny I2S high-Z) - PRZED taskami: parser I2C przekazuje do niego ramki BT
-	printf("Bluetooth audio init\n");
+	pPrintf->feedPrintf("Bluetooth audio init");
 	static bt_audio_sink btAudioObject(I2S_PIN_BCK, I2S_PIN_WS, I2S_PIN_DATA);	//jak wyżej; ramki stanu OFF z konstruktora odpadają na bramce (łącze jeszcze DOWN)
 	pBtAudio = &btAudioObject;
 
@@ -143,12 +173,12 @@ static void keyboardQueueParametersParserPrintf(keyboardUnion DataToParse)
 	{
 	case HMI_INPUT_BUTTON:
 	case HMI_INPUT_BUTTON_LONG_AND_PRESSED:	
-		printf("KBRD %c: %x\n", DataToParse.array[0], DataToParse.kbrdValue.value);					
+		pPrintf->feedPrintf("KBRD %c: %x", DataToParse.array[0], DataToParse.kbrdValue.value);					
 		break;	
 	case HMI_INPUT_VOLUME:
 	case HMI_INPUT_EQUALISER:
 		//if ((DataToParse.encoderValue.value == ENCODER_PULSED_PER_DETANT) || (DataToParse.encoderValue.value == -ENCODER_PULSED_PER_DETANT))
-		printf("ENC %c: %d\n", DataToParse.array[0], DataToParse.encoderValue.value);
+		pPrintf->feedPrintf("ENC %c: %d", DataToParse.array[0], DataToParse.encoderValue.value);
 		break;
 	}
 	
@@ -681,7 +711,7 @@ void i2cReceivedDataParser(void *nothing)
 						}
 						if (pBtAudio->QueueSendDataToBtAudioQueue(&parsingData) != pdTRUE)
 						{
-							printf("I2C parser: BT audio queue full - frame dropped\n");	//pData zwolniła już kolejka (i2cQueue4DynamicData::QueueSend przy błędzie)
+							pPrintf->feedPrintf("I2C parser: BT audio queue full - frame dropped");	//pData zwolniła już kolejka (i2cQueue4DynamicData::QueueSend przy błędzie)
 						}
 						break;
 					default:

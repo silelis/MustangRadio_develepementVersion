@@ -1,5 +1,6 @@
 #include "Leds_backlight.h"
 #include <new>	// std::nothrow
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 /*---------------------------------------------------------------
  * Konstruktor klasy obsługującej diody HMI.
@@ -20,7 +21,7 @@ LEDS_BACKLIGHT::LEDS_BACKLIGHT(int gpioNum, uint8_t maxLed, led_pixel_format_t l
 	this->ParserDataToLedsDataQueue = new (std::nothrow) i2cQueue4DynamicData(4);	//nothrow: przy braku pamięci nullptr -> configASSERT niżej
 	configASSERT(this->ParserDataToLedsDataQueue);
 	//ESP_LOGI(TAG, "Leds and background light configuration");
-	printf("%s: Leds and background light configuration\n", TAG);
+	pPrintf->feedPrintf("%s: Leds and background light configuration", TAG);
 	/* LED strip initialization with the GPIO and pixels number*/
 
 	

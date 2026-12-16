@@ -12,6 +12,7 @@ extern i2c_dev_t I2C0;
 #include <new>	// std::nothrow
 #include "i2c_link_stm32.h"	// łącze ze STM32 (stm32Link) - bramka, liczniki wysyłki, rozpoznawanie ramek keep-alive
 #include "hal/i2c_ll.h"	// i2c_ll_txfifo_rst() - czyszczenie TX FIFO po timeoucie / błędzie wysyłki
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 // Callback i maszyna stanów TX czytają rejestry I2C0 bezpośrednio - działa tylko, gdy slave jest na porcie 0
 static_assert(I2C_SLAVE_PORT == 0, "i2c_engine_slave.cpp czyta rejestry I2C0 - przy zmianie I2C_SLAVE_PORT trzeba zmienić I2C0 na I2C1");
@@ -185,7 +186,7 @@ IRAM_ATTR bool i2cEngin_slave::i2c_slave_rx_done_callback(i2c_slave_dev_handle_t
 			// pełna kolejka (task i2cSlaveReceive nie nadąża) = utrata zdarzenia (ramki). Odbiornik NIE zostaje bez uzbrojenia: task
 			// uzbraja go po każdym zdarzeniu z kolejki, a kolejka jest pełna. Z ISR tylko licznik - task zgłasza go przez
 			// i2cErrorHandler (I2C_ERR_QUEUE_FULL, akcja DROP_FRAME; dawniej assert). Ramkę STM32 obsłuży łącze (KEEPALIVE, ponowienie).
-			sInstance->isrLostEvents++;
+			sInstance->isrLostEvents = sInstance->isrLostEvents + 1;	// bez ++ na volatile (C++20 -Wvolatile); jedyny zapisujący w ISR, task zeruje atomowo
 		}
 	}
 
@@ -331,7 +332,7 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	this->interruptRequestReset(); // ustawiam wyjście na wysokie przed inicjalizacją GPIO, aby nie wywołać niepotrzebnie interrupt request
 	ESP_ERROR_CHECK(gpio_config(&I2C_slave_IntRequestPinConfig));
 	// this->interruptRequestReset();
-	printf("%s bus interrupt request GPIO has been initialised on GPIO_num_%d.\n", this->TAG, this->i2cSlave_intRequestPin);
+	pPrintf->feedPrintf("%s bus interrupt request GPIO has been initialised on GPIO_num_%d.", this->TAG, this->i2cSlave_intRequestPin);
 
 	ESP_ERROR_CHECK(i2c_new_slave_device(&i2c_config_slave, &handler_i2c_dev_slave));
 
@@ -339,7 +340,7 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	configASSERT(this->i2cSlaveReceiveDataToDataParserQueue);
 	this->i2cSlaveTransmitDataQueue = new (std::nothrow) i2cQueue4DynamicData(20);	//jak wyżej
 	configASSERT(this->i2cSlaveTransmitDataQueue);
-	printf("%s bus has been initialised on port %d with address %lx.\n", this->TAG, i2c_port, slave_addr);
+	pPrintf->feedPrintf("%s bus has been initialised on port %d with address %lx.", this->TAG, i2c_port, slave_addr);
 
 	// Tworzenie kolejki nadawczej
 	// this->pTransmitQueueObject = NULL;
@@ -355,7 +356,7 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	rxEvent.cbData.tx_fifo_start_addrLast = I2C0.fifo_st.tx_fifo_start_addr;
 
 	ESP_ERROR_CHECK(i2c_slave_register_event_callbacks(handler_i2c_dev_slave, &cbs, this->s_receive_queue));
-	printf("%s bus has been initialised on port %d with address %lx.\n", this->TAG, i2c_port, slave_addr);
+	pPrintf->feedPrintf("%s bus has been initialised on port %d with address %lx.", this->TAG, i2c_port, slave_addr);
 
 	// obiekt łącza (stm32Link) podłącza taskFunctionsStaticHandlersInit() przez attachLink() - zaraz po utworzeniu obu obiektów, przed taskami I2C
 }
@@ -430,7 +431,7 @@ i2cErrorAction i2cEngin_slave::i2cErrorHandler(i2cErrorType errorType, uint32_t 
 		action = I2C_ERR_ACTION_FATAL;
 		break;
 	}
-	printf("%s ERROR type:%u detail:0x%08lx count:%lu -> action:%u\n", this->TAG, (unsigned int)errorType,
+	pPrintf->feedPrintf("%s ERROR type:%u detail:0x%08lx count:%lu -> action:%u", this->TAG, (unsigned int)errorType,
 		   (unsigned long)errorDetail, (unsigned long)count, (unsigned int)action);	// numery: i2cErrorType / i2cErrorAction (comunicationStructures.h)
 	return action;
 }
@@ -477,7 +478,7 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 				void *tempData = nullptr;	// bufor ramki dla parsera - alokowany tylko dla ramki o poprawnej długości
 				if ((fakeCommHeader->dataSize < sizeof(i2cFrame_commonHeader)) || (fakeCommHeader->dataSize > I2C_FRAME_MAX_LEN))	// długość spoza zakresu = uszkodzona ramka (krótsza niż nagłówek - CRC/parser czytałyby poza danymi; dłuższa niż limit - memcpy poza rx_data.data)
 				{
-					printf("%s RX frame length out of range: %u (allowed %u..%u)\n", this->TAG, (unsigned int)fakeCommHeader->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
+					pPrintf->feedPrintf("%s RX frame length out of range: %u (allowed %u..%u)", this->TAG, (unsigned int)fakeCommHeader->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
 					this->i2cErrorHandler(I2C_ERR_RX_BAD_LENGTH, fakeCommHeader->dataSize);	// akcja DROP_FRAME: ramka odrzucona, nic nie alokowano (dawniej assert); zły CRC kolejnych ramek -> łącze (reportRxCrcError)
 				}
 				else
@@ -504,19 +505,11 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 				// printf("I2C rec. len:%d\n", fakeCommHeader->dataSize);
 				// printf("I2C rec\n");
 				quietEvent = true;	// odbiór ramki do ESP32 - prawidłowy, bez logu (dawniej DIAG Reception to me + linia cb dla każdej ramki poza KEEPALIVE)
-				{
-					if (fakeCommHeader->commandGroup == I2C_COMMAND_GROUP_LEDS)	// DIAG TYMCZASOWY: zawartość ramki LED (src / led3) - do usunięcia po potwierdzeniu naprawy (KONTEKST_BLUETOOTH.md)
-					{
-						printf("%s DIAG LED frame src:%02x%02x%02x led3:%02x%02x%02x/%02x%02x%02x\n", this->TAG,
-							   rx_data.data[3], rx_data.data[4], rx_data.data[5], rx_data.data[15], rx_data.data[16], rx_data.data[17],
-							   rx_data.data[18], rx_data.data[19], rx_data.data[20]);
-					}
-				}
 			}
 			// DIAGNOSTYKA rozpoznawania transakcji do/od ESP32 (jak w commit 8d705b12)
 			else if (rx_data.cbData.rxToEsp32 == recpeptionNotToMe)
 			{
-				printf("%s DIAG Reception NOT to me\n", this->TAG);
+				pPrintf->feedPrintf("%s DIAG Reception NOT to me", this->TAG);
 			}
 			else if (rx_data.cbData.rxToEsp32 == transmitionFromMe)
 			{
@@ -524,11 +517,11 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 			}
 			else if (rx_data.cbData.rxToEsp32 == transmitionNotFromMe)
 			{
-				printf("%s DIAG Transmition NOT from me\n", this->TAG);
+				pPrintf->feedPrintf("%s DIAG Transmition NOT from me", this->TAG);
 			}
 			if (!quietEvent)
 			{
-				printf("%s DIAG cb:%d slave_rw:%u slave_addressed:%u rx_fifo_end:%u tx_fifo_start:%u->%u tx_fifo_end:%u tx_fifo_cnt:%u\n",
+				pPrintf->feedPrintf("%s DIAG cb:%d slave_rw:%u slave_addressed:%u rx_fifo_end:%u tx_fifo_start:%u->%u tx_fifo_end:%u tx_fifo_cnt:%u",
 					   this->TAG, rx_data.cbData.rxToEsp32, rx_data.cbData.diag_slave_rw, rx_data.cbData.diag_slave_addressed, rx_data.cbData.diag_rx_fifo_end_addr,
 					   rx_data.cbData.diag_tx_fifo_start_addrPrev, rx_data.cbData.diag_tx_fifo_start_addr, rx_data.cbData.diag_tx_fifo_end_addr, rx_data.cbData.diag_tx_fifo_cnt);
 			}
@@ -565,7 +558,7 @@ BaseType_t i2cEngin_slave::i2cSendDataToTransisionQueue(i2cFrame_transmitQueue *
 {
 	if ((tempFrameToParserQueue->dataSize < sizeof(i2cFrame_commonHeader)) || (tempFrameToParserQueue->dataSize > I2C_FRAME_MAX_LEN))	// zakres długości ramki (comunicationProtocol.h) - jak w STM32 masterTransmitData(); gwarantuje też, że ramka zmieści się w txFrame w i2cSlaveTransmit()
 	{
-		printf("%s TX frame length out of range: %u (allowed %u..%u)\n", this->TAG, (unsigned int)tempFrameToParserQueue->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
+		pPrintf->feedPrintf("%s TX frame length out of range: %u (allowed %u..%u)", this->TAG, (unsigned int)tempFrameToParserQueue->dataSize, (unsigned int)sizeof(i2cFrame_commonHeader), (unsigned int)I2C_FRAME_MAX_LEN);
 		i2cErrorAction action = this->i2cErrorHandler(I2C_ERR_TX_BAD_LENGTH, tempFrameToParserQueue->dataSize);	// ramkę zbudował program - FATAL
 		assert(action != I2C_ERR_ACTION_FATAL);
 		delete[] static_cast<char *>(tempFrameToParserQueue->pData);	// gdy assert wyłączony (NDEBUG): ramka odrzucona - zwolnienie pData (inaczej wyciek) i bez wstawiania do kolejki (memcpy do txFrame wyszłoby poza bufor)
@@ -597,7 +590,7 @@ i2cEngin_slave::~i2cEngin_slave()
 	ESP_ERROR_CHECK(this->interruptRequestReset());
 
 	ESP_ERROR_CHECK(i2c_del_slave_device(handler_i2c_dev_slave));
-	printf("%s bus has been destructed.\r\n", this->TAG);
+	pPrintf->feedPrintf("%s bus has been destructed.", this->TAG);
 
 	// usuwanie kolejki nadawczej oraz danych, które są poinicjowane (danych, do których wskazują wskaźniki ze struktury i2cFrame_transmitQueue kolejki
 	// delete this->pTransmitQueueObject;
@@ -656,7 +649,7 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 					this->txQuietFrame = stm32Link::isKeepaliveFrame(dataToTransmit.pData, dataToTransmit.dataSize);	// KEEPALIVE_ACK - bez logów DIAG (log tylko przy timeoucie / błędzie)
 					if (!this->txQuietFrame)
 					{
-						printf("%s i2c slave transmit IDLE\n", this->TAG);
+						pPrintf->feedPrintf("%s i2c slave transmit IDLE", this->TAG);
 					}
 					memset(txFrame, 0, sizeof(txFrame));	// bajty za ramką = 0 (STM32 bierze długość z nagłówka, CRC ich nie obejmuje)
 					memcpy(txFrame, dataToTransmit.pData, dataToTransmit.dataSize);	// dataSize <= I2C_FRAME_MAX_LEN - sprawdzone w i2cSendDataToTransisionQueue()
@@ -682,7 +675,7 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 				break;
 			case i2cTransmitionState::packageDataInTransmition:
 				if (isTimeToPrintTxState(i2cTransmitionState::packageDataInTransmition) && !this->txQuietFrame){
-					printf("%s i2c slave transmit PACKAGE_DATA_IN_TRANSMITION\n", this->TAG);
+					pPrintf->feedPrintf("%s i2c slave transmit PACKAGE_DATA_IN_TRANSMITION", this->TAG);
 				}
 				// zabezpieczenie: wykrycie odczytu z tasku, gdy callback przepadł (opis nad callbackiem)
 				if ((this->i2cTxStateNextIfReadDone() == false) && ((xTaskGetTickCount() - txStateEntryTick) >= pdMS_TO_TICKS(this->tx_timeout_ms))){
@@ -698,7 +691,7 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 			case i2cTransmitionState::packageDataTransmited:
 				if (!this->txQuietFrame)
 				{
-					printf("%s i2c slave transmit PACKAGE_DATA_TRANSMITED\n", this->TAG);
+					pPrintf->feedPrintf("%s i2c slave transmit PACKAGE_DATA_TRANSMITED", this->TAG);
 				}
 				this->pLink->reportTxSuccess(dataToTransmit.pData, dataToTransmit.dataSize);	// udana wysyłka - koniec serii błędów; odczytany SYNC_ACK -> UP (S4b3a); PRZED zwolnieniem pData (łącze czyta ramkę)
 				delete[] static_cast<char *>(dataToTransmit.pData);
@@ -708,10 +701,10 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 			case i2cTransmitionState::timeoutInTransmition:
 			case i2cTransmitionState::errorInTransmition:
 				// błąd / timeout wysyłki (np. STM32 zatrzymany, restartuje się, nie złapał impulsu INT) - ramka odrzucona, wysyłka wraca do idle (dawniej assert(0))
-				printf("%s i2c slave transmit %s - frame dropped, TX FIFO flushed (%u in a row)\n", this->TAG,
+				pPrintf->feedPrintf("%s i2c slave transmit %s - frame dropped, TX FIFO flushed (%u in a row)", this->TAG,
 					   (this->i2cTxSlaveState == i2cTransmitionState::timeoutInTransmition) ? "TIMEOUT_IN_TRANSMITION" : "ERROR_IN_TRANSMITION", (unsigned int)this->pLink->reportTxError());	// licznik błędów z rzędu - w obiekcie łącza
 				// DIAGNOSTYKA: stan przed błędem + rejestry I2C0 (odczyt pełnych słów .val; NIE czytać fifo_data - odczyt zdejmuje bajt z RX FIFO)
-				printf("%s DIAG TX FAIL: stateBefore:%d retVal:0x%x status_reg:0x%08lx fifo_st:0x%08lx int_raw:0x%08lx int_ena:0x%08lx | tx_fifo_start:%u tx_fifo_end:%u rx_fifo_end:%u slave_rw:%u\n",
+				pPrintf->feedPrintf("%s DIAG TX FAIL: stateBefore:%d retVal:0x%x status_reg:0x%08lx fifo_st:0x%08lx int_raw:0x%08lx int_ena:0x%08lx | tx_fifo_start:%u tx_fifo_end:%u rx_fifo_end:%u slave_rw:%u",
 					   this->TAG, (int)txStateBeforeError, (unsigned int)retVal,
 					   (unsigned long)I2C0.status_reg.val, (unsigned long)I2C0.fifo_st.val, (unsigned long)I2C0.int_raw.val, (unsigned long)I2C0.int_ena.val,
 					   (unsigned int)I2C0.fifo_st.tx_fifo_start_addr, (unsigned int)I2C0.fifo_st.tx_fifo_end_addr, (unsigned int)I2C0.fifo_st.rx_fifo_end_addr, (unsigned int)I2C0.status_reg.slave_rw);

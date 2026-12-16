@@ -6,7 +6,7 @@
  */
 #include <SileliS_code/device_powerOff.h>
 #include <SileliS_code/menu_radioMenu.h>
-#include <SileliS_code/myPrintfTask.h>
+#include "myPrintfTask/myPrintfTask.h"
 #include <SileliS_code/comunication_i2cEngine.h>	//i2cMaster - kolejka TX i mutex szyny (koniec wysyłki przed wyłączeniem)
 #include "SileliS_code/tasksFunctions.h"	//isEsp32LinkUp() - dane do NVS ESP32 tylko przy łączu UP
 #include "main.h"			//PS_Sust_STM32_Pin / _GPIO_Port (CubeMX)

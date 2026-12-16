@@ -15,6 +15,7 @@ idf_component_register(
         common/comunicationProtocol/comunicationProtocol.cpp
         common/comunicationStructures/comunicationStructures.cpp
         common/comunication_calculate_checksum/comunication_calculate_checksum.cpp
+        common/myPrintfTask/myPrintfTask.cpp
         tasksFunctions/tasksFunctionsLeds.cpp
         tasksFunctions/tasksFunctionsStepperMotor.cpp
         tasksFunctions/tasksFunctionsBtAudio.cpp

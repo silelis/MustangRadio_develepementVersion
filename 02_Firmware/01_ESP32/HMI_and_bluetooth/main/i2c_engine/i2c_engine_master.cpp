@@ -1,5 +1,6 @@
 #include "i2c_engine_master.h"
 #include "esp_idf_version.h"
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 static i2c_master_bus_handle_t handler_i2c_bus_master;
 static i2c_master_bus_config_t i2c_bus_config_master;
@@ -40,7 +41,7 @@ i2cEngin_master::i2cEngin_master(i2c_port_num_t i2c_port, gpio_num_t sda_io_num,
 	assert(this->xI2CMasterMutex);
 	//xSemaphoreGive(this->xI2CMasterMutex);
 	this->semaphoreGive();
-	printf("%s bus has been initialised on port %d.\r\n", this->TAG, i2c_port);
+	pPrintf->feedPrintf("%s bus has been initialised on port %d.", this->TAG, i2c_port);
 }
 
 /*---------------------------------------------------------------
@@ -59,10 +60,10 @@ esp_err_t i2cEngin_master::i2cPing(uint8_t i2c_address)
 	//xSemaphoreGive(this->xI2CMasterMutex);
 	this->semaphoreGive();
 	if (ret == ESP_OK) {
-		printf("%s, master have detected I2C slave device with address 0x%x.\r\n", this->TAG, i2c_address);
+		pPrintf->feedPrintf("%s, master have detected I2C slave device with address 0x%x.", this->TAG, i2c_address);
 	}
 	else {
-		printf("%s master HAVE NOT detected I2C slave device with address 0x%x.\r\n", this->TAG, i2c_address);
+		pPrintf->feedPrintf("%s master HAVE NOT detected I2C slave device with address 0x%x.", this->TAG, i2c_address);
 	}
 	return ret;
 }
@@ -124,11 +125,11 @@ i2cEngin_master::~i2cEngin_master()
 		this->semaphoreTake();
 		i2c_del_master_bus(*phandler_i2c_bus);
 		vSemaphoreDelete(this->xI2CMasterMutex);
-		printf("%s bus has been destructed.\r\n", this->TAG);
+		pPrintf->feedPrintf("%s bus has been destructed.", this->TAG);
 	}
 	else
 	{
-		printf("%s there is  %d devices on bus. You CAN NOT use object destructor (~i2cEngin_master).\r\n", this->TAG, this->devicesOnBus);
+		pPrintf->feedPrintf("%s there is  %d devices on bus. You CAN NOT use object destructor (~i2cEngin_master).", this->TAG, this->devicesOnBus);
 		assert(0);
 	}	
 }

@@ -1,3 +1,4 @@
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
  #include "MCP23008.h"
 //#include "i2c_engine/i2c_engine.h"
 
@@ -30,7 +31,7 @@ MCP23008::MCP23008(uint8_t i2cDeviceOpcode, i2cEngin_master* i2cMasterBus, uint3
 	
 	this->pI2cMasterBus->devicesOnBusIncrement();
 	//i2cMasterBus->devicesOnBusIncrement();
-	printf("MCP23008 GPIO expander has been initialised on i2c bus with address 0x%x.\r\n", DeviceOpcode);
+	pPrintf->feedPrintf("MCP23008 GPIO expander has been initialised on i2c bus with address 0x%x.", DeviceOpcode);
 }
 
 /*---------------------------------------------------------------
@@ -45,7 +46,7 @@ MCP23008::~MCP23008()
 	esp_err_t err = i2c_master_bus_rm_device(MCP23008_dev_handle);
 	assert(err == ESP_OK);
 	this->pI2cMasterBus->devicesOnBusDecrement();
-	printf("MCP23008 GPIO  expander with address 0x%x has been deleted from i2c bus.\r\n", DeviceOpcode);
+	pPrintf->feedPrintf("MCP23008 GPIO  expander with address 0x%x has been deleted from i2c bus.", DeviceOpcode);
 	
 }
 

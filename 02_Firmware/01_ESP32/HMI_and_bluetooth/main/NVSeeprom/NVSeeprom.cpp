@@ -1,5 +1,6 @@
 #include "NVSeeprom.h"
 #include <new>	// std::nothrow
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 /*---------------------------------------------------------------
  * Konstruktor klasy obsługującej NVS.
@@ -17,10 +18,10 @@ NVS::NVS(const char* nameSpace)
 		switch (this->err)
 		{
 		case ESP_ERR_NVS_NO_FREE_PAGES:
-			printf("ESP_ERR_NVS_NO_FREE_PAGES\n");
+			pPrintf->feedPrintf("ESP_ERR_NVS_NO_FREE_PAGES");
 			break;
 		case ESP_ERR_NVS_NEW_VERSION_FOUND:
-			printf("ESP_ERR_NVS_NEW_VERSION_FOUND\n");
+			pPrintf->feedPrintf("ESP_ERR_NVS_NEW_VERSION_FOUND");
 		}
 		this->ereaseAndInit();
 	}
@@ -99,7 +100,7 @@ void NVS::commitWillBeRequired()
 void NVS::nvsPartitionStatsPrintf()
 {
 	this->getPartitionStats();
-	printf("NVS partition stats:\n\t Total entries = %lu,\n\t Free entries = %lu,\n\t Used entries = %lu,\n\t Namespace count= %lu\n",
+	pPrintf->feedPrintf("NVS partition stats:\n\t Total entries = %lu,\n\t Free entries = %lu,\n\t Used entries = %lu,\n\t Namespace count= %lu",
 		(long unsigned) this->nvsPartitionStats.total_entries,
 		(long unsigned) this->nvsPartitionStats.free_entries,
 		(long unsigned) this->nvsPartitionStats.used_entries,

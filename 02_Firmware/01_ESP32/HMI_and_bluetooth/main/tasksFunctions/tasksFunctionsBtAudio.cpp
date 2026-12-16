@@ -2,6 +2,7 @@
 #include <algorithm>	//std::min
 #include <string.h>
 #include "i2c_engine/i2c_engine_slave.h"	// i2cErrorHandler - nieznana podkomenda BT
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 extern i2cEngin_slave *p_i2cSlave;	// tasksFunctions.cpp
 bt_audio_sink *pBtAudio = nullptr;
@@ -33,7 +34,7 @@ void btAudioReceivedDataParser(void *btAudioObject)
 			switch (localBtAudioFrame.btAudioData.btAudioSubcommand)
 			{
 				case BT_SUBCOMMAND_CMD_DEVICE_ON_OFF:
-					printf("BT audio task: DEVICE_ON_OFF %u\n", (unsigned int)localBtAudioFrame.btAudioData.btAudioUnion.btAudioDeviceOn_Off);
+					pPrintf->feedPrintf("BT audio task: DEVICE_ON_OFF %u", (unsigned int)localBtAudioFrame.btAudioData.btAudioUnion.btAudioDeviceOn_Off);
 					switch ((uint8_t)localBtAudioFrame.btAudioData.btAudioUnion.btAudioDeviceOn_Off)	//(uint8_t): switch na bool - ostrzeżenie -Wswitch-bool
 					{
 						case BT_AUDIO_DEVICE_ON:
@@ -43,7 +44,7 @@ void btAudioReceivedDataParser(void *btAudioObject)
 							btAudio->btAudioDeviceOff();	//high-Z przed OFF i guard podwójnego Off - w metodzie
 							break;
 						default:	//bajt ramki spoza 0/1 - uszkodzona ramka, BT bez zmian
-							printf("BT audio task: DEVICE_ON_OFF - invalid value\n");
+							pPrintf->feedPrintf("BT audio task: DEVICE_ON_OFF - invalid value");
 							break;
 					}
 					break;
@@ -58,7 +59,7 @@ void btAudioReceivedDataParser(void *btAudioObject)
 						case FastForward:	btAudio->btAudioFastForward();	break;
 						case Rewind:		btAudio->btAudioRewind();		break;
 						default:
-							printf("BT audio task: unknown audio command 0x%02x\n", (unsigned int)localBtAudioFrame.btAudioData.btAudioUnion.audioSinkCommand);
+							pPrintf->feedPrintf("BT audio task: unknown audio command 0x%02x", (unsigned int)localBtAudioFrame.btAudioData.btAudioUnion.audioSinkCommand);
 							break;
 					}
 					break;
@@ -69,7 +70,7 @@ void btAudioReceivedDataParser(void *btAudioObject)
 					btAudio->sendToMasterI2sPinsState();
 					break;
 				default:
-					printf("BT audio task: unknown subcommand 0x%02x\n", (unsigned int)localBtAudioFrame.btAudioData.btAudioSubcommand);
+					pPrintf->feedPrintf("BT audio task: unknown subcommand 0x%02x", (unsigned int)localBtAudioFrame.btAudioData.btAudioSubcommand);
 					p_i2cSlave->i2cErrorHandler(I2C_ERR_UNKNOWN_SUBCOMMAND, (I2C_COMMAND_GROUP_BTAUDIO << 8) | localBtAudioFrame.btAudioData.btAudioSubcommand);	// akcja DROP_FRAME (log + licznik), BT bez zmian
 					break;
 			}
