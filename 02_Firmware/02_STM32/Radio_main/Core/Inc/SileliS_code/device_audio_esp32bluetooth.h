@@ -31,6 +31,7 @@ public:
 
 	BaseType_t setDeviceOnOff(bool onOff);	//komenda BT_SUBCOMMAND_CMD_DEVICE_ON_OFF (BT_AUDIO_DEVICE_ON / _OFF); OFF: highZstateState = highZdisabled do potwierdzenia przez ESP32
 	BaseType_t getAllStates(void);			//komenda BT_SUBCOMMAND_CMD_STATE_REQUEST - ESP32 odsyła 4 ramki stanu
+	BaseType_t setAudioCommand(bt_AudioCommand audioCommand);	//komenda BT_SUBCOMMAND_CMD_AUDIO (Play, Pause, Next, ...) - TYLKO przy połączonym telefonie (inaczej log, pdFALSE)
 
 	bool isDeviceOn(void);
 	bt_onConnCallbackStats isConnectionState(void);

@@ -85,6 +85,7 @@ typedef enum : uint8_t {	//: uint8_t - jak wyżej (rozmiar 1 B na STM32 i ESP32)
     Previous,
     FastForward,
     Rewind,
+    PlayPauseToggle,	//przełącznik play / pause (klawisz BUT3): decyduje ESP32 wg strumienia A2DP (STARTED -> pause, inaczej play); stan AVRC z telefonu niewiarygodny (po pauzie telefon zgłasza PLAYING)
 }bt_AudioCommand;
 
 typedef enum : uint8_t {	//: uint8_t - jak wyżej (rozmiar 1 B na STM32 i ESP32); stan pinów I2S ESP32 na wspólnej szynie DAC

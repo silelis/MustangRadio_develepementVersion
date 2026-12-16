@@ -67,6 +67,7 @@ public:
 	void btAudioPlay(void);
 	void btAudioStop(void);
 	void btAudioPause(void);
+	void btAudioPlayPauseToggle(void);	//przełącznik play / pause wg strumienia A2DP (nie wg stanu AVRC z telefonu)
 	void btAudioNext(void);
 	void btAudioPrevious(void);
 	void btAudioFastForward(void);
@@ -97,6 +98,9 @@ private:
     int pin_bck;
     int pin_ws;
     int pin_data;
+    bool playPauseTogglePlaying = false;	//stan przełącznika BUT3: true = ostatnio play (gra), false = pause; zmienia btAudioPlayPauseToggle(); synchronizacja z telefonem:
+											//false - AVRC PAUSED / STOPPED (od razu), strumień SUSPEND, rozłączenie; true - TYLKO strumień STARTED (AVRC PLAYING fałszywe ~0,7 s po pauzie;
+											//strumień po pauzie płynie jeszcze 2-4 s - test 2026-12-16)
     I2SStream *i2s = nullptr;
     BluetoothA2DPSinkExt *a2dp_sink = nullptr;
     i2cQueue4DynamicData *ParserDataToBtAudioQueue = nullptr;	//tworzona w konstruktorze

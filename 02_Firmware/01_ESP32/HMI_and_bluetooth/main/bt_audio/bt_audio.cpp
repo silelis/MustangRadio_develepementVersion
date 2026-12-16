@@ -102,6 +102,7 @@ void bt_audio_sink::onConnCallback(esp_a2d_connection_state_t state, void*){
         case ESP_A2D_CONNECTION_STATE_DISCONNECTED:     /*!< connection released  */
             pPrintf->feedPrintf("onConnCallback: ESP_A2D_CONNECTION_STATE_DISCONNECTED");
             self->btConnectionState.onConnCallbackStates = BT_ESP_A2D_CONNECTION_STATE_DISCONNECTED;
+            self->playPauseTogglePlaying = false;	//telefon rozłączony - strumienia nie ma (SUSPEND może nie przyjść); po połączeniu pierwsze BUT3 = play, chyba że telefon sam zacznie grać (STARTED)
             break;
         case ESP_A2D_CONNECTION_STATE_CONNECTING:       /*!< connecting remote device */
             pPrintf->feedPrintf("onConnCallback: ESP_A2D_CONNECTION_STATE_CONNECTING");
@@ -151,6 +152,7 @@ void bt_audio_sink::onAVRCPlayStatusCallback(esp_avrc_playback_stat_t playback){
         case  ESP_AVRC_PLAYBACK_STOPPED:               /*!< stopped */
             pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_STOPPED");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_STOPPED;
+            self->playPauseTogglePlaying = false;	//przełącznik BUT3: stop / pauza zgłoszone od razu (także z telefonu); PLAYING z telefonu NIE ustawia (fałszywe po pauzie) - true tylko strumień STARTED
             break;
         case ESP_AVRC_PLAYBACK_PLAYING:                /*!< playing */
             pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_PLAYING");
@@ -159,6 +161,7 @@ void bt_audio_sink::onAVRCPlayStatusCallback(esp_avrc_playback_stat_t playback){
         case ESP_AVRC_PLAYBACK_PAUSED:                 /*!< paused */
             pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_PAUSED");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_PAUSED;
+            self->playPauseTogglePlaying = false;	//jak wyżej
             break;
         case ESP_AVRC_PLAYBACK_FWD_SEEK:               /*!< forward seek */
             pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_FWD_SEEK");
@@ -182,6 +185,8 @@ void bt_audio_sink::onAudioStateCallback(esp_a2d_audio_state_t state, void*){
         return;
     }
     bt_audio_sink::instance->btConnectionState.audioState = state;
+    bt_audio_sink::instance->playPauseTogglePlaying = (state == ESP_A2D_AUDIO_STATE_STARTED);	//play / pause zrobione na telefonie (lub opóźniony SUSPEND po naszej pauzie) - przełącznik zgodny ze stanem
+    pPrintf->feedPrintf("BT audio: A2DP stream %s", (state == ESP_A2D_AUDIO_STATE_STARTED) ? "STARTED" : "SUSPEND");	//kiedy telefon faktycznie zatrzymuje / wznawia strumień (play/pause, BUT3)
 }
 
 void bt_audio_sink::onAvrcConnectionStateCallback(bool connected){
@@ -473,6 +478,22 @@ void bt_audio_sink::btAudioPause(void){
         return;
     }
     this->a2dp_sink->pause();
+}
+
+void bt_audio_sink::btAudioPlayPauseToggle(void){
+    if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (jak w btAudioPause)
+        return;
+    }
+    if (this->playPauseTogglePlaying){	//własny stan przełącznika (nie stan AVRC z telefonu, nie strumień - patrz bt_audio.h)
+        pPrintf->feedPrintf("BT audio: PlayPauseToggle -> pause");
+        this->a2dp_sink->pause();
+        this->playPauseTogglePlaying = false;
+    }
+    else{
+        pPrintf->feedPrintf("BT audio: PlayPauseToggle -> play");
+        this->a2dp_sink->play();
+        this->playPauseTogglePlaying = true;
+    }
 }
 
 void bt_audio_sink::btAudioNext(void){
