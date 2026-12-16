@@ -8,12 +8,38 @@
 i2sPinStates bt_audio_sink::i2sState;
 bt_audio_sink* bt_audio_sink::instance = nullptr;
 
+/********************************************************************
+ * @brief  Uzupełnia nagłówek ramki BT do STM32: grupa, długość, CRC
+ *
+ * Wołać PO wpisaniu danych (podkomenda + wartość) - CRC liczone z całej
+ * ramki. Ramka musi być wcześniej wyzerowana (= {}), żeby w CRC i w
+ * danych dla STM32 nie było przypadkowych bajtów.
+ *
+ * @param  [btAudioFrame] [i2cFrame_btAudio*] ramka do uzupełnienia
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::seti2cFrame_btAudioHeaderData(i2cFrame_btAudio* btAudioFrame){
     btAudioFrame->i2cframeCommandHeader.commandGroup=I2C_COMMAND_GROUP_BTAUDIO;
     btAudioFrame->i2cframeCommandHeader.dataSize=sizeof(i2cFrame_btAudio);
     btAudioFrame->i2cframeCommandHeader.crcSum=calculate_checksum(btAudioFrame, btAudioFrame->i2cframeCommandHeader.dataSize);
 }
 
+/********************************************************************
+ * @brief  Wkłada gotową ramkę BT do kolejki nadawczej I2C (do STM32)
+ *
+ * Kopiuje ramkę do nowego bufora (pData, new (std::nothrow)) i oddaje
+ * go kolejce slave I2C (p_i2cSlave). Ramkę odczyta STM32 przy
+ * najbliższym odpytaniu ESP32.
+ *
+ * @param  [dataToSend] [i2cFrame_btAudio*] ramka z nagłówkiem
+ * 			(seti2cFrame_btAudioHeaderData)
+ *
+ * @return [BaseType_t] pdTRUE - ramka w kolejce; pdFALSE - łącze ze
+ * 			STM32 DOWN lub pełna kolejka (pData zwolniony przez kolejkę)
+ *
+ * @note   Statyczna - wołana także z callbacków biblioteki.
+ *******************************************************************/
 BaseType_t bt_audio_sink::PrepareBtDataAndSent_to_i2cQueueSend(i2cFrame_btAudio* dataToSend){
     extern i2cEngin_slave *p_i2cSlave;
 
@@ -41,6 +67,18 @@ void bt_audio_sink::sendToMasterI2sPinsState(i2sPinStates i2s_pins_state){
 }
 */
 
+/********************************************************************
+ * @brief  Wysyła do STM32 stan "BT włączony / wyłączony"
+ *
+ * Ramka BT_SUBCOMMAND_STATE_DEVICE_ON_OFF z
+ * btConnectionState.btAudioDeviceOn_Off. Wołana na końcu On i Off oraz
+ * na żądanie STM32 (migawka stanu).
+ *
+ * @return NONE
+ *
+ * @note   Ramka niewysłana (łącze DOWN / pełna kolejka) - tylko log;
+ * 			stan zostaje w strukturze i pójdzie w następnej migawce.
+ *******************************************************************/
 void bt_audio_sink::sendToMasterDeviceOnOffState(void){
     i2cFrame_btAudio temp_btAudioFrame = {};	//jak w sendToMasterConnectionState()
     temp_btAudioFrame.btAudioData.btAudioSubcommand=BT_SUBCOMMAND_STATE_DEVICE_ON_OFF;
@@ -52,6 +90,17 @@ void bt_audio_sink::sendToMasterDeviceOnOffState(void){
     }
 }
 
+/********************************************************************
+ * @brief  Wysyła do STM32 stan połączenia z telefonem
+ *
+ * Ramka BT_SUBCOMMAND_STATE_CONNECTION z
+ * btConnectionState.onConnCallbackStates (rozłączony / łączenie /
+ * połączony / rozłączanie). Na tej podstawie STM32 ustawia led3.
+ *
+ * @return NONE
+ *
+ * @note   Jak sendToMasterDeviceOnOffState() - przy błędzie tylko log.
+ *******************************************************************/
 void bt_audio_sink::sendToMasterConnectionState(void){
     i2cFrame_btAudio temp_btAudioFrame = {};	//= {}: wyzerowana ramka - brak przypadkowych bajtów (padding, reszta unii) w CRC i w danych dla STM32
     temp_btAudioFrame.btAudioData.btAudioSubcommand=BT_SUBCOMMAND_STATE_CONNECTION;
@@ -63,6 +112,19 @@ void bt_audio_sink::sendToMasterConnectionState(void){
     }
 }
 
+/********************************************************************
+ * @brief  Wysyła do STM32 stan odtwarzacza w telefonie (AVRC)
+ *
+ * Ramka BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS z
+ * btConnectionState.onAVRCPlayStatusCallbackStates (stop / gra /
+ * pauza / przewijanie / błąd) - tak, jak zgłasza telefon.
+ *
+ * @return NONE
+ *
+ * @note   Stan z telefonu bywa fałszywy (PLAYING po pauzie) - do
+ * 			informacji, NIE do decyzji play / pause (patrz
+ * 			btAudioPlayPauseToggle). Przy błędzie wysyłki tylko log.
+ *******************************************************************/
 void bt_audio_sink::sendToMasterAVRCPlayStatus(void){
     i2cFrame_btAudio temp_btAudioFrame = {};	//jak wyżej
     temp_btAudioFrame.btAudioData.btAudioSubcommand=BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS;
@@ -74,6 +136,18 @@ void bt_audio_sink::sendToMasterAVRCPlayStatus(void){
     }
 }
 
+/********************************************************************
+ * @brief  Wysyła do STM32 stan pinów I2S ESP32
+ *
+ * Ramka BT_SUBCOMMAND_STATE_I2S_PINS z
+ * btConnectionState.highZstateState. STM32 przełącza DAC na inne
+ * źródło dopiero po otrzymaniu highZenabled (szyna wolna).
+ *
+ * @return NONE
+ *
+ * @note   Wołana przez setI2sPinsState() przy każdej zmianie stanu
+ * 			pinów oraz w migawce stanu. Przy błędzie wysyłki tylko log.
+ *******************************************************************/
 void bt_audio_sink::sendToMasterI2sPinsState(void){
     i2cFrame_btAudio temp_btAudioFrame = {};	//jak w sendToMasterConnectionState()
     temp_btAudioFrame.btAudioData.btAudioSubcommand=BT_SUBCOMMAND_STATE_I2S_PINS;
@@ -85,6 +159,19 @@ void bt_audio_sink::sendToMasterI2sPinsState(void){
     }
 }
 
+/********************************************************************
+ * @brief  Jedyne miejsce zmiany stanu pinów I2S (zapis + raport do STM32)
+ *
+ * Zapisuje nowy stan w i2sState i btConnectionState.highZstateState
+ * i od razu wysyła go do STM32. Sama NIE konfiguruje pinów - robią to
+ * i2sHighImpedanceEnabled() / i2sHighImpedanceDisable() / i2s->begin(),
+ * które potem wołają tę funkcję.
+ *
+ * @param  [newState] [i2sPinStates] highZenabled / i2sNotConfigured /
+ * 			i2sConfigured / highZdisabled
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::setI2sPinsState(i2sPinStates newState){
     bt_audio_sink::i2sState = newState;
     this->btConnectionState.highZstateState = newState;
@@ -93,6 +180,21 @@ void bt_audio_sink::setI2sPinsState(i2sPinStates newState){
 
 
 
+/********************************************************************
+ * @brief  Callback biblioteki: zmiana połączenia z telefonem (A2DP)
+ *
+ * Zapisuje stan w btConnectionState.onConnCallbackStates i wysyła go do
+ * STM32 (led3). Przy połączeniu zapamiętuje adres i nazwę telefonu.
+ * Przy rozłączeniu zeruje przełącznik play / pause (po ponownym
+ * połączeniu pierwsze BUT3 = play).
+ *
+ * @param  [state] [esp_a2d_connection_state_t] nowy stan połączenia
+ *
+ * @return NONE
+ *
+ * @note   Kontekst: task stosu BT - tylko zapis i wysyłka, nic
+ * 			blokującego. Bez obiektu (instance == nullptr) - nic.
+ *******************************************************************/
 void bt_audio_sink::onConnCallback(esp_a2d_connection_state_t state, void*){
     if (bt_audio_sink::instance == nullptr){	//guard: callback bez obiektu klasy (przed konstruktorem / po destruktorze)
         return;
@@ -143,6 +245,22 @@ static void onAudioStateCallback(esp_a2d_audio_state_t state, void*){
 
 }*/
 
+/********************************************************************
+ * @brief  Callback biblioteki: telefon zgłasza stan odtwarzacza (AVRC)
+ *
+ * Zapisuje stan w btConnectionState.onAVRCPlayStatusCallbackStates
+ * i wysyła go do STM32. Synchronizacja przełącznika BUT3: PAUSED /
+ * STOPPED -> "pauza" (telefon zgłasza je od razu i wiarygodnie);
+ * PLAYING celowo NIE zmienia przełącznika - telefon wysyła fałszywe
+ * PLAYING 0,6-0,9 s po każdej pauzie.
+ *
+ * @param  [playback] [esp_avrc_playback_stat_t] stan odtwarzacza
+ *
+ * @return NONE
+ *
+ * @note   Przy okazji dociąga nazwę telefonu (przy CONNECTED mogła
+ * 			jeszcze nie dotrzeć). Kontekst: task stosu BT.
+ *******************************************************************/
 void bt_audio_sink::onAVRCPlayStatusCallback(esp_avrc_playback_stat_t playback){
     if (bt_audio_sink::instance == nullptr){	//guard: jak w onConnCallback
         return;
@@ -180,6 +298,21 @@ void bt_audio_sink::onAVRCPlayStatusCallback(esp_avrc_playback_stat_t playback){
     self->sendToMasterAVRCPlayStatus();
 }
 
+/********************************************************************
+ * @brief  Callback biblioteki: strumień audio z telefonu ruszył / stanął
+ *
+ * STARTED - dźwięk faktycznie płynie do radia; SUSPEND - telefon
+ * zatrzymał strumień (po pauzie dopiero po 2-4 s). Ustawia przełącznik
+ * BUT3 zgodnie ze stanem - jedyne wiarygodne źródło "gra" (np. play
+ * naciśnięte na telefonie).
+ *
+ * @param  [state] [esp_a2d_audio_state_t] STARTED / SUSPEND
+ *
+ * @return NONE
+ *
+ * @note   Log "A2DP stream ..." - diagnostyka BT-1
+ * 			(KONTEKST_ZNANE_BUGI.md). Kontekst: task stosu BT.
+ *******************************************************************/
 void bt_audio_sink::onAudioStateCallback(esp_a2d_audio_state_t state, void*){
     if (bt_audio_sink::instance == nullptr){	//guard: jak w onConnCallback
         return;
@@ -189,6 +322,16 @@ void bt_audio_sink::onAudioStateCallback(esp_a2d_audio_state_t state, void*){
     pPrintf->feedPrintf("BT audio: A2DP stream %s", (state == ESP_A2D_AUDIO_STATE_STARTED) ? "STARTED" : "SUSPEND");	//kiedy telefon faktycznie zatrzymuje / wznawia strumień (play/pause, BUT3)
 }
 
+/********************************************************************
+ * @brief  Callback biblioteki: kanał sterowania AVRC połączony / rozłączony
+ *
+ * AVRC (komendy odtwarzacza, stan, metadane) łączy się po A2DP. Zapis
+ * w btConnectionState.avrcConnected i odświeżenie nazwy telefonu.
+ *
+ * @param  [connected] [bool] true - AVRC połączone
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::onAvrcConnectionStateCallback(bool connected){
     if (bt_audio_sink::instance == nullptr){	//guard: jak wyżej
         return;
@@ -197,6 +340,16 @@ void bt_audio_sink::onAvrcConnectionStateCallback(bool connected){
     bt_audio_sink::instance->refreshPeerName();	//AVRC łączy się po A2DP - nazwa telefonu zwykle już dotarła
 }
 
+/********************************************************************
+ * @brief  Callback biblioteki: telefon zmienił głośność (0-127)
+ *
+ * Tylko zapis w btConnectionState.volume (do STM32 nie wysyłane -
+ * na przyszłość).
+ *
+ * @param  [volume] [int] głośność 0-127
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::onVolumeChangeCallback(int volume){
     if (bt_audio_sink::instance == nullptr){	//guard: jak wyżej
         return;
@@ -204,6 +357,15 @@ void bt_audio_sink::onVolumeChangeCallback(int volume){
     bt_audio_sink::instance->btConnectionState.volume = volume;
 }
 
+/********************************************************************
+ * @brief  Callback biblioteki: częstotliwość próbkowania strumienia [Hz]
+ *
+ * Tylko zapis w btConnectionState.sampleRate (na przyszłość).
+ *
+ * @param  [rate] [uint16_t] np. 44100 / 48000
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::onSampleRateCallback(uint16_t rate){
     if (bt_audio_sink::instance == nullptr){	//guard: jak wyżej
         return;
@@ -211,6 +373,16 @@ void bt_audio_sink::onSampleRateCallback(uint16_t rate){
     bt_audio_sink::instance->btConnectionState.sampleRate = rate;
 }
 
+/********************************************************************
+ * @brief  Callback biblioteki: pozycja w utworze [ms] (co 1 s)
+ *
+ * Tylko zapis w btConnectionState.playPosMs (na przyszłość; możliwe
+ * źródło sygnału "gra" dla BT-1 - KONTEKST_ZNANE_BUGI.md).
+ *
+ * @param  [play_pos] [uint32_t] pozycja w ms
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::onPlayPosCallback(uint32_t play_pos){
     if (bt_audio_sink::instance == nullptr){	//guard: jak wyżej
         return;
@@ -218,6 +390,18 @@ void bt_audio_sink::onPlayPosCallback(uint32_t play_pos){
     bt_audio_sink::instance->btConnectionState.playPosMs = play_pos;
 }
 
+/********************************************************************
+ * @brief  Callback biblioteki: metadane utworu (tytuł, wykonawca, album)
+ *
+ * Kopiuje tekst do btConnectionState.title / artist / album (obcinane
+ * do 63 znaków, zawsze z zakończeniem '\0'). Pozostałe atrybuty
+ * (numer utworu, gatunek, ...) są pomijane.
+ *
+ * @param  [id] [uint8_t] ESP_AVRC_MD_ATTR_TITLE / _ARTIST / _ALBUM / ...
+ * @param  [text] [const uint8_t*] tekst UTF-8 (nullptr - pomijany)
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::onMetadataCallback(uint8_t id, const uint8_t* text){
     if ((bt_audio_sink::instance == nullptr) || (text == nullptr)){	//guard: jak wyżej + brak tekstu
         return;
@@ -245,6 +429,24 @@ void bt_audio_sink::onMetadataCallback(uint8_t id, const uint8_t* text){
 }
 
 
+/********************************************************************
+ * @brief  Przełącza piny I2S ESP32 w high-Z (szyna wolna dla innego źródła)
+ *
+ * Piny BCK, WS, DATA jako wejścia bez podciągania - ESP32 nie nadaje
+ * na wspólną szynę I2S -> DAC. Wołana w pierwszej linii app_main (przed
+ * utworzeniem obiektu i logów), w konstruktorze, przy Off, przy utracie
+ * łącza ze STM32 i przy power off.
+ *
+ * @param  [pin_bck] [int] pin BCK
+ * @param  [pin_ws] [int] pin WS (LRCK)
+ * @param  [pin_data] [int] pin DATA
+ *
+ * @return [esp_err_t] ESP_OK; błąd gpio_config -> assert
+ *
+ * @note   Statyczna. Gdy obiekt istnieje - stan highZenabled także do
+ * 			STM32 (setI2sPinsState); przed utworzeniem obiektu tylko
+ * 			i2sState i log zwykłym printf (pPrintf jeszcze nie ma).
+ *******************************************************************/
 esp_err_t bt_audio_sink::i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pin_data)
 {
     gpio_config_t io_conf = { };
@@ -275,6 +477,20 @@ esp_err_t bt_audio_sink::i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pi
 }
 
 
+/********************************************************************
+ * @brief  Konstruktor: obiekt BT w stanie Off, piny I2S w high-Z
+ *
+ * Tworzy kolejkę ramek BT (parser I2C -> task BT), zapamiętuje piny
+ * I2S, przełącza je w high-Z, ustawia instance (dla callbacków) i
+ * wywołuje btAudioDeviceOff() - STM32 dostaje stan OFF. Obiektów
+ * biblioteki NIE tworzy (dopiero pierwsze On).
+ *
+ * @param  [pin_bck] [int] pin BCK (I2S_PIN_BCK, hwConfigFile.h)
+ * @param  [pin_ws] [int] pin WS (I2S_PIN_WS)
+ * @param  [pin_data] [int] pin DATA (I2S_PIN_DATA)
+ *
+ * @note   Jeden obiekt na program (static w taskFunctionsStaticHandlersInit).
+ *******************************************************************/
 bt_audio_sink::bt_audio_sink(int pin_bck, int pin_ws, int pin_data){
     this->ParserDataToBtAudioQueue = new (std::nothrow) i2cQueue4DynamicData(BT_AUDIO_PARSER_QUEUE_LEN);	//nothrow: przy braku pamięci nullptr -> configASSERT niżej
     configASSERT(this->ParserDataToBtAudioQueue);
@@ -286,6 +502,12 @@ bt_audio_sink::bt_audio_sink(int pin_bck, int pin_ws, int pin_data){
     this->btAudioDeviceOff();	//stan początkowy spójny z Off: high-Z (ponownie), highZstateState, btAudioDeviceOn_Off = false; STM32 dostaje OFF, żeby wiedział, co się dzieje
 }
 
+/********************************************************************
+ * @brief  Destruktor: Off, usunięcie obiektów biblioteki i kolejki
+ *
+ * W praktyce nie wołany (obiekt statyczny). instance zerowany na końcu -
+ * callbacki podczas end() mogą jeszcze korzystać z obiektu.
+ *******************************************************************/
 bt_audio_sink::~bt_audio_sink(void){
     this->btAudioDeviceOff();
     delete this->a2dp_sink;		//jedyne miejsce usuwania obiektów (delete nullptr jest bezpieczne, gdy On nigdy nie było wywołane)
@@ -300,16 +522,42 @@ bt_audio_sink::~bt_audio_sink(void){
     this->pin_data = -1;
 }
 
+/********************************************************************
+ * @brief  Wkłada ramkę BT do kolejki taska BT (bez czekania)
+ *
+ * Woła parser I2C (ramki ze STM32) i QueueSendDeviceOffRequest().
+ *
+ * @param  [pvItemToQueue] [i2cFrame_transmitQueue*] ramka (pData z new)
+ *
+ * @return [BaseType_t] pdTRUE - w kolejce (właściciel pData: task BT);
+ * 			pdFALSE - kolejka pełna, pData już zwolniony
+ *******************************************************************/
 BaseType_t bt_audio_sink::QueueSendDataToBtAudioQueue(i2cFrame_transmitQueue *pvItemToQueue)
 {
     return this->ParserDataToBtAudioQueue->QueueSend(pvItemToQueue, 0);	//0: parser I2C nie czeka na pełnej kolejce
 }
 
+/********************************************************************
+ * @brief  Pobiera ramkę BT z kolejki (task BT)
+ *
+ * @param  [pvBuffer] [i2cFrame_transmitQueue*] miejsce na ramkę
+ * @param  [xTicksToWait] [TickType_t] czas czekania
+ *
+ * @return [BaseType_t] pdTRUE - ramka pobrana (po użyciu zwolnić
+ * 			QueueDeleteDataFormI2cParsingTask)
+ *******************************************************************/
 BaseType_t bt_audio_sink::QueueReceiveFormI2cParsingTask(i2cFrame_transmitQueue *pvBuffer, TickType_t xTicksToWait)
 {
     return this->ParserDataToBtAudioQueue->QueueReceive(pvBuffer, xTicksToWait);
 }
 
+/********************************************************************
+ * @brief  Zwalnia bufor pData pobranej ramki (task BT, po skopiowaniu ramki)
+ *
+ * @param  [structWithPointer] [i2cFrame_transmitQueue] ramka z kolejki
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::QueueDeleteDataFormI2cParsingTask(i2cFrame_transmitQueue structWithPointer)
 {
     this->ParserDataToBtAudioQueue->QueueDeleteDataFromPointer(structWithPointer);
@@ -351,6 +599,16 @@ BaseType_t bt_audio_sink::QueueSendDeviceOffRequest(void)
     return pdTRUE;
 }
 
+/********************************************************************
+ * @brief  Zdejmuje high-Z z pinów I2S przed włączeniem BT
+ *
+ * Piny przechodzą w GPIO_MODE_DISABLE - właściwą konfigurację I2S
+ * zrobi i2s->begin() w btAudioDeviceOn(). Stan highZdisabled do STM32.
+ *
+ * @return [esp_err_t] ESP_OK; błąd gpio_config -> assert
+ *
+ * @note   Tylko z btAudioDeviceOn() - STM32 przełączył już DAC na BT.
+ *******************************************************************/
 esp_err_t bt_audio_sink::i2sHighImpedanceDisable(void)
 {
     gpio_config_t io_conf = {};
@@ -372,11 +630,36 @@ esp_err_t bt_audio_sink::i2sHighImpedanceDisable(void)
     return retVal;
 }
 
+/********************************************************************
+ * @brief  Kopiuje nazwę telefonu z biblioteki do btConnectionState.peerName
+ *
+ * Nazwa przychodzi asynchronicznie po połączeniu - dlatego wołana z kilku
+ * callbacków (połączenie, AVRC, stan odtwarzacza). Zawsze z '\0'.
+ *
+ * @return NONE
+ *******************************************************************/
 void bt_audio_sink::refreshPeerName(void){
     strncpy(this->btConnectionState.peerName, this->a2dp_sink->get_peer_name(), sizeof(this->btConnectionState.peerName) - 1);
     this->btConnectionState.peerName[sizeof(this->btConnectionState.peerName) - 1] = '\0';	//strncpy nie gwarantuje terminatora przy obcięciu
 }
 
+/********************************************************************
+ * @brief  BT On: radio widoczne dla telefonu, gotowe do grania
+ *
+ * Kolejność:
+ *  1. zdjęcie high-Z z pinów I2S (STM32 już przełączył DAC na BT);
+ *  2. przy pierwszym On - utworzenie obiektów biblioteki (I2SStream,
+ *     BluetoothA2DPSinkExt) i rejestracja callbacków (tylko raz);
+ *  3. konfiguracja I2S (piny z konstruktora) -> stan i2sConfigured;
+ *  4. start(BT_AUDIO_NAME) - radio widoczne i połączalne, czeka na
+ *     telefon (samo się nie łączy - BLUETOOTH_AUTO_RECONNECTION_WITH_MOBILE);
+ *  5. stan ON do STM32 + migawka: połączenie, odtwarzacz, piny I2S.
+ *
+ * @return NONE
+ *
+ * @note   Guard: drugie On bez Off - nic (STM32 wysyła On przy każdym
+ * 			ReturnInit). Kontekst: task BT (długa operacja).
+ *******************************************************************/
 void bt_audio_sink::btAudioDeviceOn(void){
     if (this->btConnectionState.btAudioDeviceOn_Off){	//guard: podwójne On (bez Off pomiędzy) - nic nie rób
         return;
@@ -427,6 +710,26 @@ void bt_audio_sink::btAudioDeviceOn(void){
     this->sendToMasterI2sPinsState();
 }
 
+/********************************************************************
+ * @brief  BT Off: telefon rozłączony, piny I2S w high-Z, stan OFF do STM32
+ *
+ * Kolejność (gdy BT był włączony):
+ *  1. end(false) - rozłączenie telefonu (biblioteka czeka na
+ *     DISCONNECTED), wyłączenie A2DP / AVRC i I2S; kontroler BT zostaje,
+ *     więc możliwe kolejne On;
+ *  2. radio niewidoczne i niepołączalne dla telefonu;
+ *  3. stany, których callbacki już nie wyślą (połączenie, odtwarzacz),
+ *     wysłane do STM32; dane sesji wyzerowane (adres i nazwa telefonu
+ *     zostają);
+ * Zawsze (także bez On): high-Z pinów I2S, potem stan OFF do STM32 -
+ * STM32 czeka na high-Z przed włączeniem innego źródła.
+ *
+ * @return NONE
+ *
+ * @note   Wołana: komenda STM32 (zmiana źródła, power off), utrata
+ * 			łącza / power off ESP32 (QueueSendDeviceOffRequest),
+ * 			konstruktor. Kontekst: task BT. Typowo ~0,4-0,6 s.
+ *******************************************************************/
 void bt_audio_sink::btAudioDeviceOff(void){
     if (this->btConnectionState.btAudioDeviceOn_Off){	//guard: Off z konstruktora / podwójne Off / destruktor - BT nie był uruchomiony, nie ma czego zatrzymywać
         this->a2dp_sink->end(false);	//rozłącza telefon, deinit A2DP/AVRC, zatrzymuje task BtAppT, ZATRZYMUJE I2S (out->end());
@@ -459,6 +762,17 @@ void bt_audio_sink::btAudioDeviceOff(void){
     this->sendToMasterDeviceOnOffState();	//wysyła btAudioDeviceOn_Off == false (BT_AUDIO_DEVICE_OFF)
 }
 
+/********************************************************************
+ * @brief  Komenda odtwarzacza do telefonu: play (wznów)
+ *
+ * Wysyłana przez AVRC (naciśnięcie i puszczenie przycisku pilota,
+ * ~100 ms - wywołanie blokuje task BT na ten czas).
+ *
+ * @return NONE
+ *
+ * @note   BT wyłączony - nic. Telefonu niepołączonego pilnuje STM32
+ * 			(esp32BtControl::setAudioCommand) - jeden MCU chroni.
+ *******************************************************************/
 void bt_audio_sink::btAudioPlay(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (przed pierwszym On a2dp_sink == nullptr, po Off AVRC nieaktywne)
         return;
@@ -466,6 +780,17 @@ void bt_audio_sink::btAudioPlay(void){
     this->a2dp_sink->play();
 }
 
+/********************************************************************
+ * @brief  Komenda odtwarzacza do telefonu: stop
+ *
+ * Wysyłana przez AVRC (naciśnięcie i puszczenie przycisku pilota,
+ * ~100 ms - wywołanie blokuje task BT na ten czas).
+ *
+ * @return NONE
+ *
+ * @note   BT wyłączony - nic. Telefonu niepołączonego pilnuje STM32
+ * 			(esp32BtControl::setAudioCommand) - jeden MCU chroni.
+ *******************************************************************/
 void bt_audio_sink::btAudioStop(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (przed pierwszym On a2dp_sink == nullptr, po Off AVRC nieaktywne)
         return;
@@ -473,6 +798,17 @@ void bt_audio_sink::btAudioStop(void){
     this->a2dp_sink->stop();
 }
 
+/********************************************************************
+ * @brief  Komenda odtwarzacza do telefonu: pause
+ *
+ * Wysyłana przez AVRC (naciśnięcie i puszczenie przycisku pilota,
+ * ~100 ms - wywołanie blokuje task BT na ten czas).
+ *
+ * @return NONE
+ *
+ * @note   BT wyłączony - nic. Telefonu niepołączonego pilnuje STM32
+ * 			(esp32BtControl::setAudioCommand) - jeden MCU chroni.
+ *******************************************************************/
 void bt_audio_sink::btAudioPause(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (przed pierwszym On a2dp_sink == nullptr, po Off AVRC nieaktywne)
         return;
@@ -480,6 +816,21 @@ void bt_audio_sink::btAudioPause(void){
     this->a2dp_sink->pause();
 }
 
+/********************************************************************
+ * @brief  Przełącznik play / pause (BUT3) - decyduje ESP32
+ *
+ * AVRC nie ma komendy "przełącz", więc radio wybiera play albo pause wg
+ * WŁASNEGO stanu playPauseTogglePlaying: gra -> pause, nie gra -> play;
+ * po wysłaniu stan się odwraca. Telefon synchronizuje ten stan przez
+ * callbacki (pauza / stop / strumień / rozłączenie - opis przy polu
+ * w bt_audio.h).
+ *
+ * @return NONE
+ *
+ * @note   Znany błąd BT-1 (KONTEKST_ZNANE_BUGI.md): szybkie wznowienie
+ * 			na telefonie nie jest wykrywane - pierwsze BUT3 wyśle play.
+ * 			Log "PlayPauseToggle -> ..." - diagnostyka.
+ *******************************************************************/
 void bt_audio_sink::btAudioPlayPauseToggle(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (jak w btAudioPause)
         return;
@@ -496,12 +847,34 @@ void bt_audio_sink::btAudioPlayPauseToggle(void){
     }
 }
 
+/********************************************************************
+ * @brief  Komenda odtwarzacza do telefonu: następny utwór (BUT4 krótko)
+ *
+ * Wysyłana przez AVRC (naciśnięcie i puszczenie przycisku pilota,
+ * ~100 ms - wywołanie blokuje task BT na ten czas).
+ *
+ * @return NONE
+ *
+ * @note   BT wyłączony - nic. Telefonu niepołączonego pilnuje STM32
+ * 			(esp32BtControl::setAudioCommand) - jeden MCU chroni.
+ *******************************************************************/
 void bt_audio_sink::btAudioNext(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (przed pierwszym On a2dp_sink == nullptr, po Off AVRC nieaktywne)
         return;
     }
 this->a2dp_sink->next();
 }
+/********************************************************************
+ * @brief  Komenda odtwarzacza do telefonu: poprzedni utwór / początek utworu (BUT2 krótko)
+ *
+ * Wysyłana przez AVRC (naciśnięcie i puszczenie przycisku pilota,
+ * ~100 ms - wywołanie blokuje task BT na ten czas).
+ *
+ * @return NONE
+ *
+ * @note   BT wyłączony - nic. Telefonu niepołączonego pilnuje STM32
+ * 			(esp32BtControl::setAudioCommand) - jeden MCU chroni.
+ *******************************************************************/
 void bt_audio_sink::btAudioPrevious(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (przed pierwszym On a2dp_sink == nullptr, po Off AVRC nieaktywne)
         return;
@@ -509,6 +882,17 @@ void bt_audio_sink::btAudioPrevious(void){
     this->a2dp_sink->previous();
 }
 
+/********************************************************************
+ * @brief  Komenda odtwarzacza do telefonu: przewijanie do przodu (BUT4 długo - co 750 ms jedna komenda)
+ *
+ * Wysyłana przez AVRC (naciśnięcie i puszczenie przycisku pilota,
+ * ~100 ms - wywołanie blokuje task BT na ten czas).
+ *
+ * @return NONE
+ *
+ * @note   BT wyłączony - nic. Telefonu niepołączonego pilnuje STM32
+ * 			(esp32BtControl::setAudioCommand) - jeden MCU chroni.
+ *******************************************************************/
 void bt_audio_sink::btAudioFastForward(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (przed pierwszym On a2dp_sink == nullptr, po Off AVRC nieaktywne)
         return;
@@ -516,6 +900,17 @@ void bt_audio_sink::btAudioFastForward(void){
     this->a2dp_sink->fast_forward();
 }
 
+/********************************************************************
+ * @brief  Komenda odtwarzacza do telefonu: przewijanie do tyłu (BUT2 długo - co 750 ms jedna komenda)
+ *
+ * Wysyłana przez AVRC (naciśnięcie i puszczenie przycisku pilota,
+ * ~100 ms - wywołanie blokuje task BT na ten czas).
+ *
+ * @return NONE
+ *
+ * @note   BT wyłączony - nic. Telefonu niepołączonego pilnuje STM32
+ * 			(esp32BtControl::setAudioCommand) - jeden MCU chroni.
+ *******************************************************************/
 void bt_audio_sink::btAudioRewind(void){
     if (!this->btConnectionState.btAudioDeviceOn_Off){	//guard: BT wyłączony (przed pierwszym On a2dp_sink == nullptr, po Off AVRC nieaktywne)
         return;

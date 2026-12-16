@@ -1,7 +1,7 @@
 # KONTEKST: Mustang Radio – I2C / łącze STM32 ↔ ESP32 (komunikacja, synchronizacja, obsługa błędów, power off)
 
 > **Dla Claude:** przeczytaj cały plik przed pracą. Zasady pracy (sekcja 0) obowiązują we wszystkich wątkach. Numery linii orientacyjne – przed zmianą czytaj aktualny plik.
-> Stan na **2026-12-15**: łącze (S1–S5), obsługa błędów I2C (E0–E7) i gubienie ramek ESP32 – ZROBIONE i przetestowane, na `main`. Bieżąca praca: wątek BT (`KONTEKST_BLUETOOTH.md`), gałąź `poprawki-bt`.
+> Stan na **2026-12-15**: łącze (S1–S5), obsługa błędów I2C (E0–E7) i gubienie ramek ESP32 – ZROBIONE i przetestowane, na `main`. Wątek BT zamknięty 2026-12-16 (opis w klasach `bt_audio_sink` / `esp32BtControl`, historia: `git show f9fa2881:KONTEKST_BLUETOOTH.md`; znany błąd: `KONTEKST_ZNANE_BUGI.md`).
 > Plik odchudzony 2026-12-15 – szczegóły zamkniętych kroków (opisy testów, kolejne wersje): historia gita, np. `git show 556f922e:KONTEKST_I2C.md` (przed odchudzeniem), `git show 235d0220:KONTEKST_I2C.md` (stan S1).
 
 ---
@@ -92,10 +92,10 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
 
 - **Logi `i2c slave transmit IDLE / PACKAGE_DATA_IN_TRANSMITION / PACKAGE_DATA_TRANSMITED`** (ESP32 `i2cSlaveTransmit()`, 2–3 linie na każdą ramkę do STM32) – decyzja o usunięciu PO zakończeniu prac I2C (polecenie użytkownika 2026-12-16); razem z nimi martwe stałyby się `txQuietFrame`, `isTimeToPrintTxState`, `stm32Link::isKeepaliveFrame()`. Log błędu (`frame dropped`) zostaje.
 - Pojedynczy `DIAG Transmition NOT from me` (ESP32) przy power off STM32 (2026-12-16, 10:05:19 – tuż przed `POWER long press`): STM32 czytał z ESP32 bez danych do wysłania; bez skutków – do obserwacji.
+- **Pomysły BT (opcjonalne, z zamkniętego kontekstu BT):** metadane / głośność / pozycja utworu do STM32 (pola są już w `btConnectionState`, brak podkomend); losowe odtwarzanie / powtarzanie (AVRC player settings, `esp_avrc_ct_send_set_player_value_cmd` – sprawdzić, czy telefon obsługuje); lepsze kodeki – dopiero ESP-IDF ≥ 6.1 + ESP32-A2DP ≥ 1.8.12 (dziś SBC); BT-1 przez pozycję utworu (`KONTEKST_ZNANE_BUGI.md`).
 - Liczniki `errorCounter[]` – tylko w logu; odczyt zbiorczy / akcje po N błędach z rzędu – do ustalenia.
 - Wynik `setI2cAdressToAdressQueue()` (STM32, ignorowany) – do handlera przy okazji.
 - ESP32: liczba odebranych bajtów z `rx_fifo_end_addr` zamiast długości z nagłówka (pomysł).
-- Przejrzeć logi `i2c slave transmit IDLE / PACKAGE_…` (task TX ESP32) – czy potrzebne (`KONTEKST_BLUETOOTH.md`, PAMIĘTAĆ).
 - `ESP_I2C_BUS_DELAY` 7 ms – próba zmniejszenia osobnym krokiem, z testem szybkich serii ramek.
 - STM32 `configUSE_TIMERS 1` – nieużywany task timerów (1 KB) – do decyzji: wyłączyć w CubeMX.
 - DO ZASTANOWIENIA: sekwencyjny odbiór ramek z ESP32 (`HAL_I2C_Master_Seq_Receive` FIRST / LAST FRAME, długość z nagłówka) zamiast stałych 32 B – zysk mały, rozważyć przy przeciążonej szynie (si4689).
@@ -107,4 +107,4 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
 - **Ostatni krok projektu:** usunąć pliki `KONTEKST_*.md` z repozytorium.
 
 ## 6. Inne wątki – osobne pliki
-`KONTEKST_BLUETOOTH.md` (BT, led3), `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`, `KONTEKST_AUDIO_TDA7419.md`, `Kontekst_FM_AM_DAB_firmware.md`, `KONTEKST_SI468X_POPRAWKI_HW.md`, `KONTEKST_MP3.md`, `KONTEKST_ZNANE_BUGI.md` (znane błędy).
+`KONTEKST_ZNANE_BUGI.md` (znane błędy, m.in. BT-1), `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`, `KONTEKST_AUDIO_TDA7419.md`, `Kontekst_FM_AM_DAB_firmware.md`, `KONTEKST_SI468X_POPRAWKI_HW.md`, `KONTEKST_MP3.md`.
