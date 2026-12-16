@@ -189,7 +189,7 @@ Aplikacja **nie korzysta z symboli linkera** (np. `_binary_..._start`) – czyta
 - Żeby trafiły do QSPI, w jednym pliku `.c` / `.cpp`: `__attribute__((section(".qspi_si468x"), used))` przy definicji, `typedef uint8_t byte;` przed `#include`; `static` w nagłówkach → dołączać **tylko w jednym** pliku (inaczej kopia na każdy plik).
 - Zalety: nie trzeba skryptu ani `.S`; tablicę obrazów (pkt 6.2) można zbudować w C (`sizeof`, adresy tablic) zamiast w skrypcie.
 - Wady: źródła po ok. 3,3 MB na obraz – wolna kompilacja i ciężki indeksator CubeIDE; CRC trzeba policzyć osobno (skrypt albo przy pierwszym uruchomieniu); **aplikacja odwołuje się do symboli tablic** → nie da się ich wyłączyć w Debug bez `#if` (inaczej błędy linkera), a gdy są w Debug, każdy start debugowania przepisuje ok. 1,6 MB QSPI. Dla Debug musiałby zostać odczyt przez stałą tablicę pod `0x90000000` (jak w pkt 6.2) – czyli i tak dwa sposoby dostępu.
-- **Decyzja (propozycja):** zostaje `.incbin` + skrypt (pkt 6.3); tablice C tylko jako awaryjny wariant / źródło do porównania przy teście CRC.
+- **DECYZJA (użytkownik 2026-12-16): zostają pliki `.bin`** – `.incbin` + skrypt (pkt 6.3); tablic C nie używamy (najwyżej jako źródło do porównania przy teście CRC). Adresów obrazów nie ustawiamy atrybutami ani osobnymi sekcjami w linkerze (GCC nie ma atrybutu z adresem – tylko sekcja + adres w skrypcie linkera) – adresy ustala skrypt, aplikacja czyta je z tablicy pod `0x90000000`.
 
 ## 7. Klucz licencji
 
@@ -268,7 +268,7 @@ Uwagi:
 - [ ] Nazwa loadera (propozycja: `W25Q128_MustangRadio_H7A3`).
 - [ ] Czy `.stldr` trzymać w gicie (propozycja: tak, obok projektu).
 - [ ] Mapa QSPI (pkt 6.1) i format tablicy obrazów (pkt 6.2).
-- [ ] Sposób wklejenia obrazów: `.incbin` + skrypt (propozycja) czy tablice C (pkt 6.5).
+- [x] Sposób wklejenia obrazów: **pliki `.bin` – `.incbin` + skrypt** (decyzja 2026-12-16, pkt 6.5).
 - [ ] Który ROM patch Si468x (`rom00_patch.016` czy `_mini`) – wątek tunera.
 - [ ] Licencja: jak klucz trafia do radia → OTP czy blok QSPI; algorytm podpisu (pkt 7).
 - [ ] Poprawka zapisu rejestrów statusu (pkt 4.1) – po kroku 3.
