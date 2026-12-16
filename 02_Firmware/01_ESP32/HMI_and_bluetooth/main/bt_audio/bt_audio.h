@@ -37,6 +37,10 @@ typedef enum
 }i2sPinStates;*/
 
 
+//Przełącznik: 1 = radio samo łączy się z ostatnim telefonem (przy On i po zerwaniu łącza - biblioteka ponawia do AUTOCONNECT_TRY_NUM = 1000 razy,
+//telefon nie mógł się wtedy połączyć ręcznie); 0 = radio tylko czeka na połączenie z telefonu (decyzja użytkownika 2026-12-16)
+#define BLUETOOTH_AUTO_RECONNECTION_WITH_MOBILE	0
+
 //BluetoothA2DPSink z dostępem do chronionej set_last_connection(): end(false) w Off czyści w NVS adres ostatniego telefonu,
 //co wyłączało auto-reconnect po Off -> On; przed start() przywracamy adres zapamiętany w btConnectionState.peerAddress
 class BluetoothA2DPSinkExt : public BluetoothA2DPSink {

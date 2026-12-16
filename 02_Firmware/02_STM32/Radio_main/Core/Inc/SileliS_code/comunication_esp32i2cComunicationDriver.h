@@ -13,7 +13,7 @@
 #include "semphr.h"
 #include "comunication_calculate_checksum.h"
 //#include <iostream>
-#include "SileliS_code/myPrintfTask.h"
+#include "myPrintfTask/myPrintfTask.h"
 
 class esp32Link;	//łącze z esp32 (SYNC / KEEPALIVE, DOWN/UP) - comunication_esp32Link.h; tu tylko wskaźnik (bramki, zgłaszanie błędów transportu, ramki SYSTEM)
 

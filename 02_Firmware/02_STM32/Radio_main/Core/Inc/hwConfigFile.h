@@ -24,6 +24,7 @@
 #define POWER_OFF_TX_EMPTY_TIMEOUT_MS		1000	//[ms] radioPowerOff(): najdłuższe czekanie na pustą kolejkę TX I2C (ramki z DestroyInit) - potem wyłączenie mimo to (log)
 #define MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS	50		//[ms] parser: najdłuższe czekanie na miejsce w kolejce klawiszy menu - potem klawisz gubiony + log (parser nie blokuje łącza ESP32)
 #define POWER_OFF_FLUSH_DELAY_MS			100		//[ms] radioPowerOff(): po zakończeniu wysyłki I2C - ESP32 przetwarza ostatnią ramkę (diody, BT off), task printf wypisuje logi
+#define PRINTF_FEED_TIMEOUT_MS				700		//[ms] myPrintfTask::feedPrintf (klasa wspólna z ESP32): najdłuższe czekanie na miejsce w kolejce logów - potem log pominięty i liczony (jak dotąd 700 ms)
 #define BT_AUDIO_OFF_HIGHZ_WAIT_MS			3000	//[ms] radioMenuAudioBluetooth_DestroyInit: najdłuższe czekanie na potwierdzenie high-Z pinów I2S ESP32 po BT Off (zwykle ~0,5 s; odpytywanie co BT_AUDIO_OFF_HIGHZ_POLL_MS); potem log i następne źródło (łącze DOWN: ESP32 sam robi Off)
 #define BT_AUDIO_OFF_HIGHZ_POLL_MS			20		//[ms] okres odpytywania stanu pinów I2S ESP32 w czekaniu na high-Z
 

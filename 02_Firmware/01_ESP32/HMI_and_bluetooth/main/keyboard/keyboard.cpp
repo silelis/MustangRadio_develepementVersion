@@ -1,5 +1,6 @@
 #include "keyboard.h"
 #include "esp_idf_version.h"
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 static TaskHandle_t handlerTask_keyboardLongPressOnPressQueueFeeder; //uchwyt do taska, który po przekroczenia minimalnego czasu long press i do
 																		//czasu puszczenia przysicka informuje (wysyła do kolejki dane) o przytrzymaniu prtzycisku
@@ -464,7 +465,7 @@ static bool debounceAndGpiosCheckCallback(gptimer_handle_t timer, const gptimer_
 KEYBOARD::KEYBOARD(QueueHandle_t queueHandler_Keyboard, TaskHandle_t taskHandler_onPeriodLongButtonPressNotification)
 {
 	//ESP_LOGI(this->TAG, "Create input GPIOs debounce timer configuration");
-	printf("%s Create input GPIOs debounce timer configuration\n", this->TAG);
+	pPrintf->feedPrintf("%s Create input GPIOs debounce timer configuration", this->TAG);
 	//configures the timer, which is responsible for checking whether the contacts vibrate (debounceing), and after stabilizing contacts, checks how long the button was pressed
 	gpioDebounceTimer_config.clk_src = GPTIMER_CLK_SRC_DEFAULT;
 	gpioDebounceTimer_config.direction = GPTIMER_COUNT_UP;
@@ -491,7 +492,7 @@ KEYBOARD::KEYBOARD(QueueHandle_t queueHandler_Keyboard, TaskHandle_t taskHandler
 	
 	
 	//starting task that feed queue about button long press	in progress
-	printf("%s Starting 'keyboardLongPressOnPressQueueFeeder' task.\n", this->TAG);
+	pPrintf->feedPrintf("%s Starting 'keyboardLongPressOnPressQueueFeeder' task.", this->TAG);
 	handlerTask_keyboardLongPressOnPressQueueFeeder	 = NULL;
 	BaseType_t taskCreated = xTaskCreate(keyboardLongPressOnPressQueueFeeder, "Long press feeder", 128 * 10, this, tskIDLE_PRIORITY, &handlerTask_keyboardLongPressOnPressQueueFeeder);
 	assert(taskCreated == pdPASS);
@@ -511,7 +512,7 @@ KEYBOARD::KEYBOARD(QueueHandle_t queueHandler_Keyboard, TaskHandle_t taskHandler
 	ESP_ERROR_CHECK(gptimer_register_event_callbacks(gptimer, &cbs, &this->gpioInterruptCallback));
 	ESP_ERROR_CHECK(gptimer_enable(gptimer));
 
-	printf("%s Create button inputs GPIO configuration.\n", this->TAG);
+	pPrintf->feedPrintf("%s Create button inputs GPIO configuration.", this->TAG);
 	//ESP_LOGI(this->TAG, "Create button inputs GPIO configuration");
 	this->iputButtonsConf.pin_bit_mask = ((1ULL << VolBut) | (1ULL << BUT_1) | (1ULL << BUT_2) | (1ULL << BUT_3) | (1ULL << BUT_4) | (1ULL << BUT_5) | (1ULL << EquBut));
 	this->iputButtonsConf.mode = GPIO_MODE_INPUT;
@@ -520,7 +521,7 @@ KEYBOARD::KEYBOARD(QueueHandle_t queueHandler_Keyboard, TaskHandle_t taskHandler
 	this->iputButtonsConf.intr_type = GPIO_INTR_NEGEDGE;
 	gpio_config(&this->iputButtonsConf);
 	
-	printf("%s Create rotary encoder inputs GPIO configuration.\n", this->TAG);
+	pPrintf->feedPrintf("%s Create rotary encoder inputs GPIO configuration.", this->TAG);
 	//ESP_LOGI(this->TAG, "Create rotary encoder inputs GPIO configuration");
 	this->iputRotaryEncoderConf.pin_bit_mask = ((1ULL << VolRot_A) | (1ULL << VolRot_B) | (1ULL << EquRot_A) | (1ULL << EquRot_B));
 	this->iputRotaryEncoderConf.mode = GPIO_MODE_INPUT;
@@ -541,7 +542,7 @@ KEYBOARD::KEYBOARD(QueueHandle_t queueHandler_Keyboard, TaskHandle_t taskHandler
 	do
 	{
 		//ESP_LOGI(this->TAG, "Release Power ON/OFF to continue initializing \r\n ");
-		printf("%s Release Power ON/OFF to continue initializing \r\n", this->TAG);
+		pPrintf->feedPrintf("%s Release Power ON/OFF to continue initializing ", this->TAG);
 		//button = buttonsGetLevel();
 	} while (!(buttonsGetLevel() & 0b00000001));		//czeka zanim przycisk Power On/Off zostanie zwolniony po właczeniu radio
 		

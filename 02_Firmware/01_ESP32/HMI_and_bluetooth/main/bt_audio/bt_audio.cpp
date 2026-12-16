@@ -1,6 +1,7 @@
 #include "bt_audio.h"
 #include "i2c_engine/i2c_engine_slave.h"
 #include <new>	// std::nothrow
+#include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
 //i2sPinStates bt_audio_sink::i2sState;
 
@@ -47,7 +48,7 @@ void bt_audio_sink::sendToMasterDeviceOnOffState(void){
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
     if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
-        printf("BT audio: DEVICE_ON_OFF state frame not sent\n");
+        pPrintf->feedPrintf("BT audio: DEVICE_ON_OFF state frame not sent");
     }
 }
 
@@ -58,7 +59,7 @@ void bt_audio_sink::sendToMasterConnectionState(void){
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
     if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
-        printf("BT audio: CONNECTION state frame not sent\n");
+        pPrintf->feedPrintf("BT audio: CONNECTION state frame not sent");
     }
 }
 
@@ -69,7 +70,7 @@ void bt_audio_sink::sendToMasterAVRCPlayStatus(void){
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
     if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
-        printf("BT audio: AVRC_PLAY_STATUS state frame not sent\n");
+        pPrintf->feedPrintf("BT audio: AVRC_PLAY_STATUS state frame not sent");
     }
 }
 
@@ -80,7 +81,7 @@ void bt_audio_sink::sendToMasterI2sPinsState(void){
     seti2cFrame_btAudioHeaderData(&temp_btAudioFrame);
     BaseType_t frameQueued = PrepareBtDataAndSent_to_i2cQueueSend(&temp_btAudioFrame);
     if (frameQueued != pdTRUE){	// łącze DOWN (bramka) / pełna kolejka TX - ramka stanu pominięta (pData już zwolniony), stan zostaje w btConnectionState; dawniej assert
-        printf("BT audio: I2S_PINS state frame not sent\n");
+        pPrintf->feedPrintf("BT audio: I2S_PINS state frame not sent");
     }
 }
 
@@ -99,21 +100,21 @@ void bt_audio_sink::onConnCallback(esp_a2d_connection_state_t state, void*){
     bt_audio_sink* self = bt_audio_sink::instance;
     switch(state){
         case ESP_A2D_CONNECTION_STATE_DISCONNECTED:     /*!< connection released  */
-            printf("onConnCallback: ESP_A2D_CONNECTION_STATE_DISCONNECTED\r\n");
+            pPrintf->feedPrintf("onConnCallback: ESP_A2D_CONNECTION_STATE_DISCONNECTED");
             self->btConnectionState.onConnCallbackStates = BT_ESP_A2D_CONNECTION_STATE_DISCONNECTED;
             break;
         case ESP_A2D_CONNECTION_STATE_CONNECTING:       /*!< connecting remote device */
-            printf("onConnCallback: ESP_A2D_CONNECTION_STATE_CONNECTING\r\n");
+            pPrintf->feedPrintf("onConnCallback: ESP_A2D_CONNECTION_STATE_CONNECTING");
             self->btConnectionState.onConnCallbackStates = BT_ESP_A2D_CONNECTION_STATE_CONNECTING;
             break;
         case ESP_A2D_CONNECTION_STATE_CONNECTED:        /*!< connection established */
-            printf("onConnCallback: ESP_A2D_CONNECTION_STATE_CONNECTED\r\n");
+            pPrintf->feedPrintf("onConnCallback: ESP_A2D_CONNECTION_STATE_CONNECTED");
             self->btConnectionState.onConnCallbackStates = BT_ESP_A2D_CONNECTION_STATE_CONNECTED;
             memcpy(self->btConnectionState.peerAddress, *self->a2dp_sink->get_current_peer_address(), ESP_BD_ADDR_LEN);	//adres ustawiony przez bibliotekę przed wywołaniem callbacku
             self->refreshPeerName();	//nazwa może tu być jeszcze pusta/nieaktualna - dociągana w kolejnych callbackach
             break;
         case ESP_A2D_CONNECTION_STATE_DISCONNECTING:    /*!< disconnecting remote device */
-            printf("onConnCallback: ESP_A2D_CONNECTION_STATE_DISCONNECTING\r\n");
+            pPrintf->feedPrintf("onConnCallback: ESP_A2D_CONNECTION_STATE_DISCONNECTING");
             self->btConnectionState.onConnCallbackStates = BT_ESP_A2D_CONNECTION_STATE_DISCONNECTING;
             break;
     }
@@ -126,10 +127,10 @@ static void onAudioStateCallback(esp_a2d_audio_state_t state, void*){
     i2cFrame_btAudio temp_btAudioFrame;
     switch(state){
             case ESP_A2D_AUDIO_STATE_SUSPEND:           //!< audio stream datapath suspended by remote device
-                printf("onAudioStateCallback ESP_A2D_AUDIO_STATE_SUSPEND\r\n");
+                pPrintf->feedPrintf("onAudioStateCallback ESP_A2D_AUDIO_STATE_SUSPEND");
                 break;
             case ESP_A2D_AUDIO_STATE_STARTED:           //< audio stream datapath started 
-                printf("onAudioStateCallback ESP_A2D_AUDIO_STATE_STARTED\r\n");
+                pPrintf->feedPrintf("onAudioStateCallback ESP_A2D_AUDIO_STATE_STARTED");
                 break;
    
             //case ESP_A2D_AUDIO_STATE_STOPPED: //aka ESP_A2D_AUDIO_STATE_SUSPEND            //!< @note Deprecated 
@@ -148,27 +149,27 @@ void bt_audio_sink::onAVRCPlayStatusCallback(esp_avrc_playback_stat_t playback){
     bt_audio_sink* self = bt_audio_sink::instance;
     switch(playback){
         case  ESP_AVRC_PLAYBACK_STOPPED:               /*!< stopped */
-            printf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_STOPPED\r\n");
+            pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_STOPPED");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_STOPPED;
             break;
         case ESP_AVRC_PLAYBACK_PLAYING:                /*!< playing */
-            printf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_PLAYING\r\n");
+            pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_PLAYING");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_PLAYING;
             break;
         case ESP_AVRC_PLAYBACK_PAUSED:                 /*!< paused */
-            printf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_PAUSED\r\n");
+            pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_PAUSED");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_PAUSED;
             break;
         case ESP_AVRC_PLAYBACK_FWD_SEEK:               /*!< forward seek */
-            printf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_FWD_SEEK\r\n");
+            pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_FWD_SEEK");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_FWD_SEEK;
             break;
         case ESP_AVRC_PLAYBACK_REV_SEEK:               /*!< reverse seek */
-            printf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_REV_SEEK\r\n");
+            pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_REV_SEEK");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_REV_SEEK;
             break;
         case ESP_AVRC_PLAYBACK_ERROR:                  /*!< error */
-            printf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_ERROR\r\n");
+            pPrintf->feedPrintf("onAVRCPlayStatusCallback: ESP_AVRC_PLAYBACK_ERROR");
             self->btConnectionState.onAVRCPlayStatusCallbackStates = BT_ESP_AVRC_PLAYBACK_ERROR;
             break;
     }
@@ -250,7 +251,7 @@ esp_err_t bt_audio_sink::i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pi
     esp_err_t retVal = gpio_config(&io_conf);
     if (retVal == ESP_OK)
     {
-        printf("I2S pins high impedance mode had been initialized.\n");
+        (pPrintf != nullptr) ? (void)pPrintf->feedPrintf("I2S pins high impedance mode had been initialized.") : (void)printf("I2S pins high impedance mode had been initialized.\n");	//wołana też na samym początku app_main (ochrona I2S) - przed utworzeniem pPrintf log bezpośrednio
         if (bt_audio_sink::instance != nullptr){	//obiekt istnieje (konstruktor po ustawieniu instance, Off) - stan + wysyłka do STM32
             bt_audio_sink::instance->setI2sPinsState(highZenabled);
         }
@@ -261,7 +262,7 @@ esp_err_t bt_audio_sink::i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pi
     }
     else
     {
-        printf("PROBLEM with I2S pins high impedance mode initialization.\n");
+        (pPrintf != nullptr) ? (void)pPrintf->feedPrintf("PROBLEM with I2S pins high impedance mode initialization.") : (void)printf("PROBLEM with I2S pins high impedance mode initialization.\n");	//wołana też na samym początku app_main (ochrona I2S) - przed utworzeniem pPrintf log bezpośrednio
         assert(!ESP_OK);
     }
 
@@ -332,14 +333,14 @@ BaseType_t bt_audio_sink::QueueSendDeviceOffRequest(void)
     queueItem.pData = new (std::nothrow) char[sizeof(i2cFrame_btAudio)];
     if (queueItem.pData == nullptr)
     {
-        printf("BT audio: Off request - no memory\n");	//high-Z zrobił już wywołujący
+        pPrintf->feedPrintf("BT audio: Off request - no memory");	//high-Z zrobił już wywołujący
         return pdFALSE;
     }
     memcpy(queueItem.pData, &offFrame, sizeof(i2cFrame_btAudio));
     queueItem.dataSize = sizeof(i2cFrame_btAudio);
     if (this->QueueSendDataToBtAudioQueue(&queueItem) != pdTRUE)
     {
-        printf("BT audio: Off request dropped - queue full\n");	//pData zwolniła już kolejka (i2cQueue4DynamicData::QueueSend przy błędzie)
+        pPrintf->feedPrintf("BT audio: Off request dropped - queue full");	//pData zwolniła już kolejka (i2cQueue4DynamicData::QueueSend przy błędzie)
         return pdFALSE;
     }
     return pdTRUE;
@@ -354,13 +355,13 @@ esp_err_t bt_audio_sink::i2sHighImpedanceDisable(void)
     esp_err_t retVal = gpio_config(&io_conf);
     if (retVal == ESP_OK)
     {
-        printf("I2S pins high impedance mode had been deinitialized.\n");
+        pPrintf->feedPrintf("I2S pins high impedance mode had been deinitialized.");
         this->setI2sPinsState(highZdisabled);
         //bt_audio_sink::sendToMasterI2sPinsState(highZdisabled);
     }
     else
     {
-        printf("PROBLEM with I2S pins high impedance mode deinitialization.\n");
+        pPrintf->feedPrintf("PROBLEM with I2S pins high impedance mode deinitialization.");
         assert(!ESP_OK);
     }
     return retVal;
@@ -384,7 +385,11 @@ void bt_audio_sink::btAudioDeviceOn(void){
         assert(this->i2s);
         this->a2dp_sink = new (std::nothrow) BluetoothA2DPSinkExt(*i2s);	//jak wyżej - a2dp_sink używany od razu niżej
         assert(this->a2dp_sink);
+#if BLUETOOTH_AUTO_RECONNECTION_WITH_MOBILE
         this->a2dp_sink->set_auto_reconnect(true);	//podczas On: łączy z ostatnim telefonem przy start() i ponawia przy zerwaniu łącza; Off (end()) wyłącza auto-reconnect
+#else
+        this->a2dp_sink->set_auto_reconnect(false);	//radio NIE łączy się samo z telefonem: tylko czeka (connectable/discoverable) na połączenie z telefonu (przełącznik w bt_audio.h)
+#endif
         this->a2dp_sink->set_on_connection_state_changed(onConnCallback);
         //this->a2dp_sink->set_on_audio_state_changed_post(onAudioStateCallback); //nie potrzebuję w mojej aplikacji
         this->a2dp_sink->set_avrc_rn_playstatus_callback(onAVRCPlayStatusCallback);
@@ -402,10 +407,12 @@ void bt_audio_sink::btAudioDeviceOn(void){
     this->i2s->begin(cfg);
     this->setI2sPinsState(i2sConfigured);			//dopiero po begin(cfg)
     //bt_audio_sink::sendToMasterI2sPinsState(i2sConfigured);
+#if BLUETOOTH_AUTO_RECONNECTION_WITH_MOBILE
     static const esp_bd_addr_t noAddress = {};
     if (memcmp(this->btConnectionState.peerAddress, noAddress, ESP_BD_ADDR_LEN) != 0){	//znany ostatni telefon (zapamiętany przy CONNECTED)
         this->a2dp_sink->restoreLastConnection(this->btConnectionState.peerAddress);	//end(false) w Off wyczyścił adres w NVS - bez tego brak auto-reconnect po Off -> On
     }
+#endif
     this->a2dp_sink->start(BT_AUDIO_NAME);	//po end(false) biblioteka pozwala na ponowny start
     this->btConnectionState.btAudioDeviceOn_Off = true;
     this->sendToMasterDeviceOnOffState();	//wysyła btAudioDeviceOn_Off == true (BT_AUDIO_DEVICE_ON)

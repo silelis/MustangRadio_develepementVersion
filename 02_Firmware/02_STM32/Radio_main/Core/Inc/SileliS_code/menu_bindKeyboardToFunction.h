@@ -12,7 +12,7 @@
 #include "comunicationStructures.h"
 #include <string.h>
 #include <SileliS_code/menu_bindKeyboardToFunction_buttonDefinitions.h>
-#include "SileliS_code/myPrintfTask.h"
+#include "myPrintfTask/myPrintfTask.h"
 
 struct _execute_t {
 	keyboardUnion buttonSequence;			//kod klawisza wywołujący funkcję

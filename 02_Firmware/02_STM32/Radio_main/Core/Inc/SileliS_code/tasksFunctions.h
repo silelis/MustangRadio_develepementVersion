@@ -25,7 +25,7 @@
 #include "i2c.h"
 //#include <cstring>
 #include "semphr.h"
-#include "SileliS_code/myPrintfTask.h"
+#include "myPrintfTask/myPrintfTask.h"
 //#include "SileliS_code/keyboardToFunction.h"
 
 //void initTaskFunctions(void);

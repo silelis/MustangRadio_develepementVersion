@@ -40,7 +40,7 @@ CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
 # I2C slave ISR w IRAM - przerwanie obsługiwane także w czasie operacji na flash (BT, NVS); bez tego STM32 dostawał BERR/NACK przy On/Off BT (KONTEKST_I2C.md)
 CONFIG_I2C_ISR_IRAM_SAFE=y
 
-# konsola 921600 - printf ~8x krótszy (logi DIAG / BT nie blokują tasków I2C; led3 przy starcie na BT, KONTEKST_BLUETOOTH.md)
+# prędkość konsoli - ta sama wartość co w init_uart() (app_main.cpp); logi przez task printujący (KONTEKST_ESP32_PRINTF.md)
 # prędkość konsoli da się zmienić tylko w trybie custom (UART0, TX GPIO1, RX GPIO3 - jak default)
 CONFIG_ESP_CONSOLE_UART_CUSTOM=y
-CONFIG_ESP_CONSOLE_UART_BAUDRATE=921600
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200

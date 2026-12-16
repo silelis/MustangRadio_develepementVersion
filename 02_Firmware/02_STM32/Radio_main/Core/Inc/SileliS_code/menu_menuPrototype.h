@@ -9,7 +9,7 @@
 #define INC_SILELIS_CODE_MENU_MENUPROTOTYPE_H_
 
 #include <SileliS_code/menu_bindKeyboardToFunction.h>
-#include "SileliS_code/myPrintfTask.h"
+#include "myPrintfTask/myPrintfTask.h"
 #include "comunicationStructures.h"
 
 class menuPrototype: protected bindKeyboardToFunction {
