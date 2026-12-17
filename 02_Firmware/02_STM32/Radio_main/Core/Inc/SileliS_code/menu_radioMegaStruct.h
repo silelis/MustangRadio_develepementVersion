@@ -52,6 +52,46 @@ struct btAudioState {	//stan BT odebrany z ESP32 (ramki I2C_COMMAND_GROUP_BTAUDI
 	bt_onAVRCPlayStatusCallback onAVRCPlayStatusCallbackStates;	//BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS -stan odtwarzania
 };
 
+typedef enum {
+    ANTENA_FM_AM = 0,
+	ANTENA_DAB,
+	ANTENA_COUNT // Automatycznie daje 2
+} AntenaPowerSupply_t;
+
+struct antenaPowerSupply{
+	GPIO_TypeDef *port;
+	uint16_t pin;
+	bool isPowered = false;
+};
+
+
+typedef enum {
+    MEDIA_USB = 0,
+	MEDIA_SD,
+	MEDIA_COUNT // Automatycznie daje 2
+} MediaSource_t;
+
+struct storageMedia {
+    //FATFS fs;					//wymaga plików nagfłowkowych
+    char path[4];
+    char label[34];
+    //DWORD serialNumber;		//wymaga plików nagfłowkowych
+    uint8_t isMounted;
+
+    //skanowanie po indekcie (metoda leniwego przeszukiwania katalogów zawierjących jakiś plik
+    uint16_t totalAudioDirs=0;    // Całkowita liczba katalogów (obliczona raz przy starcie)
+    uint16_t currentDirIndex=0;   // Aktualnie wybrany indeks (0 .. totalAudioDirs - 1)
+};
+
+
+struct audioFilesPlayer{
+	static const uint8_t supportedFilesCount = 3;
+	const char supportedFiles[supportedFilesCount][4] = {"mp3", "aac", "wav"};
+	storageMedia storage[MediaSource_t::MEDIA_COUNT];
+	//FIL currentFile;			//wymaga plików nagfłowkowych
+	//DIR dir;					//wymaga plików nagfłowkowych
+};
+
 struct radioMegaStruct {
 //	_execute_t ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE];
 
@@ -88,21 +128,17 @@ struct radioMegaStruct {
 				struct {
 					GPIO_TypeDef *port;
 					uint16_t pin;
-					bool activeAntena;
-				} activeAntena;
-
-				struct {
-					GPIO_TypeDef *port;
-					uint16_t pin;
 				} switchAntena;
 			} antena;
 		} radioTuner;
 
+		audioFilesPlayer mp3Player;
 		btAudioState bluetooth;	//stan BT: parser (esp32BtControl::processReceivedData) + obiekt esp32BtControl (konstruktor, menu BT)
 	} audioDevices;
 
 	struct {
 
+		antenaPowerSupply antena[AntenaPowerSupply_t::ANTENA_COUNT];
 	} peripheryDevices;
 };
 
