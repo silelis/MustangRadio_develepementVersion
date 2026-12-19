@@ -9,6 +9,7 @@
 #define INC_SILELIS_CODE_MENU_RADIOMEGASTRUCT_H_
 #include <SileliS_code/menu_bindKeyboardToFunction.h>
 #include "comunicationStructures.h"
+#include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::btAudioState - stan BT
 
 /*
  Radio FM (Frequency Modulation)
@@ -43,13 +44,6 @@ struct FM_AM_parameters {
 	uint32_t maxFreq;
 	uint32_t stepFreq;
 	uint32_t currentFreq;
-};
-
-struct btAudioState {	//stan BT odebrany z ESP32 (ramki I2C_COMMAND_GROUP_BTAUDIO); piszą WYŁĄCZNIE esp32BtControl::processReceivedData (parser) i setDeviceOnOff(OFF) (highZdisabled); czytać przez gettery esp32BtControl
-	bool btAudioDeviceOn_Off;									//BT_SUBCOMMAND_STATE_DEVICE_ON_OFF -BT_AUDIO_DEVICE_ON / BT_AUDIO_DEVICE_OFF
-	i2sPinStates highZstateState;								//BT_SUBCOMMAND_STATE_I2S_PINS -przełączenie DAC na inne źródło dopiero przy highZenabled
-	bt_onConnCallbackStats onConnCallbackStates;				//BT_SUBCOMMAND_STATE_CONNECTION -stan połączenia z telefonem
-	bt_onAVRCPlayStatusCallback onAVRCPlayStatusCallbackStates;	//BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS -stan odtwarzania
 };
 
 typedef enum {
@@ -133,7 +127,7 @@ struct radioMegaStruct {
 		} radioTuner;
 
 		audioFilesPlayer mp3Player;
-		btAudioState bluetooth;	//stan BT: parser (esp32BtControl::processReceivedData) + obiekt esp32BtControl (konstruktor, menu BT)
+		esp32BtControl::btAudioState bluetooth;	//stan BT: parser (esp32BtControl::processReceivedData) + obiekt esp32BtControl (konstruktor, menu BT)
 	} audioDevices;
 
 	struct {

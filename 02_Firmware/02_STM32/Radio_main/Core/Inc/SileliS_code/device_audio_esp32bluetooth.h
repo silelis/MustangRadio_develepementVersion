@@ -8,7 +8,6 @@
 #ifndef INC_SILELIS_CODE_DEVICE_AUDIO_ESP32BLUETOOTH_H_
 #define INC_SILELIS_CODE_DEVICE_AUDIO_ESP32BLUETOOTH_H_
 
-#include <SileliS_code/menu_radioMegaStruct.h>
 #include "comunicationProtocol.h"
 #include "i2c_slave_master_queueClass.h"
 
@@ -24,6 +23,13 @@
 //              asynchronicznie: parser -> processReceivedData() -> struktura -> is...().
 class esp32BtControl {
 public:
+	struct btAudioState {	//stan BT odebrany z ESP32 (ramki I2C_COMMAND_GROUP_BTAUDIO); piszą WYŁĄCZNIE esp32BtControl::processReceivedData (parser) i setDeviceOnOff(OFF) (highZdisabled); czytać przez gettery esp32BtControl
+		bool btAudioDeviceOn_Off;									//BT_SUBCOMMAND_STATE_DEVICE_ON_OFF -BT_AUDIO_DEVICE_ON / BT_AUDIO_DEVICE_OFF
+		i2sPinStates highZstateState;								//BT_SUBCOMMAND_STATE_I2S_PINS -przełączenie DAC na inne źródło dopiero przy highZenabled
+		bt_onConnCallbackStats onConnCallbackStates;				//BT_SUBCOMMAND_STATE_CONNECTION -stan połączenia z telefonem
+		bt_onAVRCPlayStatusCallback onAVRCPlayStatusCallbackStates;	//BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS -stan odtwarzania
+	};
+
 	esp32BtControl(btAudioState *btAudioStateData, i2cQueue4DynamicData *MasterTransmitToSlave_DataQueue);	//btAudioStateData - radioStruct.audioDevices.bluetooth; kolejka TX do ESP32 - pi2cMaster->getTransmitQueue()
 	virtual ~esp32BtControl();
 
