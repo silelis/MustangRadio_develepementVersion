@@ -36,6 +36,9 @@
 2. Co zapisywać i kiedy (power off, zmiana ustawienia z opóźnieniem, oba).
 3. Format komendy `I2C_COMMAND_GROUP_NVS` (podkomendy, potwierdzenie zapisu – STM32 czeka na nie w `radioPowerOff()` zamiast stałego czasu).
 4. Reset do ustawień fabrycznych: co dokładnie kasuje (24C16, NVS ESP32 – czy także parowanie BT i kalibrację silnika), czy z potwierdzeniem użytkownika, co po resecie (restart radia?).
+5. **Menu konfiguracji przy pierwszym uruchomieniu (pomysł użytkownika 2026-12-21, do rozwiązania później):** gdy NVS ESP32 jest pusty (brak konfiguracji – np. przywrócony `NVS_KEY_IS_INITIALISED`), menu dostaje dodatkowe „fikcyjne” pozycje konfiguracyjne (robocze nazwy: strefa FM, pozycjonowanie wskazówki do prawej, pozycjonowanie do lewej …). Po zapisaniu ustawień do NVS – restart urządzenia; przy kolejnych startach tych pozycji już nie ma.
+   - Do ustalenia: skąd STM32 wie, że NVS jest pusty (odpowiedź ESP32 przez `I2C_COMMAND_GROUP_NVS`?), co zapisuje (strefa FM, zakres wskazówki – dziś `NVS_KEY_MOTOR_BEGIN_OFFSET` / `_END_OFFSET`), czy reset fabryczny (pkt 4) przywraca to menu; czy dzisiejsze peryferia „Tip calibration Left / Right” (`menu_radioMenu.cpp:116-121`) to część tej konfiguracji.
+   - Menu: enum urządzeń z zakresami wartości na grupę (konfiguracja / audio / peryferia) – opis w `KONTEKST_MP3.md` 9.0 pkt 1 (lista konfiguracji budowana tylko przy pustym NVS).
 
 ---
 
