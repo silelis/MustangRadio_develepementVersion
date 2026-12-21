@@ -25,7 +25,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "SileliS_code/tasksFunctions_rtos_stackOverflowHook.h"	//stackOverflowHandler - obsluga przepelnienia stosu taska
+#include "usart.h"	//huart1 - UART logow (komunikat o przepelnieniu stosu)
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -51,7 +52,7 @@
 osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 
@@ -72,9 +73,7 @@ void vApplicationMallocFailedHook(void);
 /* USER CODE BEGIN 4 */
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
 {
-   /* Run time stack overflow checking is performed if
-   configCHECK_FOR_STACK_OVERFLOW is defined to 1 or 2. This hook function is
-   called if a stack overflow is detected. */
+	stackOverflowHandler(xTask, (char*) pcTaskName, &huart1);	//stop + nazwa taska na UART logow (opis: tasksFunctions_rtos_stackOverflowHook.h)
 }
 /* USER CODE END 4 */
 
