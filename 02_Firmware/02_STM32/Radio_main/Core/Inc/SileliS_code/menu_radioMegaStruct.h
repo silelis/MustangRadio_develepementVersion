@@ -10,7 +10,7 @@
 #include <SileliS_code/menu_bindKeyboardToFunction.h>
 #include "comunicationStructures.h"
 #include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::btAudioState - stan BT
-#include <SileliS_code/device_fatfs.h>	//MediaSource_t, storageMedia, FIL, DIR - pliki audio na USB / SD
+#include <SileliS_code/device_fatfs.h>	//fatfsMedia::storageMedia, supportedAudioFiles - nośniki USB / SD
 
 /*
  Radio FM (Frequency Modulation)
@@ -60,12 +60,9 @@ struct antenaPowerSupply{
 };
 
 
-struct audioFilesPlayer{
-	static const uint8_t supportedFilesCount = 3;
-	const char supportedFiles[supportedFilesCount][4] = {"mp3", "aac", "wav"};
-	storageMedia storage[MediaSource_t::MEDIA_COUNT];
-	FIL currentFile;
-	DIR dir;
+struct audioFilesMedia{	//podgląd nośników USB / SD (tylko odczyt, np. menu / debugger); nazwa audioFilesPlayer - klasa odtwarzacza (KONTEKST_MP3.md 9.2 B)
+	const fatfsMedia::storageMedia *pStorage[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//dane nośników - ustawiane w konstruktorze fatfsMedia; indeks fatfsMedia::MEDIA_USB / MEDIA_SD
+	const char (*pSupportedFiles)[fatfsMedia::supportedAudioFiles::count][5] = &fatfsMedia::supportedAudioFiles::extension;	//lista obsługiwanych rozszerzeń (statyczna w fatfsMedia)
 };
 
 struct radioMegaStruct {
@@ -108,7 +105,7 @@ struct radioMegaStruct {
 			} antena;
 		} radioTuner;
 
-		audioFilesPlayer mp3Player;
+		audioFilesMedia mp3Player;
 		esp32BtControl::btAudioState bluetooth;	//stan BT: parser (esp32BtControl::processReceivedData) + obiekt esp32BtControl (konstruktor, menu BT)
 	} audioDevices;
 

@@ -8504,7 +8504,7 @@
 	)
 	(text "C10 i C11 są niepotrzebne\nprzy tym krysztale.\nWylutować je z PCB\n\n2026-09-23 Nie wiem skąd to się wziłęo do\nweryfikacji czy wl;utowałem, ale kondensatory\nsą potrzebne."
 		(exclude_from_sim no)
-		(at 77.216 140.208 0)
+		(at 117.094 123.952 0)
 		(effects
 			(font
 				(size 2.5 2.5)
@@ -8563,6 +8563,28 @@
 			(justify left bottom)
 		)
 		(uuid "1112c84f-cbdb-4a19-8e7f-8f503f039893")
+	)
+	(text "TVS - lepszy 2x USBLC6-4SC6 dla SDIO"
+		(exclude_from_sim no)
+		(at 254.508 273.812 0)
+		(effects
+			(font
+				(size 2.159 2.159)
+				(color 255 0 38 1)
+			)
+		)
+		(uuid "388b2755-bfca-48eb-a208-18113f4e26ed")
+	)
+	(text "Docelowo dac kartę SD z pinem SD detect, aby go można było podciągnąć."
+		(exclude_from_sim no)
+		(at 272.796 288.798 0)
+		(effects
+			(font
+				(size 2.159 2.159)
+				(color 255 0 38 1)
+			)
+		)
+		(uuid "50cd6ac8-4e88-4aa6-857c-86617e7238c7")
 	)
 	(text "C10 i C11 są niepotrzebne\nprzy tym krysztale.\nWylutować je z PCB\n\n2026-09-23 Sprawdzic w datasheet stm32,\nale tutaj mam bład."
 		(exclude_from_sim no)
@@ -8679,6 +8701,17 @@
 			)
 		)
 		(uuid "e286da2d-cfeb-4346-9003-48a7bbf50998")
+	)
+	(text "TVS - lepszy USBLC6-4SC6 dla USB"
+		(exclude_from_sim no)
+		(at 130.302 269.748 0)
+		(effects
+			(font
+				(size 2.159 2.159)
+				(color 255 0 38 1)
+			)
+		)
+		(uuid "f0ea3033-266c-48de-a064-cd2d7bdc2980")
 	)
 	(text_box "SILENT DISCO CIRCUIT\nNot applicable in final\nhardware.\nFor software developement\npurpousesd only.\n\n\nI don't want to wake\nthe children. :-)"
 		(exclude_from_sim no)

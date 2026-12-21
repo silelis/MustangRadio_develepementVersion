@@ -10,41 +10,80 @@
 
 #include "fatfs.h"		//ff.h, ff_gen_drv.h, sd_diskio.h, usbh_diskio.h + ścieżki/obiekty dysków SD i USB (CubeMX)
 #include "usb_host.h"	//ApplicationTypeDef / Appli_state - stan hosta USB (pendrive gotowy do zamontowania)
+#include "hwConfigFile.h"	//MEDIA_DETECT_PERIOD_MS, MEDIA_DETECT_DEBOUNCE_MS
+#include <stdint.h>
 
-typedef enum {
-    MEDIA_USB = 0,
-	MEDIA_SD,
-	MEDIA_COUNT // Automatycznie daje 2
-} MediaSource_t;
+/********************************************************************
+ * fatfsMedia - nośnik z systemem plików FatFs, klasa bazowa dla USB
+ * (pendrive) i SD (karta). Pochodne różnią się tylko wykrywaniem
+ * nośnika (isMediaPresent). Obiekty statyczne tworzone przy starcie
+ * radia - initTaskFunctions() (tasksFunctions.cpp); odtwarzacz
+ * (audioFilesPlayer, menu USB / SD) dostaje referencję, nie tworzy ich.
+ * Dane nośnika (storageMedia) - podgląd tylko do odczytu:
+ * radioStruct.audioDevices.mp3Player.pStorage[] (jak pExecutableButtonsArray).
+ * Krok 1 (KONTEKST_MP3.md 9.4): wykrywanie (NO_MEDIA / INSERTED / ERROR)
+ * i czyszczenie danych; montowanie, skanowanie, punkt wznowienia - kolejne kroki.
+ *******************************************************************/
+class fatfsMedia {
+public:
+	enum mediaSource_t : uint8_t {
+		MEDIA_USB = 0,
+		MEDIA_SD,
+		MEDIA_COUNT
+	};
+	enum mediaState_t : uint8_t {
+		MEDIA_STATE_NO_MEDIA = 0,	//brak nośnika
+		MEDIA_STATE_INSERTED,		//nośnik wykryty (USB podłączone / karta włożona), jeszcze niezamontowany
+		MEDIA_STATE_MOUNTED,		//f_mount OK, katalogi jeszcze nieprzeskanowane
+		MEDIA_STATE_SCANNING,		//task skanujący w trakcie liczenia katalogów / plików
+		MEDIA_STATE_SCANNED,		//totalAudioDirs policzone - można wybierać katalogi po indeksie
+		MEDIA_STATE_REMOVED,		//wyjęty bez odmontowania - do sprzątnięcia (zatrzymać odtwarzanie, f_mount(NULL)), punkt wznowienia zachowany
+		MEDIA_STATE_ERROR			//nośnik obecny, ale błąd FatFs (lastIoError)
+	};
+	struct storageMedia {	//dane nośnika - podgląd tylko do odczytu: radioStruct.audioDevices.mp3Player.pStorage[]; zapis tylko klasa
+		volatile mediaState_t state = MEDIA_STATE_NO_MEDIA;	//zapis tylko mediaDetectTask, odczyt dowolny task
+		volatile FRESULT lastIoError = FR_OK;	//ostatni błąd f_read / f_write / f_opendir... zgłoszony przez reportIoError(); obsługuje mediaDetectTask
+		//kolejne pola w następnych krokach: label, serialNumber (krok 2), totalAudioDirs, currentDirPath, totalFilesInDir (krok 4), resumePoint_t
+	};
+	struct supportedAudioFiles {	//wspólna dla wszystkich nośników - skanowanie i wybór dekodera; podgląd: radioStruct.audioDevices.mp3Player.pSupportedFiles
+		static const uint8_t count = 3;
+		static const char extension[count][5];	//rozszerzenia bez kropki; [5] - zmieszczą się "flac", "opus" (KONTEKST_MP3.md 9.5); lista rośnie z dekoderami
+	};
 
-typedef enum {
-	MEDIA_STATE_NO_MEDIA = 0,	//brak nośnika
-	MEDIA_STATE_INSERTED,		//nośnik wykryty (USB podłączone / karta włożona), jeszcze niezamontowany
-	MEDIA_STATE_MOUNTED,		//f_mount OK, katalogi jeszcze nieprzeskanowane
-	MEDIA_STATE_SCANNED,		//totalAudioDirs policzone - można wybierać katalogi po indeksie
-	MEDIA_STATE_REMOVED,		//wyjęty bez odmontowania - do sprzątnięcia (zatrzymać odtwarzanie, f_mount(NULL)), pozycja i serialNumber zachowane do wznowienia
-	MEDIA_STATE_ERROR			//błąd FatFs - szczegóły w lastError
-} mediaState_t;
+	fatfsMedia(mediaSource_t source, const char *name);	//wpisuje &data do radioStruct.audioDevices.mp3Player.pStorage[source]
+	virtual ~fatfsMedia() = default;
+	virtual bool isMediaPresent(void) = 0;	//true = nośnik obecny (wołać tylko z mediaDetectTask - SD ma stan eliminacji drgań)
+	bool detectChange(void);				//obecność + zgłoszone błędy -> aktualizacja stanu / czyszczenie; true = zmiana stanu
+	void reportIoError(FRESULT result);		//zgłoszenie wyniku operacji FatFs (dowolny task); != FR_OK -> obsłuży mediaDetectTask
+	mediaState_t getState(void) const { return data.state; }
+	FRESULT getLastIoError(void) const { return data.lastIoError; }
+	mediaSource_t getSource(void) const { return source; }
+	const char *getName(void) const { return name; }
+	const char *getStateName(void) const;	//nazwa stanu do logów
 
-struct storageMedia {
-    FATFS fs;
-	TCHAR path[4];
-    char label[34];
+private:
+	void clearData(void);	//czyszczenie danych nośnika po wyjęciu (krok 2: + f_mount(NULL); punkt wznowienia zostaje)
 
-    DWORD serialNumber;
-    mediaState_t state = MEDIA_STATE_NO_MEDIA;
-    FRESULT lastError = FR_OK;	//ostatni błąd FatFs (diagnostyka / wyświetlenie)
+	const mediaSource_t source;
+	const char *const name;			//do logów: "USB" / "SD"
+	storageMedia data;
+};
 
-    //skanowanie po indekcie (metoda leniwego przeszukiwania katalogów zawierjących jakiś plik
-    //kolejność fizyczna na nośniku (f_readdir), bez sortowania - indeks stały dopóki nośnik się nie zmieni
-    static const uint8_t maxScanDepth = 8;	//maksymalne zagłębienie katalogów przy skanowaniu (rekurencja - stos taska)
-    uint16_t totalAudioDirs=0;    // Całkowita liczba katalogów (obliczona raz przy starcie)
-    uint16_t currentDirIndex=0;   // Aktualnie wybrany indeks (0 .. totalAudioDirs - 1)
-    char currentDirPath[256];     // Pełna ścieżka wybranego katalogu, np. "0:/Muzyka/Rock" (_FS_RPATH 0 - brak f_chdir)
+class usbMedia : public fatfsMedia {
+public:
+	usbMedia(void);
+	bool isMediaPresent(void) override;	//Appli_state == APPLICATION_READY (pendrive wyenumerowany, klasa MSC gotowa)
+};
 
-    //skanowanie po indeksie wewnątrz wybranego katalogu
-    uint16_t totalFilesInDir=0;   // Liczba obsługiwanych plików w currentDirPath
-    uint16_t currentFileIndex=0;  // Aktualny plik (0 .. totalFilesInDir - 1)
+class sdCardMedia : public fatfsMedia {
+public:
+	sdCardMedia(void);
+	bool isMediaPresent(void) override;	//pin SDIO_CardDetect (BSP_SD_IsDetected) + eliminacja drgań styków
+private:
+	static const uint8_t debounceSamples = MEDIA_DETECT_DEBOUNCE_MS / MEDIA_DETECT_PERIOD_MS;	//tyle kolejnych jednakowych odczytów zmienia stan (500 / 250 = 2)
+	static_assert(debounceSamples >= 1, "MEDIA_DETECT_DEBOUNCE_MS musi byc >= MEDIA_DETECT_PERIOD_MS");
+	bool stablePresent = false;
+	uint8_t changeCounter = 0;
 };
 
 #endif /* INC_SILELIS_CODE_DEVICE_FATFS_H_ */

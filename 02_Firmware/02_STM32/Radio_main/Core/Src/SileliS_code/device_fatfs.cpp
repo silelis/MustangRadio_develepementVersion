@@ -5,3 +5,198 @@
  * (opis: device_fatfs.h).
  */
 #include <SileliS_code/device_fatfs.h>
+#include <SileliS_code/menu_radioMegaStruct.h>	//radioStruct - podgląd danych nośnika (pStorage)
+
+extern "C" ApplicationTypeDef Appli_state;	//usb_host.c - stan hosta USB (ustawiany w USBH_UserProcess, task USB); brak deklaracji w usb_host.h
+extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośnika (pStorage[])
+
+const char fatfsMedia::supportedAudioFiles::extension[fatfsMedia::supportedAudioFiles::count][5] = {"mp3", "aac", "wav"};
+
+/********************************************************************
+ * @brief  Konstruktor nośnika: zapamiętuje źródło i nazwę, podpina
+ * 			podgląd danych w radioStruct
+ *
+ * @param  [source] [mediaSource_t] MEDIA_USB / MEDIA_SD - indeks w
+ * 			radioStruct.audioDevices.mp3Player.pStorage[]
+ * @param  [name] [const char*] nazwa do logów ("USB" / "SD"),
+ * 			literał (wskaźnik zapamiętywany, nie kopia)
+ *
+ * @return NONE
+ *
+ * @note   Jak radioMenu / pExecutableButtonsArray: dane w klasie,
+ * 			radioStruct tylko odczyt. Obiekty static w initTaskFunctions()
+ * 			- radioStruct (globalny) istnieje już przy wywołaniu.
+ *******************************************************************/
+fatfsMedia::fatfsMedia(mediaSource_t source, const char *name) :
+		source(source), name(name) {
+	radioStruct.audioDevices.mp3Player.pStorage[source] = &data;	//podgląd w radioStruct (tylko odczyt) - jak radioMenu / pExecutableButtonsArray
+}
+
+/********************************************************************
+ * @brief  Wykrycie włożenia / wyjęcia nośnika i obsługa zgłoszonych
+ * 			błędów FatFs
+ *
+ * Brak nośnika -> clearData() (czyszczenie, także błędu). Nośnik
+ * obecny: z NO_MEDIA -> INSERTED; zgłoszony błąd (lastIoError) ->
+ * MEDIA_STATE_ERROR. Wyjęcie zwykle daje najpierw błąd f_read, potem
+ * zmianę pinu - błąd czyszczony przy wyjęciu.
+ *
+ * @param  NONE
+ *
+ * @return [bool]
+ * @retval [true] stan się zmienił
+ * @retval [false] bez zmiany
+ *
+ * @note   Wołać tylko z mediaDetectTask (co MEDIA_DETECT_PERIOD_MS).
+ * 			Krok 2: ERROR -> próba ponownego montowania; wyjęcie
+ * 			zamontowanego -> REMOVED + zatrzymanie użytkowników nośnika.
+ *******************************************************************/
+bool fatfsMedia::detectChange(void) {
+	if (!isMediaPresent()) {
+		if (data.state != MEDIA_STATE_NO_MEDIA) {
+			clearData();
+			return true;
+		}
+		return false;
+	}
+	if (data.state == MEDIA_STATE_NO_MEDIA) {
+		data.state = MEDIA_STATE_INSERTED;
+		return true;
+	}
+	if ((data.lastIoError != FR_OK) && (data.state != MEDIA_STATE_ERROR)) {
+		data.state = MEDIA_STATE_ERROR;
+		return true;
+	}
+	return false;
+}
+
+/********************************************************************
+ * @brief  Zgłoszenie wyniku operacji FatFs na tym nośniku
+ *
+ * @param  [result] [FRESULT] wynik f_read / f_write / f_opendir...
+ * 			FR_OK - nic nie robi
+ *
+ * @return NONE
+ *
+ * @note   Dowolny task (zapis 4 B - atomowy). Zostaje ostatni błąd;
+ * 			obsługa w mediaDetectTask (detectChange).
+ *******************************************************************/
+void fatfsMedia::reportIoError(FRESULT result) {
+	if (result != FR_OK) {
+		data.lastIoError = result;
+	}
+}
+
+/********************************************************************
+ * @brief  Nazwa bieżącego stanu nośnika do logów
+ *
+ * @param  NONE
+ *
+ * @return [const char*] literał, np. "inserted", "error";
+ * 			"unknown" dla wartości spoza mediaState_t
+ *
+ * @note   Dowolny task (tylko odczyt stanu).
+ *******************************************************************/
+const char *fatfsMedia::getStateName(void) const {
+	switch (data.state) {
+	case MEDIA_STATE_NO_MEDIA:	return "no media";
+	case MEDIA_STATE_INSERTED:	return "inserted";
+	case MEDIA_STATE_MOUNTED:	return "mounted";
+	case MEDIA_STATE_SCANNING:	return "scanning";
+	case MEDIA_STATE_SCANNED:	return "scanned";
+	case MEDIA_STATE_REMOVED:	return "removed";
+	case MEDIA_STATE_ERROR:		return "error";
+	default:					return "unknown";
+	}
+}
+
+/********************************************************************
+ * @brief  Czyszczenie danych nośnika po wyjęciu
+ *
+ * Kasuje zgłoszony błąd FatFs i ustawia stan MEDIA_STATE_NO_MEDIA.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Prywatna - woła tylko detectChange() (mediaDetectTask).
+ * 			Krok 2: + zatrzymanie użytkowników nośnika, f_mount(NULL),
+ * 			pola skanowania; punkt wznowienia (resumePoint_t) zostaje.
+ *******************************************************************/
+void fatfsMedia::clearData(void) {
+	data.lastIoError = FR_OK;
+	data.state = MEDIA_STATE_NO_MEDIA;
+}
+
+/********************************************************************
+ * @brief  Konstruktor nośnika USB (pendrive, USB Host MSC)
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Obiekt static w initTaskFunctions() - jeden na radio.
+ *******************************************************************/
+usbMedia::usbMedia(void) :
+		fatfsMedia(MEDIA_USB, "USB") {
+}
+
+/********************************************************************
+ * @brief  Obecność pendrive'a
+ *
+ * @param  NONE
+ *
+ * @return [bool]
+ * @retval [true] Appli_state == APPLICATION_READY (pendrive
+ * 			wyenumerowany, klasa MSC gotowa do montowania)
+ * @retval [false] brak urządzenia albo enumeracja w toku
+ *
+ * @note   Appli_state ustawia USBH_UserProcess (usb_host.c, task USB);
+ * 			tu tylko odczyt. Bez eliminacji drgań - stos USB sam
+ * 			obsługuje podłączanie / odłączanie.
+ *******************************************************************/
+bool usbMedia::isMediaPresent(void) {
+	return (Appli_state == APPLICATION_READY);
+}
+
+/********************************************************************
+ * @brief  Konstruktor nośnika SD (karta microSD, SDMMC1)
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Obiekt static w initTaskFunctions() - jeden na radio.
+ *******************************************************************/
+sdCardMedia::sdCardMedia(void) :
+		fatfsMedia(MEDIA_SD, "SD") {
+}
+
+/********************************************************************
+ * @brief  Obecność karty SD - pin detekcji z eliminacją drgań styków
+ *
+ * Stan zmienia się dopiero po debounceSamples kolejnych jednakowych
+ * odczytach pinu (MEDIA_DETECT_DEBOUNCE_MS / MEDIA_DETECT_PERIOD_MS).
+ *
+ * @param  NONE
+ *
+ * @return [bool]
+ * @retval [true] karta włożona (stan ustalony)
+ * @retval [false] brak karty (stan ustalony)
+ *
+ * @note   Pin SDIO_CardDetect (PC5) przez BSP_SD_IsDetected()
+ * 			(fatfs_platform.c): karta = stan niski. Ma stan
+ * 			(stablePresent, changeCounter) - wołać tylko z mediaDetectTask.
+ *******************************************************************/
+bool sdCardMedia::isMediaPresent(void) {
+	bool rawPresent = (BSP_SD_IsDetected() == SD_PRESENT);	//pin SDIO_CardDetect (PC5, fatfs_platform.c): karta = stan niski
+	if (rawPresent != stablePresent) {
+		if (++changeCounter >= debounceSamples) {
+			stablePresent = rawPresent;
+			changeCounter = 0;
+		}
+	} else {
+		changeCounter = 0;
+	}
+	return stablePresent;
+}

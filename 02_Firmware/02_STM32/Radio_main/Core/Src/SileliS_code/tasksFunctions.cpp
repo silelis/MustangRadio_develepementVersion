@@ -26,6 +26,8 @@ static TaskHandle_t taskHandle_i2cMasterParseReceivedData = nullptr;//uchwyt tas
 static TaskHandle_t taskHandle_manageTheRadioManue = nullptr;//uchwyt do taska przetwarzajacego dane z klawiatury i przekazującego go go radioMenu
 static TaskHandle_t taskHandle_PrintfTask = nullptr;//uchwyt do taska kontrolujący wyświetlaniekomunikatów na uart
 static TaskHandle_t taskHandle_i2cLinkSupervisor = nullptr;	//uchwyt taska nadzoru łącza z ESP32 (DOWN -> SYNC, UP -> KEEPALIVE)
+static TaskHandle_t taskHandle_mediaDetect = nullptr;	//uchwyt taska wykrywania nośników USB / SD
+static fatfsMedia *pMediaDevices[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//obiekty nośników USB / SD (metody) - dla mediaDetectTask; dane do odczytu: radioStruct.audioDevices.mp3Player.pStorage[]
 
 i2cMaster *pi2cMaster = nullptr; //wsyaźnik do obiektu służącego do komunikacji stm32 po i2c jako master
 static esp32_i2cComunicationDriver *pESP32 = nullptr; //wsyaźnik do obiektu obsługującego komunikację z ESP32
@@ -241,6 +243,35 @@ static void i2cLinkSupervisor(void *pNothing) {
 }
 
 /********************************************************************
+ * @brief  Task wykrywania nośników USB / SD ("mediaDetect")
+ *
+ * Co MEDIA_DETECT_PERIOD_MS sprawdza oba nośniki (obecność + błędy
+ * FatFs zgłoszone przez reportIoError); przy zmianie stanu: log +
+ * led3RefreshToRadioMenu() (dioda "Media In" bieżącego urządzenia).
+ * Krok 1 - bez montowania (KONTEKST_MP3.md 9.4).
+ *
+ * @param  [pNothing] [void*] nieużywany
+ *
+ * @return NONE (task nie kończy się)
+ *
+ * @note   Tworzony po radioMenu (led3RefreshToRadioMenu -> kolejka menu)
+ * 			i po obiektach nośników (pMediaDevices) - initTaskFunctions().
+ *******************************************************************/
+static void mediaDetectTask(void *pNothing) {
+	while (1) {
+		for (uint8_t i = 0; i < fatfsMedia::MEDIA_COUNT; i++) {
+			fatfsMedia *pMedia = pMediaDevices[i];
+			if (pMedia->detectChange()) {
+				pPrintf->feedPrintf("%s: %s (FatFs error: %d)", pMedia->getName(),
+						pMedia->getStateName(), (int) pMedia->getLastIoError());
+				parserFunction::led3RefreshToRadioMenu();
+			}
+		}
+		vTaskDelay(pdMS_TO_TICKS(MEDIA_DETECT_PERIOD_MS));
+	}
+}
+
+/********************************************************************
  * @brief  Stan łącza z ESP32 dla modułów spoza tasksFunctions.cpp
  *
  * Wskaźnik pESP32Link zostaje prywatny (static) - inne moduły pytają
@@ -296,6 +327,13 @@ static void initTaskFunctions(void) {
 	configASSERT(taskCreated == pdPASS);
 	//tworzy task timeoutu kontrolującego moment wyjścia z menu periphery (gdy radio jest w tym menu, a klawisze nie są używane)
 	taskCreated = xTaskCreate(peripheryMenuTimeoutFunction, "periTimeout", 2*128, pRadioMenu, tskIDLE_PRIORITY, &pRadioMenu->peripheryMenu_taskHandle);
+	configASSERT(taskCreated == pdPASS);
+	//nośniki USB / SD (KONTEKST_MP3.md 9.2 A) - po radioMenu: zmiana stanu -> led3RefreshToRadioMenu() -> kolejka menu
+	static usbMedia usbMediaObject;	//static KONIECZNE: jak wyżej (task usuwa się sam); konstruktor podpina podgląd danych w radioStruct (pStorage[MEDIA_USB])
+	static sdCardMedia sdCardMediaObject;	//jak wyżej (pStorage[MEDIA_SD])
+	pMediaDevices[fatfsMedia::MEDIA_USB] = &usbMediaObject;
+	pMediaDevices[fatfsMedia::MEDIA_SD] = &sdCardMediaObject;
+	taskCreated = xTaskCreate(mediaDetectTask, "mediaDetect", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_mediaDetect);	//+1: wykrycie wyjęcia nośnika nie może czekać za menu/printf
 	configASSERT(taskCreated == pdPASS);
 	//tworzy task nadzoru łącza z ESP32 - NA KOŃCU: po taskach TX/RX/parsera i po radioMenu (po UP klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD do kolejki menu -> ReturnInit bieżącego urządzenia)
 	taskCreated = xTaskCreate(i2cLinkSupervisor, "i2cLink", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_i2cLinkSupervisor);	//+1: jak parser - nadzór łącza nie może czekać za menu/printf
