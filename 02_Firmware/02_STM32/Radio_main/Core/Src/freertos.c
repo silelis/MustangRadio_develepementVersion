@@ -71,6 +71,42 @@ void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
 void vApplicationMallocFailedHook(void);
 
 /* USER CODE BEGIN 4 */
+/********************************************************************
+ * @brief  Hook FreeRTOS - przepelnienie stosu taska (szkielet CubeMX
+ * 			ZAMIENIONY na wywolanie stackOverflowHandler)
+ *
+ * CO: FreeRTOS wola te funkcje przy przelaczaniu taskow, gdy dno stosu
+ * odchodzacego taska nie ma wzorca 0xA5 (configCHECK_FOR_STACK_OVERFLOW 2,
+ * makro taskCHECK_FOR_STACK_OVERFLOW w tasks.c). Dotyczy KAZDEGO taska,
+ * takze dodanego w przyszlosci - nic nie trzeba rejestrowac.
+ *
+ * ZAMIANA (2026-12-21): CubeMX wygenerowal pusty szkielet (cialo = sam
+ * komentarz "Run time stack overflow checking is performed if ...").
+ * Cialo zastapione wywolaniem stackOverflowHandler() z
+ * SileliS_code/tasksFunctions_rtos_stackOverflowHook.c.
+ *
+ * DLACZEGO: pusty hook wracal - wykryte przepelnienie nic nie robilo,
+ * program dzialal dalej na uszkodzonej pamieci. 2026-12-21: stos
+ * defaultTask (128 slow, MX_USB_HOST_Init potrzebuje 164) nadpisal TCB
+ * taska initTasks -> configASSERT w xTaskRemoveFromEventList daleko od
+ * przyczyny (firmware wisial po "BOR level: 3").
+ *
+ * TERAZ: stackOverflowHandler wylacza przerwania, zapisuje nazwe taska
+ * w stackOverflowInfo, przerywa printfTask i pisze na UART logow
+ * "!!! STACK OVERFLOW: task <nazwa>", z debuggerem staje na __BKPT,
+ * bez debuggera w petli for(;;) - zawsze widac, ktory task i gdzie.
+ *
+ * @param  [xTask] [xTaskHandle] task z przepelnionym stosem
+ * @param  [pcTaskName] [signed char*] nazwa taska (z jego TCB)
+ *
+ * @return NONE (nie wraca)
+ *
+ * @note   Funkcja NIE jest __weak - nie definiowac jej drugi raz w innym
+ * 			pliku ("multiple definition"); zmiany tylko w USER CODE 4.
+ * @note   &huart1 - UART logow (ten sam co printfTask); NULL = bez
+ * 			komunikatu, tylko stop.
+ * @note   Opis, uzycie, ograniczenia: tasksFunctions_rtos_stackOverflowHook.h.
+ *******************************************************************/
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
 {
 	stackOverflowHandler(xTask, (char*) pcTaskName, &huart1);	//stop + nazwa taska na UART logow (opis: tasksFunctions_rtos_stackOverflowHook.h)
