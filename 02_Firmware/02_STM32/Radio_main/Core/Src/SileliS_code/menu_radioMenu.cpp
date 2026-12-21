@@ -30,9 +30,12 @@ extern myPrintfTask *pPrintf;
 //extern i2cMaster* pi2cMaster;
 
 //radioMegaStruct radioStruct;
+extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - wskaźnik podglądu tablicy klawiszy (pExecutableButtonsArray)
 
 radioMenu::radioMenu():bindKeyboardToFunction(){
 //	keyboardToFunction(radioStruct.control.ExecutableButtonsArray) {
+	radioStruct.pExecutableButtonsArray = &ExecutableButtonsArray;	//podgląd tablicy klawiszy w radioStruct (tylko odczyt)
+
 	queueRadioMenuKbrd = nullptr;
 	queueRadioMenuKbrd = xQueueCreate(20, sizeof(keyboardUnion));
 	configASSERT(queueRadioMenuKbrd);

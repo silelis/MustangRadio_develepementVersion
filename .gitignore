@@ -59,6 +59,9 @@ build/
 *.kicad_prl
 *.lck
 
+# Bufor bibliotek footprintów KiCad (generowany automatycznie, zależny od komputera)
+fp-info-cache
+
 # Pliki wynikowe / buforowe LTspice (generowane przy każdej symulacji, duże) – śledzone zostają tylko .asc (+ ewentualnie .plt)
 *.raw
 **/LtSpice/**/*.net

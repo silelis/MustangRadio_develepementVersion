@@ -10,6 +10,7 @@
 #include <SileliS_code/menu_bindKeyboardToFunction.h>
 #include "comunicationStructures.h"
 #include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::btAudioState - stan BT
+#include <SileliS_code/device_fatfs.h>	//MediaSource_t, storageMedia, FIL, DIR - pliki audio na USB / SD
 
 /*
  Radio FM (Frequency Modulation)
@@ -59,35 +60,16 @@ struct antenaPowerSupply{
 };
 
 
-typedef enum {
-    MEDIA_USB = 0,
-	MEDIA_SD,
-	MEDIA_COUNT // Automatycznie daje 2
-} MediaSource_t;
-
-struct storageMedia {
-    //FATFS fs;					//wymaga plików nagfłowkowych
-    char path[4];
-    char label[34];
-    //DWORD serialNumber;		//wymaga plików nagfłowkowych
-    uint8_t isMounted;
-
-    //skanowanie po indekcie (metoda leniwego przeszukiwania katalogów zawierjących jakiś plik
-    uint16_t totalAudioDirs=0;    // Całkowita liczba katalogów (obliczona raz przy starcie)
-    uint16_t currentDirIndex=0;   // Aktualnie wybrany indeks (0 .. totalAudioDirs - 1)
-};
-
-
 struct audioFilesPlayer{
 	static const uint8_t supportedFilesCount = 3;
 	const char supportedFiles[supportedFilesCount][4] = {"mp3", "aac", "wav"};
 	storageMedia storage[MediaSource_t::MEDIA_COUNT];
-	//FIL currentFile;			//wymaga plików nagfłowkowych
-	//DIR dir;					//wymaga plików nagfłowkowych
+	FIL currentFile;
+	DIR dir;
 };
 
 struct radioMegaStruct {
-//	_execute_t ExecutableButtonsArray[EXECUTALBE_BUTTONS_ARRAY_SIZE];
+	const _execute_t (*pExecutableButtonsArray)[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE] = nullptr;	//podgląd bindKeyboardToFunction::ExecutableButtonsArray (tylko odczyt, np. debugger) - ustawiany w konstruktorze radioMenu; bindowanie klawiszy tylko przez klasy menu
 
 /*	struct {
 		hmiLeds leds;
