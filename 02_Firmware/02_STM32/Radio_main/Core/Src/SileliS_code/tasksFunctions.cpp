@@ -12,6 +12,7 @@
 #include <SileliS_code/menu_radioMenu.h>
 #include "SileliS_code/tasksFunctions.h"
 #include <SileliS_code/comunication_esp32Link.h>	//łącze z ESP32 (SYNC / KEEPALIVE) - task i2cLink
+#include <SileliS_code/device_borLevel.h>	//printBorLevel() - poziom BOR w logu startowym
 //#include <SileliS_code/myList.h>
 #include <new>
 #include <reent.h>	//struct _reent - __malloc_lock / __malloc_unlock (blokada sterty newlib)
@@ -321,6 +322,7 @@ static void startUpTask_initTaskFunctions(void *noThing) {
 static void printfTask(void *noThing) {
 	i2cFrame_transmitQueue itemToPrint;
 	pPrintf->feedPrintf("Radio firmware version: %.2f", FW_VERSION);
+	printBorLevel();	//poziom BOR z option bytes (ensureBorLevel3() w main.c ustawia Level 3)
 	while (1) {
 		if (pPrintf->QueueReceive(&itemToPrint, portMAX_DELAY) == pdTRUE) {
 			pPrintf->myPrintf(itemToPrint);	// myPrintf() sam zwalnia itemToPrint.pData - nie wolno usuwać go tu ponownie (double free)

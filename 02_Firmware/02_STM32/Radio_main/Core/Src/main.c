@@ -35,6 +35,7 @@
 //#include "printfRedirect.h"
 //#include "tasksFunctions.h"
 #include "SileliS_code/tasksFunctionsCppWrapper.h".h"
+#include "SileliS_code/device_borLevel.h"		//ensureBorLevel3() - BOR 2.7 V w option bytes
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -114,7 +115,7 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  ensureBorLevel3();			//BOR 2.7 V w option bytes (zapis tylko gdy inny niż Level 3)
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
