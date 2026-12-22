@@ -112,10 +112,10 @@ const char *fatfsMedia::getStateName(void) const {
  * @brief  Czyszczenie danych nośnika po wyjęciu
  *
  * Kasuje zgłoszony błąd FatFs, zeruje wynik skanu (liczba katalogów
- * i plików audio) i dane rozpoznania nośnika (label, serialNumber),
- * ustawia stan MEDIA_STATE_NO_MEDIA.
- * Punkt wznowienia (audioFiles.resume) ZOSTAJE - wznowienie po
- * ponownym włożeniu tego samego nośnika / zapis w NVS przy power off.
+ * i plików audio), etykietę nośnika i punkt wznowienia (resume,
+ * także numer seryjny), ustawia stan MEDIA_STATE_NO_MEDIA.
+ * Punkt wznowienia MUSI być zapisany do NVS PRZED clearData()
+ * (KONTEKST_NVS pkt 7) - po włożeniu odczytywany z NVS.
  *
  * @param  NONE
  *
@@ -123,13 +123,16 @@ const char *fatfsMedia::getStateName(void) const {
  *
  * @note   Prywatna - woła tylko detectChange() (mediaDetectTask).
  * 			Krok 2: + zatrzymanie użytkowników nośnika, f_mount(NULL),
- * 			pola skanowania; punkt wznowienia (resumePoint_t) zostaje.
+ * 			pola skanowania; zapis punktu wznowienia do NVS przed
+ * 			kasowaniem (przy wyjściu z menu USB / SD punkt zostaje -
+ * 			clearData() woła tylko wyjęcie nośnika).
  *******************************************************************/
 void fatfsMedia::clearData(void) {
 	data.lastIoError = FR_OK;
 	data.audioFiles.totalAudioDirs = 0;
 	data.audioFiles.totalAudioFiles = 0;
-	data.identification = storageIdentificationData();	//wartości domyślne ze struktury (pusty label, serial 0)
+	data.resume = resumePoint_t();	//wartości domyślne ze struktury (serial 0 = brak punktu); zapis do NVS - wcześniej (KONTEKST_NVS pkt 7)
+	data.label[0] = '\0';						//pusta etykieta
 	data.state = MEDIA_STATE_NO_MEDIA;
 }
 
