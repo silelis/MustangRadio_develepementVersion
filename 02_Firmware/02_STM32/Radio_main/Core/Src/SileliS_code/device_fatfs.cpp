@@ -181,10 +181,10 @@ sdCardMedia::sdCardMedia(void) :
 }
 
 /********************************************************************
- * @brief  Obecność karty SD - pin detekcji z eliminacją drgań styków
+ * @brief  Obecność karty SD - komendy SD (bez pinu detekcji)
  *
  * Stan zmienia się dopiero po debounceSamples kolejnych jednakowych
- * odczytach pinu (MEDIA_DETECT_DEBOUNCE_MS / MEDIA_DETECT_PERIOD_MS).
+ * wynikach próby (MEDIA_DETECT_DEBOUNCE_MS / MEDIA_DETECT_PERIOD_MS).
  *
  * @param  NONE
  *
@@ -192,12 +192,17 @@ sdCardMedia::sdCardMedia(void) :
  * @retval [true] karta włożona (stan ustalony)
  * @retval [false] brak karty (stan ustalony)
  *
- * @note   Pin SDIO_CardDetect (PC5) przez BSP_SD_IsDetected()
- * 			(fatfs_platform.c): karta = stan niski. Ma stan
+ * @note   Brak karty: BSP_SD_Init(), karta obecna: CMD13. Ma stan
  * 			(stablePresent, changeCounter) - wołać tylko z mediaDetectTask.
+ * 			Nie wołać w trakcie transferu SD z innego taska.
  *******************************************************************/
 bool sdCardMedia::isMediaPresent(void) {
-	bool rawPresent = (BSP_SD_IsDetected() == SD_PRESENT);	//pin SDIO_CardDetect (PC5, fatfs_platform.c): karta = stan niski
+	bool rawPresent;
+	if (stablePresent) {
+		rawPresent = (BSP_SD_GetCardState() == SD_TRANSFER_OK);	//CMD13: brak odpowiedzi = karta wyjęta
+	} else {
+		rawPresent = (BSP_SD_Init() == MSD_OK);	//próba inicjalizacji: brak odpowiedzi = brak karty
+	}
 	if (rawPresent != stablePresent) {
 		if (++changeCounter >= debounceSamples) {
 			stablePresent = rawPresent;

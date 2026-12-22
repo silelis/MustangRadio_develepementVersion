@@ -88,7 +88,7 @@ public:
 class sdCardMedia : public fatfsMedia {
 public:
 	sdCardMedia(void);
-	bool isMediaPresent(void) override;	//pin SDIO_CardDetect (BSP_SD_IsDetected) + eliminacja drgań styków
+	bool isMediaPresent(void) override;	//komendy SD (BSP_SD_Init / CMD13), bez pinu detekcji + eliminacja drgań
 private:
 	static const uint8_t debounceSamples = MEDIA_DETECT_DEBOUNCE_MS / MEDIA_DETECT_PERIOD_MS;	//tyle kolejnych jednakowych odczytów zmienia stan (500 / 250 = 2)
 	static_assert(debounceSamples >= 1, "MEDIA_DETECT_DEBOUNCE_MS musi byc >= MEDIA_DETECT_PERIOD_MS");
