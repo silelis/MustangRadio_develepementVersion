@@ -306,6 +306,14 @@ static void initTaskFunctions(void) {
 	pHmiLeds = &hmiLedsObject;
 	static StepperOptoPowerOFF stepperMotorObject(pi2cMaster->getTransmitQueue());	//jak wyżej
 	pStepperMotor = &stepperMotorObject;
+	//nośniki USB / SD (KONTEKST_MP3.md 9.2 A) - TUTAJ, PRZED radioMenu: konstruktor radioMenu wykonuje Init -> ReturnInit urządzenia startowego,
+	//a ReturnInit USB / SD zgłasza led3, którego funkcja czyta radioStruct.audioDevices.mp3Player.pStorage[] (wpisywane w konstruktorach nośników) -
+	//gdyby nośniki powstały później, led3 trafiłby na nullptr (guard w funkcji led3 pominie odświeżenie i dioda zostałaby zgaszona do zmiany stanu nośnika).
+	//Konstruktory pasywne (tylko wpis pStorage) - bez FatFs / HAL. mediaDetectTask zostaje PO radioMenu (zgłasza led3 do kolejki menu).
+	static usbMedia usbMediaObject;	//static KONIECZNE: jak wyżej (task usuwa się sam); konstruktor podpina podgląd danych w radioStruct (pStorage[MEDIA_USB])
+	static sdCardMedia sdCardMediaObject;	//jak wyżej (pStorage[MEDIA_SD])
+	pMediaDevices[fatfsMedia::MEDIA_USB] = &usbMediaObject;
+	pMediaDevices[fatfsMedia::MEDIA_SD] = &sdCardMediaObject;
 
 	BaseType_t taskCreated;	//wynik xTaskCreate - operacja zawsze poza makrem asercji, makro tylko sprawdza wynik
 	//tworzenie taska czytającego dane po I2C ze slave
@@ -331,11 +339,7 @@ static void initTaskFunctions(void) {
 	//tworzy task timeoutu kontrolującego moment wyjścia z menu periphery (gdy radio jest w tym menu, a klawisze nie są używane)
 	taskCreated = xTaskCreate(peripheryMenuTimeoutFunction, "periTimeout", 2*128, pRadioMenu, tskIDLE_PRIORITY, &pRadioMenu->peripheryMenu_taskHandle);
 	configASSERT(taskCreated == pdPASS);
-	//nośniki USB / SD (KONTEKST_MP3.md 9.2 A) - po radioMenu: zmiana stanu -> led3RefreshToRadioMenu() -> kolejka menu
-	static usbMedia usbMediaObject;	//static KONIECZNE: jak wyżej (task usuwa się sam); konstruktor podpina podgląd danych w radioStruct (pStorage[MEDIA_USB])
-	static sdCardMedia sdCardMediaObject;	//jak wyżej (pStorage[MEDIA_SD])
-	pMediaDevices[fatfsMedia::MEDIA_USB] = &usbMediaObject;
-	pMediaDevices[fatfsMedia::MEDIA_SD] = &sdCardMediaObject;
+	//task detekcji nośników - PO radioMenu: zmiana stanu -> led3RefreshToRadioMenu() -> kolejka menu (obiekty nośników utworzone wyżej, przed radioMenu)
 	taskCreated = xTaskCreate(mediaDetectTask, "mediaDetect", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_mediaDetect);	//+1: wykrycie wyjęcia nośnika nie może czekać za menu/printf
 	configASSERT(taskCreated == pdPASS);
 	//tworzy task nadzoru łącza z ESP32 - NA KOŃCU: po taskach TX/RX/parsera i po radioMenu (po UP klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD do kolejki menu -> ReturnInit bieżącego urządzenia)

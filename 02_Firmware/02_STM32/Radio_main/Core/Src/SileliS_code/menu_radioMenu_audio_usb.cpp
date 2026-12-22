@@ -13,6 +13,7 @@
 
 extern myPrintfTask *pPrintf;
 extern ledsController *pHmiLeds;	//obiekt sterowania diodami HMI (ESP32 przez I2C) - tworzony w tasksFunctions.cpp:203
+extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośnika (pStorage[]) dla led3
 
 //wersja testowa: tylko log, context (radioMenu*) nieużywany
 
@@ -91,11 +92,20 @@ void radioMenuAudioUsb_DestroyInit(void *context) {
  * @return NONE
  *
  * @note   Na razie nic nie wykonuje - w ciele wzór ustawienia led3.
+ * 			Guard pStorage == nullptr - zabezpieczenie: obiekty nośników
+ * 			tworzone są w initTaskFunctions() PRZED radioMenu, więc przy
+ * 			poprawnej kolejności guard nie zadziała.
  * @warning Kontekst: task menu (jedyny użytkownik ledsController) -
  * 			nie wołać z innego tasku.
  *******************************************************************/
 void radioMenuAudioUsb_Led3Refresh(void *context) {
 	(void) context;
+	//guard NA POCZĄTKU, przed jakimkolwiek odczytem danych nośnika: przy starcie radia na USB ReturnInit (konstruktor radioMenu) zgłasza led3 -
+	//gdyby obiekt usbMedia jeszcze nie istniał (zmiana kolejności w initTaskFunctions()), pStorage[MEDIA_USB] == nullptr -> odczyt = HardFault
+	const fatfsMedia::storageMedia *pMedia = radioStruct.audioDevices.mp3Player.pStorage[fatfsMedia::MEDIA_USB];
+	if (pMedia == nullptr) {
+		return;
+	}
 	//wzór ustawienia led3 - na razie nic nie wykonuje:
 	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
 	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
