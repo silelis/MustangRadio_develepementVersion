@@ -10,8 +10,6 @@
 extern "C" ApplicationTypeDef Appli_state;	//usb_host.c - stan hosta USB (ustawiany w USBH_UserProcess, task USB); brak deklaracji w usb_host.h
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośnika (pStorage[])
 
-const char fatfsMedia::supportedAudioFiles::extension[fatfsMedia::supportedAudioFiles::count][5] = {"mp3", "aac", "wav"};
-
 /********************************************************************
  * @brief  Konstruktor nośnika: zapamiętuje źródło i nazwę, podpina
  * 			podgląd danych w radioStruct
@@ -113,7 +111,11 @@ const char *fatfsMedia::getStateName(void) const {
 /********************************************************************
  * @brief  Czyszczenie danych nośnika po wyjęciu
  *
- * Kasuje zgłoszony błąd FatFs i ustawia stan MEDIA_STATE_NO_MEDIA.
+ * Kasuje zgłoszony błąd FatFs, zeruje wynik skanu (liczba katalogów
+ * i plików audio) i dane rozpoznania nośnika (label, serialNumber),
+ * ustawia stan MEDIA_STATE_NO_MEDIA.
+ * Punkt wznowienia (audioFiles.resume) ZOSTAJE - wznowienie po
+ * ponownym włożeniu tego samego nośnika / zapis w NVS przy power off.
  *
  * @param  NONE
  *
@@ -125,6 +127,9 @@ const char *fatfsMedia::getStateName(void) const {
  *******************************************************************/
 void fatfsMedia::clearData(void) {
 	data.lastIoError = FR_OK;
+	data.audioFiles.totalAudioDirs = 0;
+	data.audioFiles.totalAudioFiles = 0;
+	data.identification = storageIdentificationData();	//wartości domyślne ze struktury (pusty label, serial 0)
 	data.state = MEDIA_STATE_NO_MEDIA;
 }
 

@@ -40,14 +40,28 @@ public:
 		MEDIA_STATE_REMOVED,		//wyjęty bez odmontowania - do sprzątnięcia (zatrzymać odtwarzanie, f_mount(NULL)), punkt wznowienia zachowany
 		MEDIA_STATE_ERROR			//nośnik obecny, ale błąd FatFs (lastIoError)
 	};
+	struct storageIdentificationData {	//rozpoznanie WŁOŻONEGO nośnika (wypełniane po f_mount - krok 2); czyszczone przy wyjęciu; label tylko tu (do logów) - NIE w resumePoint_t (rozmiar ramki I2C do NVS)
+		char label[24] = "";			//etykieta wolumenu (f_getlabel; exFAT - bufor 24 znaki, FAT - 12)
+		uint32_t serialNumber = 0;		//numer seryjny wolumenu (f_getlabel); 0 = nieznany
+	};
+	struct resumePoint_t {	//punkt wznowienia - skąd wznowić granie; NIE czyszczony przy wyjęciu nośnika; zapis w NVS przy power off (kilka blobów - KONTEKST_NVS pkt 7), odczyt przy starcie; zapis: odtwarzacz (przyszły), spójność pól - blokada (dodać z odtwarzaczem)
+		volatile uint32_t serialNumber = 0;	//do JAKIEGO nośnika należy punkt: kopia identification.serialNumber z chwili zapisu; 0 = brak punktu wznowienia (np. pusty NVS)
+		volatile uint64_t fileOffset = 0;	//bajt w pliku (exFAT - 64 bit; odczyt 64 bit na M7 nie jest atomowy); MP3/AAC: ponowna synchronizacja ramki, WAV: wyrównanie do bloku
+		volatile uint64_t fileSize = 0;		//kontrola: plik pod filePath ma ten sam rozmiar (f_stat) - inaczej (podmieniony plik) granie od początku
+		char filePath[256] = "";			//pełna ścieżka ostatnio granego pliku - wznowienie od razu f_open() bez skanu; bez volatile (FatFs przyjmuje char*); ścieżka dłuższa - plik pomijany TĄ SAMĄ regułą co przy skanie
+	};
+	struct supportedAudioFiles {	//obsługiwane pliki audio: lista rozszerzeń (static - wspólna dla nośników, podgląd: radioStruct.audioDevices.mp3Player.pSupportedFiles) + wynik skanu (osobno w każdym nośniku - storageMedia::audioFiles)
+		static constexpr uint8_t count = 3;
+		static constexpr char extension[count][5] = { "mp3", "aac", "wav" };	//rozszerzenia bez kropki; [5] - zmieszczą się "flac", "opus" (KONTEKST_MP3.md 9.5); lista rośnie z dekoderami; C++17: static constexpr = inline - bez definicji w .cpp
+		volatile uint16_t totalAudioDirs = 0;	//liczba katalogów z co najmniej 1 plikiem audio - nawigacja po indeksie katalogu (0 … totalAudioDirs-1); zapis tylko task skanu, zerowane w clearData()
+		volatile uint16_t totalAudioFiles = 0;	//liczba plików audio na całym nośniku; zapis tylko task skanu, zerowane w clearData()
+		resumePoint_t resume;	//punkt wznowienia tego nośnika
+	};
 	struct storageMedia {	//dane nośnika - podgląd tylko do odczytu: radioStruct.audioDevices.mp3Player.pStorage[]; zapis tylko klasa
 		volatile mediaState_t state = MEDIA_STATE_NO_MEDIA;	//zapis tylko mediaDetectTask, odczyt dowolny task
 		volatile FRESULT lastIoError = FR_OK;	//ostatni błąd f_read / f_write / f_opendir... zgłoszony przez reportIoError(); obsługuje mediaDetectTask
-		//kolejne pola w następnych krokach: label, serialNumber (krok 2), totalAudioDirs, currentDirPath, totalFilesInDir (krok 4), resumePoint_t
-	};
-	struct supportedAudioFiles {	//wspólna dla wszystkich nośników - skanowanie i wybór dekodera; podgląd: radioStruct.audioDevices.mp3Player.pSupportedFiles
-		static const uint8_t count = 3;
-		static const char extension[count][5];	//rozszerzenia bez kropki; [5] - zmieszczą się "flac", "opus" (KONTEKST_MP3.md 9.5); lista rośnie z dekoderami
+		supportedAudioFiles audioFiles;	//wynik skanu tego nośnika (totalAudioDirs, totalAudioFiles) + dostęp do wspólnej listy rozszerzeń
+		storageIdentificationData identification;	//rozpoznanie nośnika (wypełniane przy montowaniu - krok 2)
 	};
 
 	fatfsMedia(mediaSource_t source, const char *name);	//wpisuje &data do radioStruct.audioDevices.mp3Player.pStorage[source]
