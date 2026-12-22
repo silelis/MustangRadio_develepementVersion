@@ -29,14 +29,14 @@ public:
 	BaseType_t queueRadioMenuKbrdSend(const void *kbrdUnionSend, TickType_t timeout = pdMS_TO_TICKS(700));	//domyślnie 700 ms (klawisze wirtualne łącza / powrót z peryferiów - nie mogą zginąć); parser: krócej, żeby nie blokować łącza
 	BaseType_t queueRadioMenuKbrdReceive(keyboardUnion *kbrdUnionReceived);
 	const char* getCurrentNodeTag(); // const;
-	uint8_t getCurrentNodeIndex(); // const;
+	uint8_t getCurrentInMenuNodeIndex(); // const;	//POZYCJA bieżącego węzła aktywnej listy (audio / peryferia) w menu - nie enum urządzenia
 
 protected:
 
 	void setCurrentDeviceMenu_audio(void);
 	void setCurrentDeviceMenu_periphery(void);
 private:
-	bool setCurrentAudioNodeIndex(uint8_t nodeIndex, bool noNodeInitialised = false);	//przełącza aktywne urządzenie audio (tylko w trybie audio); true - TYLKO raz w konstruktorze (bez DestroyInit)
+	bool switchToAudioDevice(uint8_t inMenuNodeIndex, bool noNodeInitialised = false);	//przełącza urządzenie audio wskazane POZYCJĄ w menu (nie enumem urządzenia), tylko w trybie audio; true - TYLKO raz w konstruktorze (bez DestroyInit)
 	const char *TAG = "Main menu log: ";
 	QueueHandle_t queueRadioMenuKbrd;//kolejka, którza pobiera klawisze otrzymane z ESP32 i przekazuje do menuRadio
 

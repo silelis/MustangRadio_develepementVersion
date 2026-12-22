@@ -21,12 +21,13 @@ extern myPrintfTask *pPrintf;
  * (audio, peryferia, konfiguracja) jako jedna liczba + nazwa.
  *
  * PO CO: dziś urządzenie rozpoznawane jest po napisie węzła menu
- * ("FM", "USB"…) albo po numerze węzła listy (setCurrentAudioNodeIndex)
+ * ("FM", "USB"…) albo po pozycji węzła w menu (switchToAudioDevice)
  * - nazwy są powielone w kilku plikach, a numer węzła zależy od
  * kolejności na liście (rozjazd: start na indeksie 4 = Bluetooth,
  * komentarz mówi FM). Enum jest JEDYNYM źródłem tożsamości:
  * - węzeł menu przechowuje enum + nazwę (logi),
- * - wybór urządzenia po enumie (setCurrentAudioDevice), nie po indeksie,
+ * - przełączanie urządzenia po POZYCJI w menu (switchToAudioDevice),
+ *   enum tylko do tożsamości,
  * - led3: nadawca zgłasza swój enum, klawisz LED3REFRESH tylko gdy
  *   nadawca jest bieżącym urządzeniem (wariant E1 - zgłoszenia od
  *   nieużywanego urządzenia są pomijane; porównanie liczb, nie napisów),
@@ -44,8 +45,10 @@ extern myPrintfTask *pPrintf;
  * grupa = 0). Listy menu budowane jawnie, linia na urządzenie.
  * TIP_CAL_LEFT / TIP_CAL_RIGHT / BACKLIGHT celowo w SETUP i PERIPHERY
  * (inne miejsce obsługi, docelowo wspólne Init / ReturnInit / DestroyInit).
- * Węzeł MainMenu - bez własnej wartości (nigdy nie jest bieżącym
- * urządzeniem); sposób obsługi do decyzji (KONTEKST_MP3.md 9.0).
+ * Węzeł MainMenu = RADIO_DEVICE_MAIN_MENU_ROOT = UINT16_MAX: pojedyncza
+ * wartość poza grupami (nie lista przewijana), ostatnia w enumie.
+ * Wyczyszczona pamięć (0xFFFF) czyta się jako MAIN_MENU_ROOT, nie NONE -
+ * odczyt urządzenia z NVS zawsze walidować isAudio().
  *
  * @warning Nowe urządzenie dopisywać NA KOŃCU grupy (przed _END) -
  * 			wstawienie w środek zmienia wartości zapisane w NVS.
@@ -90,8 +93,8 @@ extern myPrintfTask *pPrintf;
  * 			Bluetooth, USB, SD, Aux).
  *
  * PO CO: zabezpieczenie miejsc, które przyjmują TYLKO źródło dźwięku:
- * - setCurrentAudioDevice() - nie da się przełączyć źródła na
- *   pozycję peryferiów / konfiguracji,
+ * - odczyt enuma (np. z NVS) przed szukaniem pozycji węzła audio -
+ *   tylko źródło dźwięku, nie peryferia / konfiguracja / MainMenu,
  * - odczyt ostatniego urządzenia z NVS - wartość spoza AUDIO (pusty /
  *   uszkodzony NVS, urządzenie usunięte z firmware) -> urządzenie
  *   domyślne (KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md 2.6),
@@ -126,9 +129,27 @@ extern myPrintfTask *pPrintf;
  *******************************************************************/
 
 /********************************************************************
+ * @brief  radioDeviceEnumToName::isMenuRoot() - czy wartość jest
+ * 			węzłem MainMenu (RADIO_DEVICE_MAIN_MENU_ROOT).
+ *
+ * PO CO: MainMenu nie jest urządzeniem audio ani peryferium (nie
+ * należy do grupy) - rozpoznanie węzła głównego menu (klawisze
+ * główne) po wartości, np. w logach.
+ *
+ * @param  [device] [radioDevice_t] sprawdzana wartość
+ *
+ * @return [bool] true - device == RADIO_DEVICE_MAIN_MENU_ROOT
+ * 			(UINT16_MAX); false - w każdym innym przypadku
+ *
+ * @note   Pojedyncza wartość, nie zakres. constexpr - jak isSetup().
+ * 			Kontrole static_assert (za klasą w .h): ROOT == UINT16_MAX,
+ * 			poza wszystkimi grupami, objęty przez isDevice().
+ *******************************************************************/
+
+/********************************************************************
  * @brief  radioDeviceEnumToName::isDevice() - czy wartość jest
  * 			urządzeniem / pozycją menu którejkolwiek grupy (SETUP,
- * 			AUDIO, PERIPHERY).
+ * 			AUDIO, PERIPHERY) lub węzłem MainMenu.
  *
  * PO CO: jedno sprawdzenie "to jest prawdziwe urządzenie" dla:
  * - getDeviceEnumAndName() - opis nieprawidłowej wartości w komunikacie,
@@ -137,7 +158,8 @@ extern myPrintfTask *pPrintf;
  *
  * @param  [device] [radioDevice_t] sprawdzana wartość
  *
- * @return [bool] true - isSetup() || isAudio() || isPeriphery();
+ * @return [bool] true - isSetup() || isAudio() || isPeriphery() ||
+ * 			isMenuRoot();
  * 			false - RADIO_DEVICE_NONE, RADIO_DEVICE_SETUP_END,
  * 			RADIO_DEVICE_AUDIO_END, RADIO_DEVICE_PERIPHERY_END
  * 			i każda wartość spoza grup (np. 500, 2500)
@@ -146,6 +168,26 @@ extern myPrintfTask *pPrintf;
  * 			dla nich true (to poprawne urządzenia). constexpr - jak
  * 			isSetup(). Nowa grupa w enumie = dopisać jej isXxx() w .h
  * 			i tutaj.
+ *******************************************************************/
+
+
+/********************************************************************
+ * @brief  radioDeviceEnumToName::getGroupName() - nazwa grupy, do
+ * 			której należy wartość (tylko do logów).
+ *
+ * PO CO: logi listy menu (myList: przełączanie, printList,
+ * printCurrent) pokazują, w którym menu jest węzeł ("Exit from Audio
+ * inMenuNodeIndex 4: Bluetooth (enum: 1003)") - myList nie wie, którą
+ * listą jest; grupa wynika z samego enuma. Nazwy grup w jednym
+ * miejscu (jak nazwy urządzeń w getDeviceEnumAndName()).
+ *
+ * @param  [device] [radioDevice_t] sprawdzana wartość
+ *
+ * @return [const char*] "Audio" / "Periphery" / "Setup" / "MainMenu";
+ * 			"?" - NONE, *_END, wartość spoza grup (bez assert - tylko log)
+ *
+ * @note   constexpr - jak isSetup(); stały tekst we flash, nigdy nullptr.
+ * 			Nowa grupa w enumie = dopisać jej nazwę tutaj i w .h.
  *******************************************************************/
 
 
@@ -219,6 +261,8 @@ radioDeviceEnumToName::radioDeviceNameEnum_t radioDeviceEnumToName::getDeviceEnu
 	case RADIO_DEVICE_BACKLIGHT:		return {device, "Backlight"};
 	case RADIO_DEVICE_TIP_CAL_LEFT:		return {device, "Tip calibration Left"};
 	case RADIO_DEVICE_TIP_CAL_RIGHT:	return {device, "Tip calibration Right"};
+	//--- korzeń menu ---
+	case RADIO_DEVICE_MAIN_MENU_ROOT:	return {device, "MainMenu: "};	//z ": " - jak dziś (logi "%s switch to ...")
 	//--- znaczniki - nie są urządzeniami ---
 	case RADIO_DEVICE_NONE:
 	case RADIO_DEVICE_SETUP_END:

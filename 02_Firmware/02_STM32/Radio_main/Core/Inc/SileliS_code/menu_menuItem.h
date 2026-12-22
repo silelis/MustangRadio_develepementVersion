@@ -18,6 +18,7 @@
 #include <iostream>
 #include <functional>
 #include "myPrintfTask/myPrintfTask.h"
+#include <SileliS_code/menu_radioDeviceEnumToName.h>	//radioDeviceNameEnum_t
 
 struct execute_t {
 	keyboardUnion buttonSequence;		//kod klawisza wywołujący funkcję
@@ -27,7 +28,7 @@ struct execute_t {
 class menuItem {
 public:
 	//http://www.embeddeddev.pl/menu-na-lcd-wprowadzenie/
-	menuItem(const char *tag);
+	menuItem(radioDeviceEnumToName::radioDeviceNameEnum_t device);	//węzeł urządzenia: enum + nazwa z getDeviceEnumAndName() (opis: .cpp)
 	~menuItem();
 
 //	void	mI_appendInit(std::function<void()> newFunc);
@@ -36,7 +37,7 @@ public:
 //	void	mI_executeDestroyInit(void);
 
 protected:
-	const char *mI_TAG;
+	radioDeviceEnumToName::radioDeviceNameEnum_t mI_Device;	//urządzenie węzła: .enumVal - tożsamość (led3, NVS), .pName - nazwa (logi, dawniej mI_TAG)
 	//protected: wywoływane tylko przez myList (bindCurrent / execCurrent*) na BIEŻĄCYM węźle;
 	//z zewnątrz (radioMenu) wywołanie na xxxDevices trafiałoby w głowę listy zamiast w bieżące urządzenie
 	void mi_bindInit(void (*new_func)(void*));

@@ -16,7 +16,8 @@
 //radioDeviceEnumToName - enum urządzeń, zakresy grup, funkcje sprawdzające (opis: .cpp)
 class radioDeviceEnumToName {
 public:
-	//grupy: SETUP 1-999, AUDIO od 1000, PERIPHERY od 2000; nowe urządzenie dopisywać NA KOŃCU grupy (przed _END) - wartości zapisywane w NVS
+	//grupy: SETUP 1-999, AUDIO od 1000, PERIPHERY od 2000; nowe urządzenie dopisywać NA KOŃCU grupy (przed _END) - wartości zapisywane w NVS;
+	//MAIN_MENU_ROOT = UINT16_MAX - pojedyncza wartość poza grupami, ZAWSZE ostatnia w enumie
 	enum radioDevice_t : uint16_t {
 		RADIO_DEVICE_NONE = 0,				//brak urządzenia / wartość nieprawidłowa (np. pusty NVS)
 
@@ -53,6 +54,9 @@ public:
 		RADIO_DEVICE_TIP_CAL_LEFT,			//celowo także w SETUP (RADIO_SETUP_TIP_CAL_LEFT) - inne miejsce obsługi (menu peryferiów vs konfiguracja), docelowo te same Init / ReturnInit / DestroyInit
 		RADIO_DEVICE_TIP_CAL_RIGHT,			//celowo także w SETUP (RADIO_SETUP_TIP_CAL_RIGHT) - jak wyżej
 		RADIO_DEVICE_PERIPHERY_END,			//pierwsza wolna wartość grupy
+
+		//--- korzeń menu: jedna wartość, nie grupa, nie lista przewijana; MUSI być ostatnia (kolejna wartość > UINT16_MAX = błąd kompilacji) ---
+		RADIO_DEVICE_MAIN_MENU_ROOT = UINT16_MAX,	//węzeł MainMenu (klawisze główne: power, VOL, EQU) - lista radioMainMenu
 	};
 
 	//kontrola zakresów - błąd kompilacji, gdy grupa wyjdzie poza swój tysiąc
@@ -70,8 +74,18 @@ public:
 	static constexpr bool isPeriphery(radioDevice_t device) {		//true - pozycja grupy PERIPHERY (korektor / peryferia)
 		return (device >= RADIO_DEVICE_PERIPHERY_FIRST) && (device < RADIO_DEVICE_PERIPHERY_END);
 	}
-	static constexpr bool isDevice(radioDevice_t device) {			//true - urządzenie którejkolwiek grupy; false - NONE, *_END, spoza grup
-		return isSetup(device) || isAudio(device) || isPeriphery(device);
+	static constexpr bool isMenuRoot(radioDevice_t device) {		//true - węzeł MainMenu (RADIO_DEVICE_MAIN_MENU_ROOT)
+		return device == RADIO_DEVICE_MAIN_MENU_ROOT;
+	}
+	static constexpr bool isDevice(radioDevice_t device) {			//true - urządzenie którejkolwiek grupy lub MainMenu; false - NONE, *_END, spoza grup
+		return isSetup(device) || isAudio(device) || isPeriphery(device) || isMenuRoot(device);
+	}
+	static constexpr const char* getGroupName(radioDevice_t device) {	//nazwa grupy do logów: "Audio" / "Periphery" / "Setup" / "MainMenu" / "?" (opis: .cpp)
+		return isAudio(device) ? "Audio"
+				: isPeriphery(device) ? "Periphery"
+				: isSetup(device) ? "Setup"
+				: isMenuRoot(device) ? "MainMenu"
+				: "?";
 	}
 
 	struct radioDeviceNameEnum_t {			//urządzenie: enum + nazwa (8 B - przekazywać przez wartość)
@@ -82,5 +96,22 @@ public:
 
 	explicit radioDeviceEnumToName() = delete;	//tylko składowe statyczne - obiektów się nie tworzy (błąd kompilacji); explicit - blokuje też radioDeviceEnumToName x{} (w C++17 klasa bez pól to agregat i {} omija konstruktor)
 };
+
+//kontrole przy kompilacji - za klasą (static_assert z funkcjami constexpr wewnątrz klasy = błąd "non-constant condition": klasa jeszcze niekompletna)
+static_assert(radioDeviceEnumToName::RADIO_DEVICE_NONE == 0,
+		"radioDevice_t: RADIO_DEVICE_NONE musi byc 0 (zero = brak / blad)");
+static_assert(radioDeviceEnumToName::RADIO_DEVICE_MAIN_MENU_ROOT == UINT16_MAX,
+		"radioDevice_t: RADIO_DEVICE_MAIN_MENU_ROOT musi byc UINT16_MAX (ostatnia wartosc)");
+static_assert(radioDeviceEnumToName::RADIO_DEVICE_PERIPHERY_END < radioDeviceEnumToName::RADIO_DEVICE_MAIN_MENU_ROOT,
+		"radioDevice_t: grupa dochodzi do RADIO_DEVICE_MAIN_MENU_ROOT");
+static_assert(!radioDeviceEnumToName::isDevice(radioDeviceEnumToName::RADIO_DEVICE_NONE),
+		"radioDevice_t: RADIO_DEVICE_NONE nie moze byc urzadzeniem");
+static_assert(radioDeviceEnumToName::isMenuRoot(radioDeviceEnumToName::RADIO_DEVICE_MAIN_MENU_ROOT)
+		&& !radioDeviceEnumToName::isSetup(radioDeviceEnumToName::RADIO_DEVICE_MAIN_MENU_ROOT)
+		&& !radioDeviceEnumToName::isAudio(radioDeviceEnumToName::RADIO_DEVICE_MAIN_MENU_ROOT)
+		&& !radioDeviceEnumToName::isPeriphery(radioDeviceEnumToName::RADIO_DEVICE_MAIN_MENU_ROOT),
+		"radioDevice_t: RADIO_DEVICE_MAIN_MENU_ROOT nie moze nalezec do zadnej grupy");
+static_assert(radioDeviceEnumToName::isDevice(radioDeviceEnumToName::RADIO_DEVICE_MAIN_MENU_ROOT),
+		"radioDevice_t: isDevice() musi obejmowac RADIO_DEVICE_MAIN_MENU_ROOT");
 
 #endif /* INC_SILELIS_CODE_MENU_RADIODEVICEENUMTONAME_H_ */

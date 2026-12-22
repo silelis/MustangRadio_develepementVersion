@@ -75,7 +75,12 @@ struct radioMegaStruct {
 	} humanMachineInterface;*/
 
 	struct {
-		uint8_t nodeIndex;
+		//inMenuNodeIndex - POZYCJA urządzenia w liście menu audio (myList::index: 1 = pierwszy węzeł, kolejność addAtEnd
+		//w radioMenu::createDeviceMenuList_audio()); zmienia się, gdy zmieni się kolejność / liczba węzłów listy.
+		//NIE jest to enum urządzenia radioDeviceEnumToName::radioDevice_t (uint16_t, w radioDeviceNameEnum_t.enumVal,
+		//w węźle mI_Device.enumVal) - enum to stała TOŻSAMOŚĆ urządzenia (np. RADIO_DEVICE_USB = 1004 zawsze), niezależna
+		//od pozycji w menu: do porównań (guard led3) i zapisu w NVS. Pozycja (uint8_t) - tylko do poruszania się po liście.
+		uint8_t inMenuNodeIndex;
 		struct {
 			struct {
 				enum regionFM region;

@@ -9,17 +9,27 @@
 
 extern myPrintfTask *pPrintf;
 
-menuItem::menuItem(const char *tag) {
-//	if (execFunctionArraySize<= UINT8_MAX){
-	this->mI_TAG = tag;
-
-	//this->Init= nullptr;
-	//this->destroyInit = nullptr;
-	/*this->pExecutableButtonsArray = ExecutableButtonsArray;*/
-	pPrintf->feedPrintf("%s: menuItem had been created.", this->mI_TAG);
-//	}
+/********************************************************************
+ * @brief  Konstruktor węzła menu - enum i nazwa urządzenia jako jedna
+ * 			struktura.
+ *
+ * PO CO: węzeł zapamiętuje enum urządzenia (tożsamość - porównania
+ * np. guard led3, zapis w NVS) razem z nazwą (logi). Pole mI_Device
+ * to dokładnie wynik radioDeviceEnumToName::getDeviceEnumAndName() -
+ * nazwa i enum zawsze zgodne, getter zwraca pole bez składania.
+ *
+ * @param  [device] [radioDeviceNameEnum_t] wynik getDeviceEnumAndName()
+ * 			(przez wartość, 8 B)
+ *
+ * @note   mI_Device.pName = wskaźnik na stały tekst we flash (nie kopia).
+ * @note   Jedyny konstruktor (dawny menuItem(const char*) usunięty).
+ * 			Do czasu przejścia myList na strukturę myList składa
+ * 			{RADIO_DEVICE_NONE, nazwa} - log pokaże wtedy "enum: 0".
+ *******************************************************************/
+menuItem::menuItem(radioDeviceEnumToName::radioDeviceNameEnum_t device) {
+	this->mI_Device = device;
+	pPrintf->feedPrintf("%s (enum: %u): menuItem had been created.", this->mI_Device.pName, (unsigned int) this->mI_Device.enumVal);	//np. "FM (enum: 1000): ..."
 }
-;
 
 /*
  void menuItem::mi_bindInit(void (*new_func)(void*)){
@@ -155,7 +165,7 @@ void menuItem::mi_execFunction(void (*callback)(void*),
  if (*funcPtr) {
  (*funcPtr)(); // Prawidłowe wywołanie std::function<void()>
  } else {
- pPrintf->feedPrintf("%s: Pointer to function is empty.", this->mI_TAG);
+ pPrintf->feedPrintf("%s: Pointer to function is empty.", this->mI_Device.pName);
  }
  }*/
 

@@ -4,8 +4,8 @@ extern myPrintfTask *pPrintf;
 
 // Konstruktor
 myList::myList(ListHeader *pointerListHeader,
-		const char *nodeName) :
-		menuItem(nodeName) {
+		radioDeviceEnumToName::radioDeviceNameEnum_t device) :
+		menuItem(device) {	//enum + nazwa węzła - w całości do menuItem::mI_Device
 	assert(pointerListHeader);	//nagłówek listy używany od razu niżej (head, indexCounter) - nullptr = crash
 	this->pListHeader = pointerListHeader;
 
@@ -26,12 +26,12 @@ myList::~myList() {
 
 // Dodanie elementu na początku listy
 void myList::addAtBeginning(
-		const char *nodeName) {
+		radioDeviceEnumToName::radioDeviceNameEnum_t device) {
 	if (!canAddItem())
 		return;
 	myList *newNode; // = new myList(nodeName, execFunctionArraySize);
 	newNode = new (std::nothrow) myList(pListHeader,
-			nodeName);
+			device);
 	assert(newNode);
 	newNode->nextListNode = this->pListHeader->head;
 	this->pListHeader->head = newNode;
@@ -41,13 +41,13 @@ void myList::addAtBeginning(
 
 // Dodanie elementu na końcu listy
 void myList::addAtEnd(
-		const char *nodeName) {
+		radioDeviceEnumToName::radioDeviceNameEnum_t device) {
 	if (!canAddItem())
 		return;
 
 	myList *newNode; // = new myList(nodeName, execFunctionArraySize);
 	newNode = new (std::nothrow) myList(pListHeader,	//nothrow: przy braku pamięci nullptr -> assert niżej (zwykłe new przy -fno-exceptions robi abort(), assert byłby martwy) - jak w addAtBeginning()
-			nodeName);
+			device);
 	assert(newNode);
 	if (!this->pListHeader->head) {
 		this->pListHeader->head = newNode;
@@ -121,17 +121,21 @@ void myList::moveToIndex(uint8_t nodeIndex) {
  * @note   Callbacki z nullptr są pomijane (menuItem::mi_execFunction).
  *******************************************************************/
 void myList::moveToNextInLoop(void *context) {
-	pPrintf->feedPrintf("Exit from %d: %s",
+	pPrintf->feedPrintf("Exit from %s inMenuNodeIndex %d: %s (enum: %u)",
+			radioDeviceEnumToName::getGroupName(this->pListHeader->currentListNode->mI_Device.enumVal),
 			this->pListHeader->currentListNode->index,
-			this->pListHeader->currentListNode->mI_TAG);
+			this->pListHeader->currentListNode->mI_Device.pName,
+			(unsigned int) this->pListHeader->currentListNode->mI_Device.enumVal);	//inMenuNodeIndex - pozycja w liście, enum - tożsamość urządzenia
 	//this->pListHeader->currentListNode->mI_executeDestroyInit();
 	this->execCurrentDestroyInit(context);
 
 	if (!moveToNext())
 		resetToFirst();
-	pPrintf->feedPrintf("Enter to %d: %s",
+	pPrintf->feedPrintf("Enter to %s inMenuNodeIndex %d: %s (enum: %u)",
+			radioDeviceEnumToName::getGroupName(this->pListHeader->currentListNode->mI_Device.enumVal),
 			this->pListHeader->currentListNode->index,
-			this->pListHeader->currentListNode->mI_TAG);
+			this->pListHeader->currentListNode->mI_Device.pName,
+			(unsigned int) this->pListHeader->currentListNode->mI_Device.enumVal);
 
 	//this->pListHeader->currentListNode->mI_executeInit();
 	this->execCurrentInit(context);
@@ -227,7 +231,31 @@ uint8_t myList::getNodeCount() const {
 }
 
 const char* myList::getCurrentNodeTag()/* const*/{
-	return (const char*) this->pListHeader->currentListNode->mI_TAG;
+	return this->pListHeader->currentListNode->mI_Device.pName;
+}
+
+/********************************************************************
+ * @brief  Zwraca enum i nazwę urządzenia bieżącego węzła listy
+ * 			(currentListNode).
+ *
+ * PO CO: tożsamość bieżącego urządzenia jako enum (porównania - np.
+ * guard led3, zapis w NVS) razem z nazwą (logi) - bez porównywania
+ * napisów. Zwraca pole węzła menuItem::mI_Device bez składania.
+ *
+ * @return [radioDeviceNameEnum_t] {enumVal, pName} bieżącego węzła
+ * 			(przez wartość, 8 B); pusta lista -
+ * 			{RADIO_DEVICE_NONE, "no node"}
+ *
+ * @note   enumVal to TOŻSAMOŚĆ urządzenia (radioDevice_t, uint16_t),
+ * 			NIE pozycja w liście - pozycja: getCurrentNodeIndex().
+ * @warning Czyta currentListNode - wywoływać z tasku menu (radioMenu);
+ * 			z innego tasku wyścig przy przełączaniu urządzenia
+ * 			(KONTEKST_MP3.md 9.0 - guard led3, wariant E1).
+ *******************************************************************/
+radioDeviceEnumToName::radioDeviceNameEnum_t myList::getCurrentDeviceEnumAndName() const {
+	if (this->pListHeader->indexCounter == 0)	//pusta lista - currentListNode == nullptr (jak getCurrentNodeIndex())
+		return {radioDeviceEnumToName::RADIO_DEVICE_NONE, "no node"};
+	return this->pListHeader->currentListNode->mI_Device;
 }
 
 // Sprawdzanie, czy current znajduje się na końcu listy
@@ -239,8 +267,9 @@ bool myList::isAtEnd() const {
 void myList::printList() const {
 	myList *temp = this->pListHeader->head;
 	while (temp) {
-		pPrintf->feedPrintf("Node Index: %d, Name: %s.\r\n", temp->index,
-				temp->mI_TAG);
+		pPrintf->feedPrintf("inMenuNodeIndex: %s %d, Name: %s (enum: %u).\r\n",
+				radioDeviceEnumToName::getGroupName(temp->mI_Device.enumVal), temp->index,
+				temp->mI_Device.pName, (unsigned int) temp->mI_Device.enumVal);
 		temp = temp->nextListNode;
 	}
 }
@@ -248,8 +277,10 @@ void myList::printList() const {
 // Wydrukowanie aktualnego elementu listy
 void myList::printCurrent() const {
 	if (this->pListHeader->currentListNode) {
-		pPrintf->feedPrintf("%s: is current device.",
-				this->pListHeader->currentListNode->mI_TAG);
+		pPrintf->feedPrintf("%s: %s (enum: %u): is current device.",
+				radioDeviceEnumToName::getGroupName(this->pListHeader->currentListNode->mI_Device.enumVal),
+				this->pListHeader->currentListNode->mI_Device.pName,
+				(unsigned int) this->pListHeader->currentListNode->mI_Device.enumVal);
 	} else {
 		pPrintf->feedPrintf("No current node.");
 	}

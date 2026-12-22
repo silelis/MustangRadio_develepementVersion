@@ -32,6 +32,8 @@ extern myPrintfTask *pPrintf;
 //radioMegaStruct radioStruct;
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - wskaźnik podglądu tablicy klawiszy (pExecutableButtonsArray)
 
+using rdev = radioDeviceEnumToName;	//skrót tylko w tym pliku - rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_xx)
+
 radioMenu::radioMenu():bindKeyboardToFunction(){
 //	keyboardToFunction(radioStruct.control.ExecutableButtonsArray) {
 	radioStruct.pExecutableButtonsArray = &ExecutableButtonsArray;	//podgląd tablicy klawiszy w radioStruct (tylko odczyt)
@@ -60,27 +62,27 @@ radioMenu::radioMenu():bindKeyboardToFunction(){
 	this->createDeviceMenuList_mainMenu();
 
 	this->setCurrentDeviceMenu_audio();
-	this->setCurrentAudioNodeIndex(4, true);	//power on: FM (indeks 1), bez DestroyInit - żadne urządzenie nie było jeszcze zainicjalizowane; docelowo zapamiętany indeks; peryferia NIE są inicjowane przy starcie
+	this->switchToAudioDevice(4, true);	//power on: FM (indeks 1), bez DestroyInit - żadne urządzenie nie było jeszcze zainicjalizowane; docelowo zapamiętany indeks; peryferia NIE są inicjowane przy starcie
 }
 
 void radioMenu::createDeviceMenuList_audio(void) {
 
 	this->audioDevices = new (std::nothrow) myList(
 			&(this->ListHeader_audioDevices),
-			"FM");
+			rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_FM));
 	assert(this->audioDevices);
 	this->audioDevices->bindCurrent(radioMenuAudioFm_Init, radioMenuAudioFm_DestroyInit, radioMenuAudioFm_ReturnInit);	//bindCurrent: zawsze do węzła dodanego przed chwilą (current), nie do głowy listy
-	this->audioDevices->addAtEnd("DAB+");
+	this->audioDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_DAB_PLUS));
 	this->audioDevices->bindCurrent(radioMenuAudioDab_Init, radioMenuAudioDab_DestroyInit, radioMenuAudioDab_ReturnInit);
-	this->audioDevices->addAtEnd("AM");
+	this->audioDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_AM));
 	this->audioDevices->bindCurrent(radioMenuAudioAm_Init, radioMenuAudioAm_DestroyInit, radioMenuAudioAm_ReturnInit);
-	this->audioDevices->addAtEnd("Bluetooth");
+	this->audioDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_BLUETOOTH));
 	this->audioDevices->bindCurrent(radioMenuAudioBluetooth_Init, radioMenuAudioBluetooth_DestroyInit, radioMenuAudioBluetooth_ReturnInit);
-	this->audioDevices->addAtEnd("USB");
+	this->audioDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_USB));
 	this->audioDevices->bindCurrent(radioMenuAudioUsb_Init, radioMenuAudioUsb_DestroyInit, radioMenuAudioUsb_ReturnInit);
-	this->audioDevices->addAtEnd("SD");
+	this->audioDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_SD));
 	this->audioDevices->bindCurrent(radioMenuAudioSd_Init, radioMenuAudioSd_DestroyInit, radioMenuAudioSd_ReturnInit);
-	this->audioDevices->addAtEnd("Aux");
+	this->audioDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_AUX));
 	this->audioDevices->bindCurrent(radioMenuAudioAux_Init, radioMenuAudioAux_DestroyInit, radioMenuAudioAux_ReturnInit);
 }
 
@@ -88,36 +90,28 @@ void radioMenu::createDeviceMenuList_periphery(void) {
 
 	this->peripheryDevices = new (std::nothrow) myList(
 			&(this->ListHeader_peripheryDevices),
-			"Antena");
+			rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_ANTENA));
 	assert(this->peripheryDevices);
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryAntena_Init, radioMenuPeripheryAntena_DestroyInit, radioMenuPeripheryAntena_ReturnInit);	//peryferia: ReturnInit = stan w ESP32 (klawisze, stepper, LED) - z Init i po restarcie ESP32; z menu do peryferium się nie wraca
-	this->peripheryDevices->addAtEnd(
-			"Treble");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_TREBLE));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryTreble_Init, radioMenuPeripheryTreble_DestroyInit, radioMenuPeripheryTreble_ReturnInit);
-	this->peripheryDevices->addAtEnd("Midle");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_MIDDLE));	//nazwa "Middle" (dawniej literówka "Midle")
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryMiddle_Init, radioMenuPeripheryMiddle_DestroyInit, radioMenuPeripheryMiddle_ReturnInit);
-	this->peripheryDevices->addAtEnd("Bass");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_BASS));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryBass_Init, radioMenuPeripheryBass_DestroyInit, radioMenuPeripheryBass_ReturnInit);
-	this->peripheryDevices->addAtEnd(
-			"Subwoofer");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_SUBWOOFER));
 	this->peripheryDevices->bindCurrent(radioMenuPeripherySubwoofer_Init, radioMenuPeripherySubwoofer_DestroyInit, radioMenuPeripherySubwoofer_ReturnInit);
-	this->peripheryDevices->addAtEnd(
-			"L_H_Boost");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_LH_BOOST));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryLhBoost_Init, radioMenuPeripheryLhBoost_DestroyInit, radioMenuPeripheryLhBoost_ReturnInit);
-	this->peripheryDevices->addAtEnd(
-			"Left<->Right");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_LEFT_RIGHT));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryLeftRight_Init, radioMenuPeripheryLeftRight_DestroyInit, radioMenuPeripheryLeftRight_ReturnInit);
-	this->peripheryDevices->addAtEnd(
-			"Front<->Rear");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_FRONT_REAR));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryFrontRear_Init, radioMenuPeripheryFrontRear_DestroyInit, radioMenuPeripheryFrontRear_ReturnInit);
-	this->peripheryDevices->addAtEnd(
-			"Backlight");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_BACKLIGHT));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryBacklight_Init, radioMenuPeripheryBacklight_DestroyInit, radioMenuPeripheryBacklight_ReturnInit);
-	this->peripheryDevices->addAtEnd(
-			"Tip calibration Left");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_TIP_CAL_LEFT));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryTipCalibrationLeft_Init, radioMenuPeripheryTipCalibrationLeft_DestroyInit, radioMenuPeripheryTipCalibrationLeft_ReturnInit);
-	this->peripheryDevices->addAtEnd(
-			"Tip calibration Right");
+	this->peripheryDevices->addAtEnd(rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_TIP_CAL_RIGHT));
 	this->peripheryDevices->bindCurrent(radioMenuPeripheryTipCalibrationRight_Init, radioMenuPeripheryTipCalibrationRight_DestroyInit, radioMenuPeripheryTipCalibrationRight_ReturnInit);
 
 	this->peripheryDevices->resetToFirst();
@@ -128,7 +122,7 @@ void radioMenu::createDeviceMenuList_mainMenu(void) {
 
 	this->radioMainMenu = new (std::nothrow) myList(
 			&(this->ListHeader_mainMenu),
-			"MainMenu: ");
+			rdev::getDeviceEnumAndName(rdev::RADIO_DEVICE_MAIN_MENU_ROOT));	//nazwa "MainMenu: " (z ": " - logi "%s switch to ...")
 	assert(this->radioMainMenu);
 
 	this->appendButtonArrayWithFunctionPointer( { POWER_ON_OFF_SHORT_PRESS },
@@ -225,28 +219,41 @@ const char* radioMenu::getCurrentNodeTag()/* const*/{
 }
 
 /********************************************************************
- * @brief  Zwraca indeks bieżącego węzła AKTYWNEJ listy
+ * @brief  Zwraca pozycję w menu bieżącego węzła AKTYWNEJ listy
  * 			(curretDevice: audio albo peryferia).
  *
- * @return [uint8_t] indeks węzła (od 1); 0 - brak aktywnej listy
+ * Pozycja = myList::index (1 = pierwszy węzeł listy, kolejność addAtEnd),
+ * NIE enum urządzenia radioDeviceEnumToName::radioDevice_t (stała
+ * tożsamość urządzenia). Ta sama liczba znaczy co innego w liście
+ * audio i w liście peryferiów.
+ *
+ * @return [uint8_t] pozycja węzła w menu (od 1); 0 - brak aktywnej listy
  * 			lub lista pusta
+ *
+ * @note   Dziś nieużywana (brak wywołań).
  *******************************************************************/
-uint8_t radioMenu::getCurrentNodeIndex()/* const*/{
+uint8_t radioMenu::getCurrentInMenuNodeIndex()/* const*/{
 	if (this->curretDevice == nullptr) return 0;	//brak aktywnej listy (np. po destruktorze)
 	return this->curretDevice->getCurrentNodeIndex();
 }
 
 /********************************************************************
- * @brief  Przełącza aktywne urządzenie audio na węzeł o wskazanym
- * 			indeksie: [DestroyInit poprzedniego] -> moveToIndex() ->
- * 			printCurrent() -> Init nowego.
+ * @brief  Przełącza aktywne urządzenie audio na węzeł o wskazanej
+ * 			pozycji w menu: [DestroyInit poprzedniego] ->
+ * 			moveToIndex() -> printCurrent() -> Init nowego.
+ *
+ * inMenuNodeIndex to POZYCJA węzła w liście audioDevices (myList::index,
+ * 1 = pierwszy, kolejność addAtEnd w createDeviceMenuList_audio()),
+ * NIE enum urządzenia radioDeviceEnumToName::radioDevice_t (stała
+ * tożsamość, np. RADIO_DEVICE_USB = 1004). Zmiana kolejności węzłów
+ * zmienia pozycję urządzenia, enum zostaje ten sam.
  *
  * Działa TYLKO gdy radio jest w trybie sterowania audio
  * (curretDevice == audioDevices). W innym trybie (peryferia), gdy
  * lista audio nie istnieje lub jest pusta - nic nie zmienia,
  * wypisuje komunikat i zwraca false.
  *
- * @param  [nodeIndex] [uint8_t] indeks urządzenia (od 1);
+ * @param  [inMenuNodeIndex] [uint8_t] pozycja urządzenia w menu audio (od 1);
  * 			0 -> pierwsze, indeks > liczby urządzeń -> ostatnie
  * @param  [noNodeInitialised] [bool] true - żadne urządzenie audio
  * 			nie było jeszcze zainicjalizowane, pomija DestroyInit
@@ -266,25 +273,25 @@ uint8_t radioMenu::getCurrentNodeIndex()/* const*/{
  * 			klawiszy) - callbacki urządzeń nie są chronione przed
  * 			równoległym wywołaniem z innego tasku.
  *******************************************************************/
-bool radioMenu::setCurrentAudioNodeIndex(uint8_t nodeIndex, bool noNodeInitialised) {
+bool radioMenu::switchToAudioDevice(uint8_t inMenuNodeIndex, bool noNodeInitialised) {
 	if (this->audioDevices == nullptr || this->curretDevice != this->audioDevices) {	//nie jesteśmy w trybie audio - nic nie zmieniamy
-		pPrintf->feedPrintf("%ssetCurrentAudioNodeIndex(%d): not in audio mode.", this->TAG, nodeIndex);
+		pPrintf->feedPrintf("%sswitchToAudioDevice(%d): not in audio mode.", this->TAG, inMenuNodeIndex);
 		return false;
 	}
 	uint8_t nodeCount = this->audioDevices->getNodeCount();
 	if (nodeCount == 0) {	//pusta lista - execCurrentInit() odwołałby się do nullptr
-		pPrintf->feedPrintf("%ssetCurrentAudioNodeIndex(%d): no audio devices.", this->TAG, nodeIndex);
+		pPrintf->feedPrintf("%sswitchToAudioDevice(%d): no audio devices.", this->TAG, inMenuNodeIndex);
 		return false;
 	}
-	if (nodeIndex == 0) nodeIndex = 1;							//0 -> pierwsze urządzenie
-	else if (nodeIndex > nodeCount) nodeIndex = nodeCount;		//za duży -> ostatnie urządzenie
+	if (inMenuNodeIndex == 0) inMenuNodeIndex = 1;							//0 -> pierwsze urządzenie
+	else if (inMenuNodeIndex > nodeCount) inMenuNodeIndex = nodeCount;		//za duży -> ostatnie urządzenie
 
 	if (!noNodeInitialised) {
-		if (nodeIndex == this->audioDevices->getCurrentNodeIndex()) return true;	//to samo urządzenie - nic nie robimy
+		if (inMenuNodeIndex == this->audioDevices->getCurrentNodeIndex()) return true;	//to samo urządzenie - nic nie robimy
 		this->buildExecutableButtonsArrayEmpty();				//klawisze poprzedniego urządzenia odpięte (zostają globalne) - nowe wiąże swoje w ReturnInit
 		this->audioDevices->execCurrentDestroyInit(this);		//deinit poprzedniego urządzenia
 	}
-	this->audioDevices->moveToIndex(nodeIndex);
+	this->audioDevices->moveToIndex(inMenuNodeIndex);
 	this->audioDevices->printCurrent();
 	this->audioDevices->execCurrentInit(this);					//init nowego urządzenia
 	return true;

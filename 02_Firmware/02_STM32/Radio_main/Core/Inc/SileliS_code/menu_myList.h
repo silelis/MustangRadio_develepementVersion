@@ -25,7 +25,7 @@ class myList: public menuItem {
 public:
 	// Konstruktor
 	myList(ListHeader *pointerListHeader,
-			const char *nodeName);
+			radioDeviceEnumToName::radioDeviceNameEnum_t device);	//device - wynik radioDeviceEnumToName::getDeviceEnumAndName() (enum + nazwa węzła)
 
 	// Destruktor
 	void deleteList();
@@ -33,9 +33,9 @@ public:
 
 	// Dodawanie elementów do listy
 	void addAtBeginning(
-			const char *nodeName);
+			radioDeviceEnumToName::radioDeviceNameEnum_t device);
 	void addAtEnd(
-			const char *nodeName);
+			radioDeviceEnumToName::radioDeviceNameEnum_t device);
 
 	// Poruszanie się po liście
 	void resetToFirst();
@@ -46,6 +46,7 @@ public:
 	uint8_t getCurrentNodeIndex() const;
 	uint8_t getNodeCount() const;	//liczba węzłów listy (= indeks ostatniego węzła); 0 - lista pusta
 	const char* getCurrentNodeTag();         // const;
+	radioDeviceEnumToName::radioDeviceNameEnum_t getCurrentDeviceEnumAndName() const;	//enum + nazwa bieżącego węzła (enum - tożsamość, nie pozycja); pusta lista - {RADIO_DEVICE_NONE, "no node"} (opis: .cpp)
 	bool isAtEnd() const;
 
 	// Bindowanie i wykonywanie callbacków BIEŻĄCEGO węzła (pListHeader->currentListNode), a nie węzła, na którym wywołano metodę
@@ -79,7 +80,6 @@ private:
 
 	// Prywatna funkcja do zwalniania pamięci
 	// void freeList();
-	myList* createNode(const char *nodeName);
 };
 
 #endif // LIST_H
