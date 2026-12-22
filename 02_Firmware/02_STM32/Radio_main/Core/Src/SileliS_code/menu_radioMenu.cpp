@@ -238,6 +238,43 @@ uint8_t radioMenu::getCurrentInMenuNodeIndex()/* const*/{
 }
 
 /********************************************************************
+ * @brief  Zwraca enum i nazwę bieżącego węzła AKTYWNEJ listy
+ * 			(curretDevice: audio albo peryferia).
+ *
+ * PO CO: guard w parserFunction::led3RefreshToRadioMenu() - zgłoszenie
+ * led3 od urządzenia, które nie jest bieżącym węzłem menu (np. BT lub
+ * włożony pendrive, gdy gra FM albo otwarte są peryferia), jest
+ * pomijane; porównanie enumów (liczb), nie napisów.
+ *
+ * @return [radioDeviceNameEnum_t] {enumVal, pName} bieżącego węzła
+ * 			(przez wartość, 8 B); brak aktywnej listy -
+ * 			{RADIO_DEVICE_NONE, "no menu"}; pusta lista -
+ * 			{RADIO_DEVICE_NONE, "no node"} (myList)
+ *
+ * @note   Odczyt z INNEGO tasku (parser BT, mediaDetect) BEZ blokady -
+ * 			świadomie (decyzja 2026-12-22):
+ * 			- węzły list są trwałe (tworzone raz w konstruktorze, nie
+ * 			  kasowane w trakcie pracy), odczyt wskaźnika 32 bit na M7
+ * 			  atomowy - nigdy wskaźnik na zwolnioną pamięć;
+ * 			- mI_Device węzła nie zmienia się po utworzeniu;
+ * 			- odczyt w trakcie przełączania urządzenia daje stare albo
+ * 			  nowe urządzenie - oba nieszkodliwe: zbędny klawisz led3 =
+ * 			  funkcja led3 bieżącego urządzenia przelicza diodę ze swojego
+ * 			  stanu; pominięty = nowe urządzenie ustawia led3 samo
+ * 			  (Init -> ReturnInit -> led3RefreshToRadioMenu()).
+ * 			Mutex niepotrzebny (i groźny: ReturnInit woła led3Refresh -
+ * 			zakleszczenie, blokowanie parsera I2C podczas Init).
+ * @note   curretDevice czytany RAZ do zmiennej lokalnej - jedna wartość
+ * 			do sprawdzenia nullptr i do odczytu węzła.
+ *******************************************************************/
+radioDeviceEnumToName::radioDeviceNameEnum_t radioMenu::getCurrentDeviceEnumAndName() {
+	myList *pList = this->curretDevice;	//jeden odczyt - task menu może w tym czasie przełączyć listę
+	if (pList == nullptr)
+		return {radioDeviceEnumToName::RADIO_DEVICE_NONE, "no menu"};	//brak aktywnej listy (np. po destruktorze)
+	return pList->getCurrentDeviceEnumAndName();
+}
+
+/********************************************************************
  * @brief  Przełącza aktywne urządzenie audio na węzeł o wskazanej
  * 			pozycji w menu: [DestroyInit poprzedniego] ->
  * 			moveToIndex() -> printCurrent() -> Init nowego.

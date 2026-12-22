@@ -49,7 +49,7 @@ void radioMenuPeripheryTipCalibrationLeft_ReturnInit(void *context) {
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("Tip calibration Left ReturnInit: LED send error (I2C TX queue full)");
 	}
-	parserFunction::led3RefreshToRadioMenu();	//led3 wg bieżącego stanu: klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - task menu wykona funkcję led3 BIEŻĄCEGO urządzenia po zakończeniu ReturnInit
+	parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(radioDeviceEnumToName::RADIO_DEVICE_TIP_CAL_LEFT));	//led3 wg bieżącego stanu: klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - task menu wykona funkcję led3 BIEŻĄCEGO urządzenia po zakończeniu ReturnInit
 }
 
 //wyjście z peryferium (następne peryferium, VOL, długie EQ, timeout)
@@ -87,7 +87,7 @@ void radioMenuPeripheryTipCalibrationRight_ReturnInit(void *context) {
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("Tip calibration Right ReturnInit: LED send error (I2C TX queue full)");
 	}
-	parserFunction::led3RefreshToRadioMenu();	//led3 wg bieżącego stanu: klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - task menu wykona funkcję led3 BIEŻĄCEGO urządzenia po zakończeniu ReturnInit
+	parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(radioDeviceEnumToName::RADIO_DEVICE_TIP_CAL_RIGHT));	//led3 wg bieżącego stanu: klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD - task menu wykona funkcję led3 BIEŻĄCEGO urządzenia po zakończeniu ReturnInit
 }
 
 //wyjście z peryferium (następne peryferium, VOL, długie EQ, timeout)

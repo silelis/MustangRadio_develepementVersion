@@ -89,7 +89,7 @@ void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudio
 		btAudioStateData->btAudioDeviceOn_Off = btAudioFrame->btAudioData.btAudioUnion.btAudioDeviceOn_Off;
 		pPrintf->feedPrintf("%s device on/off: %d", TAG, (int) btAudioStateData->btAudioDeviceOn_Off);
 		if ((wasOn == false) && btAudioStateData->btAudioDeviceOn_Off) {	//BT włączony (ESP32 skończył On) - led3 wg stanu; ramki LED z ReturnInit mogły przepaść w trakcie On/Off (KONTEKST_BLUETOOTH.md)
-			parserFunction::led3RefreshToRadioMenu();	//task menu wykona funkcję led3 BIEŻĄCEGO urządzenia
+			parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(radioDeviceEnumToName::RADIO_DEVICE_BLUETOOTH));	//tylko gdy BT jest bieżącym węzłem menu
 		}
 		break;
 	}
@@ -99,7 +99,7 @@ void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudio
 		bool isConnected = (btAudioStateData->onConnCallbackStates == BT_ESP_A2D_CONNECTION_STATE_CONNECTED);
 		pPrintf->feedPrintf("%s connection state: %d", TAG, (int) btAudioStateData->onConnCallbackStates);
 		if (wasConnected != isConnected) {				//MEDIA_CONNECTED <-> MEDIA_NOT_CONNECTED - przejścia CONNECTING / DISCONNECTING w tej samej kategorii bez klawisza
-			parserFunction::led3RefreshToRadioMenu();	//task menu wykona funkcję led3 BIEŻĄCEGO urządzenia (BT - kolor połączenia; inne - swój stan)
+			parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(radioDeviceEnumToName::RADIO_DEVICE_BLUETOOTH));	//tylko gdy BT jest bieżącym węzłem menu (kolor połączenia)
 		}
 		break;
 	}

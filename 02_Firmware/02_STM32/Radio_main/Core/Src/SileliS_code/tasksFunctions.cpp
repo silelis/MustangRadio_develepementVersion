@@ -247,7 +247,8 @@ static void i2cLinkSupervisor(void *pNothing) {
  *
  * Co MEDIA_DETECT_PERIOD_MS sprawdza oba nośniki (obecność + błędy
  * FatFs zgłoszone przez reportIoError); przy zmianie stanu: log +
- * led3RefreshToRadioMenu() (dioda "Media In" bieżącego urządzenia).
+ * led3RefreshToRadioMenu(USB / SD) - dioda "Media In", tylko gdy nośnik
+ * jest bieżącym urządzeniem menu.
  * Krok 1 - bez montowania (KONTEKST_MP3.md 9.4).
  *
  * @param  [pNothing] [void*] nieużywany
@@ -264,7 +265,9 @@ static void mediaDetectTask(void *pNothing) {
 			if (pMedia->detectChange()) {
 				pPrintf->feedPrintf("%s: %s (FatFs error: %d)", pMedia->getName(),
 						pMedia->getStateName(), (int) pMedia->getLastIoError());
-				parserFunction::led3RefreshToRadioMenu();
+				parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(
+						(pMedia->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
+								: radioDeviceEnumToName::RADIO_DEVICE_SD));	//nośnik -> enum urządzenia; tylko gdy USB / SD jest bieżącym węzłem menu
 			}
 		}
 		vTaskDelay(pdMS_TO_TICKS(MEDIA_DETECT_PERIOD_MS));

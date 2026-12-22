@@ -30,6 +30,7 @@ public:
 	BaseType_t queueRadioMenuKbrdReceive(keyboardUnion *kbrdUnionReceived);
 	const char* getCurrentNodeTag(); // const;
 	uint8_t getCurrentInMenuNodeIndex(); // const;	//POZYCJA bieżącego węzła aktywnej listy (audio / peryferia) w menu - nie enum urządzenia
+	radioDeviceEnumToName::radioDeviceNameEnum_t getCurrentDeviceEnumAndName();	//enum + nazwa bieżącego węzła aktywnej listy (audio / peryferia); można czytać z innego tasku (opis: .cpp)
 
 protected:
 

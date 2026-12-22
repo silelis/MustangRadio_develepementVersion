@@ -559,7 +559,8 @@ void esp32LinkLostToRadioMenu(void) {
 
 /********************************************************************
  * @brief  Zlecenie odświeżenia diody statusu (led3, errorLed)
- * 			bieżącego źródła (wkłada klawisz wirtualny do menu)
+ * 			urządzenia sender (wkłada klawisz wirtualny do menu, gdy
+ * 			sender jest bieżącym węzłem menu)
  *
  * Wołana przez wykrywającego zmianę stanu, od którego zależy led3
  * (BT: parser ramek stanu połączenia; później SD/USB: nośnik, tuner:
@@ -570,7 +571,16 @@ void esp32LinkLostToRadioMenu(void) {
  * ReturnInit) - ta przelicza kolor ze swojego stanu i wysyła diodę
  * tylko przy zmianie.
  *
- * @param  NONE
+ * GUARD: zgłoszenie od urządzenia, które NIE jest bieżącym węzłem menu
+ * (np. BT lub włożony pendrive / karta SD, gdy gra FM albo otwarte są
+ * peryferia), jest pomijane po cichu - porównanie enumów (liczb)
+ * sender.enumVal z radioMenu::getCurrentDeviceEnumAndName().enumVal.
+ * Odczyt bieżącego węzła z innego tasku bez blokady - opis
+ * nieszkodliwości w radioMenu::getCurrentDeviceEnumAndName().
+ *
+ * @param  [sender] [radioDeviceNameEnum_t] urządzenie zgłaszające zmianę
+ * 			(radioDeviceEnumToName::getDeviceEnumAndName(RADIO_DEVICE_xx));
+ * 			ReturnInit urządzenia podaje swój enum (zawsze bieżący - przechodzi)
  *
  * @return NONE
  *
@@ -581,8 +591,11 @@ void esp32LinkLostToRadioMenu(void) {
  * 			ustawi led3 z aktualnego stanu). Power off w toku albo brak
  * 			radioMenu - nic nie robi.
  *******************************************************************/
-void led3RefreshToRadioMenu(void) {
+void led3RefreshToRadioMenu(radioDeviceEnumToName::radioDeviceNameEnum_t sender) {
 	if ((pRadioMenu == nullptr) || isRadioPowerOffInProgress()) {
+		return;
+	}
+	if (sender.enumVal != pRadioMenu->getCurrentDeviceEnumAndName().enumVal) {	//zgłoszenie od urządzenia, które nie jest bieżącym węzłem menu - led3 należy do innego urządzenia
 		return;
 	}
 	keyboardUnion led3RefreshKey = { LED3REFRESH_VIRTUAL_KEYBOARD };

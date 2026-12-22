@@ -14,6 +14,7 @@
 #include "comunication_calculate_checksum.h"
 //#include <iostream>
 #include "myPrintfTask/myPrintfTask.h"
+#include <SileliS_code/menu_radioDeviceEnumToName.h>	//radioDeviceNameEnum_t - nadawca w led3RefreshToRadioMenu()
 
 class esp32Link;	//łącze z esp32 (SYNC / KEEPALIVE, DOWN/UP) - comunication_esp32Link.h; tu tylko wskaźnik (bramki, zgłaszanie błędów transportu, ramki SYSTEM)
 
@@ -76,7 +77,7 @@ void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame);
 void btAudioToBtAudioDevice(i2cFrame_btAudio *btAudioFrame);
 void esp32LinkUpToRadioMenu(void);	//łącze z esp32 UP (woła esp32Link::handleSyncAck) - zlecenie ReturnInit bieżącego urządzenia: klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD do kolejki menu (opis w .cpp)
 void esp32LinkLostToRadioMenu(void);	//S4c: łącze z esp32 DOWN zbyt długo (esp32Link::checkDownTooLong, Release) - zlecenie power off: klawisz wirtualny ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD do kolejki menu (opis w .cpp)
-void led3RefreshToRadioMenu(void);	//zmiana stanu diody statusu (led3) bieżącego źródła - klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu (opis w .cpp)
+void led3RefreshToRadioMenu(radioDeviceEnumToName::radioDeviceNameEnum_t sender);	//zmiana stanu diody statusu (led3) urządzenia sender - klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu TYLKO gdy sender = bieżący węzeł menu (opis w .cpp)
 }
 
 #endif /* SRC_ESP32I2CCOMUNICATIONDRIVER_H_ */
