@@ -261,6 +261,17 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 - Przy wyjęciu `mediaDetectTask`: flaga + `clearData()` (już w `detectChange()`). Task skanu NIE woła led3 – ustawia `totalAudioFiles` + `SCANNED` tylko gdy nie przerwany; `mediaDetectTask` wykryje zmianę `isAudioReady()`. Błędy FatFs przez `reportIoError()`.
 - Potem: krok 2 (9.4) – `mount()` / `onRemoved()` + mutex granicy montowania (zatrzymanie odtwarzacza przed `f_mount(NULL)`), obsługa `MEDIA_STATE_ERROR`. Detekcja przerwaniem (SD `SDIO_CardDetect` PC5 EXTI, callbacki USB Host) zamiast odpytywania – opcjonalnie, nie teraz.
 
+#### Detekcja karty SD BEZ pinu detekcji (PC5) – CubeMX ZROBIONE 2026-12-22, kod `device_fatfs` NIE wdrożony (diff czeka na akceptację)
+- **Zasada:** obecność karty z komunikacji SDMMC, co `MEDIA_DETECT_PERIOD_MS` w `mediaDetectTask`; obecna eliminacja drgań (2 jednakowe wyniki) i `detectChange()` bez zmian. Bez nowych funkcji – `BSP_SD_Init`, `BSP_SD_GetCardState` już są.
+  - karty nie ma → próba `BSP_SD_Init()`; bez karty CMD8 / CMD55 bez odpowiedzi → błąd po ok. 2–4 ms (oszacowane z kodu HAL, niezmierzone);
+  - karta jest → `BSP_SD_GetCardState()` (CMD13); 2 kolejne braki odpowiedzi = wyjęta. Szybka podmiana karty też wykryta (nowa karta nie odpowiada na stary adres RCA).
+- **Zmiany:**
+  1. **ZROBIONE w CubeMX (użytkownik):** FATFS → Platform Settings → Detect_SDIO = Undefined, PC5 zwolniony; `fatfs_platform.c/.h` usunięte, `BSP_SD_IsDetected()` zawsze `SD_PRESENT` (build Debug na kopii: 0 błędów). **Do wdrożenia pkt 2 log zawsze „SD: inserted”, także bez karty.**
+  2. `device_fatfs.cpp`, `sdCardMedia::isMediaPresent()` (linia 200): `bool rawPresent; if (stablePresent) { rawPresent = (BSP_SD_GetCardState() == SD_TRANSFER_OK); } else { rawPresent = (BSP_SD_Init() == MSD_OK); }`
+  3. Opis tej funkcji (`device_fatfs.cpp`, linie 184, 187, 195–197) i komentarz w `device_fatfs.h` (linia 91) – komendy SD zamiast pinu.
+- **Ograniczenia:** karta uszkodzona / źle podłączona wygląda jak brak karty. Od kroku 2 (montowanie, odczyt z innego taska): CMD13 nie może wejść w trakcie transferu → wspólny mutex; wyjęcie podczas grania wykrywa błąd `f_read` (`reportIoError()`); skrócić `SD_TIMEOUT` (teraz 30 s). Dziś nikt nie czyta karty – konfliktu nie ma.
+- **Test HW po wdrożeniu:** (1) start bez karty – brak „SD: inserted”, menu i łącze z ESP32 działają; (2) włożenie → „SD: inserted” po ok. 0,5 s; (3) wyjęcie → „SD: no media” po ok. 0,5 s; (4) start z kartą, szybkie wyjęcie + włożenie; (5) zapas stosu taska `mediaDetect` (3*128 słów) – inicjalizacja HAL działa teraz w nim.
+
 #### Do rozwiązania później
 - **Start radia:** `menu_radioMenu.cpp:63` `switchToAudioDevice(4, true)` – wartość TYLKO testowa; docelowo ostatnie urządzenie audio z NVS jako enum (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` pkt 6) → odszukanie pozycji węzła o tym enumie po stronie `radioMenu` (`myList` bez zmian). Wyczyszczona pamięć 0xFFFF = `MAIN_MENU_ROOT` → odczyt walidować `isAudio()`.
 - **Menu konfiguracji przy pustym NVS ESP32** (użytkownik 2026-12-21): pozycje grupy SETUP (region FM, kalibracja wskazówki L/P, podświetlenie) tylko przy pierwszym uruchomieniu; po zapisie restart. `TIP_CAL_*` i `BACKLIGHT` są celowo w SETUP i PERIPHERY.

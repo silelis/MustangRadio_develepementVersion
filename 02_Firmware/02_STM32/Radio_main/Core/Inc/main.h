@@ -59,8 +59,6 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 #define PS_Sust_STM32_Pin GPIO_PIN_0
 #define PS_Sust_STM32_GPIO_Port GPIOA
-#define SDIO_CardDetect_Pin GPIO_PIN_5
-#define SDIO_CardDetect_GPIO_Port GPIOC
 #define dbg_UART_TX_Pin GPIO_PIN_14
 #define dbg_UART_TX_GPIO_Port GPIOB
 #define dbg_UART_RX_Pin GPIO_PIN_15
