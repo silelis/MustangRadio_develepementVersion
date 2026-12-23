@@ -533,7 +533,7 @@ void stm32Link::reportRxCrcError(void)
 	{
 		this->i2cLink.rxCrcErrorsInRow++;
 	}
-	pPrintf->feedPrintf("%s CRC error from STM32 (%u in a row)", this->TAG, (unsigned int)this->i2cLink.rxCrcErrorsInRow);
+	pPrintf->feedPrintf("%s ERROR CRC error from STM32 (%u in a row)", this->TAG, (unsigned int)this->i2cLink.rxCrcErrorsInRow);
 	if (this->i2cLink.rxCrcErrorsInRow >= I2C_LINK_CRC_ERRORS_TO_DOWN)
 	{
 		this->setDown("CRC errors from STM32");	// log tylko przy zmianie UP -> DOWN

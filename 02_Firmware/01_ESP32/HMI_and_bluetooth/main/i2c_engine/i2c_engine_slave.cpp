@@ -335,6 +335,8 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	pPrintf->feedPrintf("%s bus interrupt request GPIO has been initialised on GPIO_num_%d.", this->TAG, this->i2cSlave_intRequestPin);
 
 	ESP_ERROR_CHECK(i2c_new_slave_device(&i2c_config_slave, &handler_i2c_dev_slave));
+	// Filtr zakłóceń SCL/SDA (7 cykli APB, ok. 87 ns). Sterownik slave z IDF 5.2 go nie włącza - bez niego NACK, błędy CRC i DOWN/UP łącza. Mimo "master" w nazwie ustawia wspólne rejestry I2C.
+	i2c_ll_master_set_filter(&I2C0, 7);
 
 	this->i2cSlaveReceiveDataToDataParserQueue = new (std::nothrow) i2cQueue4DynamicData(20);	//nothrow: przy braku pamięci nullptr -> configASSERT niżej (zwykłe new w IDF bez wyjątków C++ robi abort())
 	configASSERT(this->i2cSlaveReceiveDataToDataParserQueue);
@@ -701,7 +703,7 @@ void i2cEngin_slave::i2cSlaveTransmit(void)
 			case i2cTransmitionState::timeoutInTransmition:
 			case i2cTransmitionState::errorInTransmition:
 				// błąd / timeout wysyłki (np. STM32 zatrzymany, restartuje się, nie złapał impulsu INT) - ramka odrzucona, wysyłka wraca do idle (dawniej assert(0))
-				pPrintf->feedPrintf("%s i2c slave transmit %s - frame dropped, TX FIFO flushed (%u in a row)", this->TAG,
+				pPrintf->feedPrintf("%s ERROR i2c slave transmit %s - frame dropped, TX FIFO flushed (%u in a row)", this->TAG,
 					   (this->i2cTxSlaveState == i2cTransmitionState::timeoutInTransmition) ? "TIMEOUT_IN_TRANSMITION" : "ERROR_IN_TRANSMITION", (unsigned int)this->pLink->reportTxError());	// licznik błędów z rzędu - w obiekcie łącza
 				// DIAGNOSTYKA: stan przed błędem + rejestry I2C0 (odczyt pełnych słów .val; NIE czytać fifo_data - odczyt zdejmuje bajt z RX FIFO)
 				pPrintf->feedPrintf("%s DIAG TX FAIL: stateBefore:%d retVal:0x%x status_reg:0x%08lx fifo_st:0x%08lx int_raw:0x%08lx int_ena:0x%08lx | tx_fifo_start:%u tx_fifo_end:%u rx_fifo_end:%u slave_rw:%u",

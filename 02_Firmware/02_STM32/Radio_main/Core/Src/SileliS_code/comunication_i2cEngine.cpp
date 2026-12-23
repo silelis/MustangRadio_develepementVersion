@@ -299,6 +299,10 @@ HAL_StatusTypeDef i2cMaster::I2C_Master_Receive_DMA(uint16_t DevAddress_7bit,
 				action = this->i2cErrorHandler(DevAddress_7bit, (halError == HAL_I2C_ERROR_AF) ? I2C_ERR_NACK : I2C_ERR_TRANSFER, halError);
 				assert(action != I2C_ERR_ACTION_FATAL);
 				retry = (action == I2C_ERR_ACTION_RETRY) && (attempt < I2C_MASTER_NACK_RETRIES);
+				if ((action == I2C_ERR_ACTION_RETRY) && (retry == false)) {	//ponowienia wyczerpane - dopiero to jest błąd (pojedynczy NACK: zwykły log w i2cErrorHandler)
+					pPrintf->feedPrintf("%s ERROR addr:0x%02x RX: no ACK after %u attempts", this->TAG,
+							(unsigned int) DevAddress_7bit, (unsigned int) (attempt + 1));
+				}
 			}
 			break;
 		case HAL_BUSY:	//flaga BUSY (szyna zajęta - SDA/SCL trzymane nisko) lub uchwyt HAL nie READY
@@ -425,7 +429,8 @@ i2cErrorAction i2cMaster::i2cErrorHandler(uint16_t DevAddress_7bit, i2cErrorType
 		action = I2C_ERR_ACTION_FATAL;
 		break;
 	}
-	pPrintf->feedPrintf("%s ERROR addr:0x%02x type:%u detail:0x%08lx count:%lu -> action:%u", this->TAG,
+	pPrintf->feedPrintf("%s%s addr:0x%02x type:%u detail:0x%08lx count:%lu -> action:%u", this->TAG,
+			(action == I2C_ERR_ACTION_RETRY) ? "" : " ERROR",	//NACK do ponowienia - zwykły komunikat; po wyczerpaniu ponowień ERROR loguje metoda transmisji
 			(unsigned int) DevAddress_7bit, (unsigned int) errorType, (unsigned long) errorDetail,
 			(unsigned long) count, (unsigned int) action);	//numery: i2cErrorType / i2cErrorAction (comunicationStructures.h)
 	return action;
@@ -559,7 +564,7 @@ HAL_StatusTypeDef i2cMaster::waitForTransferEnd(uint16_t DevAddress_7bit) {
 			GPIO_PinState sda = HAL_GPIO_ReadPin(this->p_sdaGpioPort, this->sdaPin);
 			DMA_HandleTypeDef *pDma = (state == HAL_I2C_STATE_BUSY_TX) ? this->p_hi2c1->hdmatx : this->p_hi2c1->hdmarx;
 			uint32_t dmaCounter = (pDma != nullptr) ? __HAL_DMA_GET_COUNTER(pDma) : 0;
-			pPrintf->feedPrintf("%s STALL addr:0x%02x %u ms, state:0x%02x err:0x%lx ISR:0x%08lx SCL:%d SDA:%d DMA cnt:%lu%s%s%s%s",
+			pPrintf->feedPrintf("%s ERROR STALL addr:0x%02x %u ms, state:0x%02x err:0x%lx ISR:0x%08lx SCL:%d SDA:%d DMA cnt:%lu%s%s%s%s",
 					this->TAG, (unsigned int) DevAddress_7bit, (unsigned int) I2C_MASTER_STALL_TIMEOUT_MS,
 					(unsigned int) state, (unsigned long) HAL_I2C_GetError(this->p_hi2c1), (unsigned long) isr,
 					(int) scl, (int) sda, (unsigned long) dmaCounter,
@@ -619,6 +624,10 @@ HAL_StatusTypeDef i2cMaster::I2C_Master_Transmite_DMA(uint16_t DevAddress_7bit,
 				action = this->i2cErrorHandler(DevAddress_7bit, (halError == HAL_I2C_ERROR_AF) ? I2C_ERR_NACK : I2C_ERR_TRANSFER, halError);
 				assert(action != I2C_ERR_ACTION_FATAL);
 				retry = (action == I2C_ERR_ACTION_RETRY) && (attempt < I2C_MASTER_NACK_RETRIES);
+				if ((action == I2C_ERR_ACTION_RETRY) && (retry == false)) {	//ponowienia wyczerpane - dopiero to jest błąd (pojedynczy NACK: zwykły log w i2cErrorHandler)
+					pPrintf->feedPrintf("%s ERROR addr:0x%02x TX: no ACK after %u attempts", this->TAG,
+							(unsigned int) DevAddress_7bit, (unsigned int) (attempt + 1));
+				}
 			}
 			break;
 		case HAL_BUSY:	//flaga BUSY (szyna zajęta - SDA/SCL trzymane nisko) lub uchwyt HAL nie READY

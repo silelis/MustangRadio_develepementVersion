@@ -414,7 +414,7 @@ void esp32Link::reportRxCrcError(void) {
 	if (this->i2cLink.rxCrcErrorsInRow < UINT8_MAX) {
 		this->i2cLink.rxCrcErrorsInRow++;
 	}
-	pPrintf->feedPrintf("%s CRC error from ESP32 (%u in a row)", this->TAG,
+	pPrintf->feedPrintf("%s ERROR CRC error from ESP32 (%u in a row)", this->TAG,
 			(unsigned int) this->i2cLink.rxCrcErrorsInRow);
 	if (this->i2cLink.rxCrcErrorsInRow >= I2C_LINK_CRC_ERRORS_TO_DOWN) {
 		this->setDown("CRC errors from ESP32");	//log tylko przy zmianie UP -> DOWN
