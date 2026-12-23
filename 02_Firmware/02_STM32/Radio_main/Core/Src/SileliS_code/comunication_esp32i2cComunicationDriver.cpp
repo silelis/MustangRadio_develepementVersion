@@ -562,14 +562,22 @@ void esp32LinkLostToRadioMenu(void) {
  * 			urządzenia sender (wkłada klawisz wirtualny do menu, gdy
  * 			sender jest bieżącym węzłem menu)
  *
+ * NIE USTAWIA KOLORU I NIE DOTYKA DIOD - TYLKO PROSI O ODŚWIEŻENIE LED3!
+ * ENUM SŁUŻY TYLKO DO SPRAWDZENIA, CZY ZGŁASZAJĄCY JEST AKTYWNY W MENU.
+ * Funkcję led3 wyznacza bindowanie klawisza (ReturnInit aktywnego
+ * urządzenia), nie enum. Zasady dla każdego urządzenia (też nowych):
+ * 1. task / parser zapisuje tylko stan SWOJEGO urządzenia,
+ * 2. potem woła led3RefreshToRadioMenu(swój enum),
+ * 3. setLedError...() tylko w xxx_Led3Refresh(), przed wysłaniem -
+ *    inaczej kolor obcego urządzenia trafi na diodę aktywnego.
+ *
  * Wołana przez wykrywającego zmianę stanu, od którego zależy led3
  * (BT: parser ramek stanu połączenia; później SD/USB: nośnik, tuner:
  * antena) oraz na końcu KAŻDEGO ReturnInit urządzenia (led3 od razu
  * wg bieżącego stanu - po wyczyszczeniu diod). Wkłada klawisz wirtualny LED3REFRESH_VIRTUAL_KEYBOARD (kod
  * HMI_INPUT_VIRTUAL 'N') do kolejki klawiszy radioMenu; task menu
  * wykona funkcję led3 BIEŻĄCEGO urządzenia (wiązaną w jego
- * ReturnInit) - ta przelicza kolor ze swojego stanu i wysyła diodę
- * tylko przy zmianie.
+ * ReturnInit) - ta przelicza kolor ze swojego stanu i wysyła diodę.
  *
  * GUARD: zgłoszenie od urządzenia, które NIE jest bieżącym węzłem menu
  * (np. BT lub włożony pendrive / karta SD, gdy gra FM albo otwarte są

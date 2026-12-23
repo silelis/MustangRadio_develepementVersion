@@ -58,6 +58,7 @@ public:
 		supportedAudioFiles audioFiles;	//wynik skanu tego nośnika (totalAudioDirs, totalAudioFiles) + dostęp do wspólnej listy rozszerzeń
 		volatile mediaState_t state = MEDIA_STATE_NO_MEDIA;	//zapis tylko mediaDetectTask, odczyt dowolny task
 		volatile FRESULT lastIoError = FR_OK;	//ostatni błąd f_read / f_write / f_opendir... zgłoszony przez reportIoError(); obsługuje mediaDetectTask
+		bool isAudioReady(void) const { return (state == MEDIA_STATE_SCANNED) && (audioFiles.totalAudioFiles > 0); }	//true = nośnik przeskanowany i ma co najmniej 1 plik audio (opis: device_fatfs.cpp)
 	};
 
 	fatfsMedia(mediaSource_t source, const char *name);	//wpisuje &data do radioStruct.audioDevices.mp3Player.pStorage[source]

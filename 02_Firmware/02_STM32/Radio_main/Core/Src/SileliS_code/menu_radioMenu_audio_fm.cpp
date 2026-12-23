@@ -70,10 +70,17 @@ void radioMenuAudioFm_DestroyInit(void *context) {
  * @brief  Dioda statusu (led3, errorLed) urządzenia FM:
  * 			"Active antena" - stan zasilania aktywnej anteny
  *
+ * KOLOR LED3 USTAWIA TYLKO TA FUNKCJA, GDY TO URZĄDZENIE JEST AKTYWNE W MENU!
+ * 1. Task / parser zapisuje stan SWOJEGO urządzenia (bez koloru).
+ * 2. Woła led3RefreshToRadioMenu(swój enum) - enum inny niż aktywne
+ *    menu: koniec, diody bez zmian.
+ * 3. Task menu odbiera klawisz i wykonuje funkcję led3 podpiętą przez
+ *    AKTYWNE urządzenie: stan -> kolor -> wysłanie diod.
+ *
  * PO CO: funkcja klawisza wirtualnego LED3REFRESH_VIRTUAL_KEYBOARD
  * TEGO urządzenia. Każde urządzenie audio i peryferium ma własną
  * funkcję led3 - przelicza kolor diody ze stanu urządzenia i wysyła
- * diodę do ESP32 (tylko przy zmianie). Wiązana w
+ * diodę do ESP32 (przy każdym wywołaniu). Wiązana w
  * radioMenuAudioFm_ReturnInit(), odpinana przy zmianie urządzenia
  * (radioMenu -> buildExecutableButtonsArrayEmpty()).
  *

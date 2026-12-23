@@ -43,6 +43,8 @@ public:
 	void setLedEqualiserWithColor(ws2812Color color);
 	void setLedEqualiserCleaned(void);
 
+	//led3 (errorLed): wołać TYLKO z xxx_Led3Refresh() urządzenia (task menu), tuż przed sendDataToI2cTransmitQueueLeds();
+	//inne taski / parser: zapis stanu swojego urządzenia + parserFunction::led3RefreshToRadioMenu(swój enum) - inaczej kolor obcego urządzenia trafi na diodę bieżącego
 	void setLedErrorBlinking(ws2812Color primary, ws2812Color secondary);
 	void setLedErrorWithColor(ws2812Color color);
 	void setLedErrorCleaned(void);

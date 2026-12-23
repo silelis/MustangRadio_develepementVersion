@@ -71,17 +71,24 @@ void radioMenuAudioUsb_DestroyInit(void *context) {
  * @brief  Dioda statusu (led3, errorLed) urządzenia USB:
  * 			"Media In" - nośnik włożony / wyjęty
  *
+ * KOLOR LED3 USTAWIA TYLKO TA FUNKCJA, GDY TO URZĄDZENIE JEST AKTYWNE W MENU!
+ * 1. Task / parser zapisuje stan SWOJEGO urządzenia (bez koloru).
+ * 2. Woła led3RefreshToRadioMenu(swój enum) - enum inny niż aktywne
+ *    menu: koniec, diody bez zmian.
+ * 3. Task menu odbiera klawisz i wykonuje funkcję led3 podpiętą przez
+ *    AKTYWNE urządzenie: stan -> kolor -> wysłanie diod.
+ *
  * PO CO: funkcja klawisza wirtualnego LED3REFRESH_VIRTUAL_KEYBOARD
  * TEGO urządzenia. Każde urządzenie audio i peryferium ma własną
  * funkcję led3 - przelicza kolor diody ze stanu urządzenia i wysyła
- * diodę do ESP32 (tylko przy zmianie). Wiązana w
+ * diodę do ESP32 (przy każdym wywołaniu). Wiązana w
  * radioMenuAudioUsb_ReturnInit(), odpinana przy zmianie urządzenia
  * (radioMenu -> buildExecutableButtonsArrayEmpty()).
  *
  * KTO AKTYWUJE: parserFunction::led3RefreshToRadioMenu()
  * (comunication_esp32i2cComunicationDriver.cpp) wkłada klawisz
  * LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu; woła ją wykrywający
- * zmianę stanu, od którego zależy led3 - tu: wykrywanie nośnika (do zrobienia).
+ * zmianę stanu, od którego zależy led3 - tu: mediaDetectTask.
  * Klawisz wkłada też (przez tę samą funkcję) ReturnInit TEGO
  * urządzenia - led3 od razu wg bieżącego stanu.
  * Task menu (manageRadioButtonsAndMenu -> executeButtonFunction)
@@ -91,7 +98,7 @@ void radioMenuAudioUsb_DestroyInit(void *context) {
  *
  * @return NONE
  *
- * @note   Na razie nic nie wykonuje - w ciele wzór ustawienia led3.
+ * @note   Zielony ciągły dopiero po skanie z plikami audio (isAudioReady).
  * 			Guard pStorage == nullptr - zabezpieczenie: obiekty nośników
  * 			tworzone są w initTaskFunctions() PRZED radioMenu, więc przy
  * 			poprawnej kolejności guard nie zadziała.
@@ -106,9 +113,12 @@ void radioMenuAudioUsb_Led3Refresh(void *context) {
 	if (pMedia == nullptr) {
 		return;
 	}
-	//wzór ustawienia led3 - na razie nic nie wykonuje:
-	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
-	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
-	//	pPrintf->feedPrintf("USB Led3Refresh: LED send error (I2C TX queue full)");
-	//}
+	if (pMedia->isAudioReady()) {
+		pHmiLeds->setLedErrorBlinking(MEDIA_CONNECTED);		//są pliki audio - zielony ciągły
+	} else {
+		pHmiLeds->setLedErrorBlinking(MEDIA_NOT_CONNECTED);	//brak nośnika / skanu / plików audio - miga czerwony / zielony
+	}
+	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
+		pPrintf->feedPrintf("USB Led3Refresh: LED send error (I2C TX queue full)");
+	}
 }

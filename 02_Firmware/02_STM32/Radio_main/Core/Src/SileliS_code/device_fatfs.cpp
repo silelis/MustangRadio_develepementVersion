@@ -137,6 +137,21 @@ void fatfsMedia::clearData(void) {
 }
 
 /********************************************************************
+ * @brief  storageMedia::isAudioReady() (ciało w device_fatfs.h) -
+ * 			czy z nośnika można grać
+ *
+ * PO CO: kolor led3 urządzeń USB / SD.
+ *
+ * @param  NONE
+ *
+ * @return [bool]
+ * @retval [true] nośnik przeskanowany i ma co najmniej 1 plik audio
+ * @retval [false] brak nośnika / nieprzeskanowany / błąd / 0 plików
+ *
+ * @note   Dowolny task (tylko odczyt).
+ *******************************************************************/
+
+/********************************************************************
  * @brief  Konstruktor nośnika USB (pendrive, USB Host MSC)
  *
  * @param  NONE

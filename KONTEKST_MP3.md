@@ -205,23 +205,39 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu.
 4. **Fizyczne klawisze** VOL / EQU (krótkie, długie EQ).
 
-Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zgaszona, liczniki / `label` / `serialNumber` / `resume` puste (nikt ich jeszcze nie wypełnia). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
+Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zawsze miga, liczniki / `label` / `serialNumber` / `resume` puste (nikt ich jeszcze nie wypełnia). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
 
-#### PIERWSZY KROK KODU po testach: `isAudioReady()` + kolor led3 USB / SD (pokazać diff, czekać na akceptację)
-- `device_fatfs.h`, `struct storageMedia`: `bool isAudioReady(void) const { return (state == MEDIA_STATE_SCANNED) && (audioFiles.totalAudioFiles > 0); }` (krótki komentarz; pełna dokumentacja w `device_fatfs.cpp`).
-- `radioMenuAudioUsb_Led3Refresh` / `radioMenuAudioSd_Led3Refresh` (po guardzie `nullptr`, zamiast zakomentowanego wzoru): `if (pMedia->isAudioReady()) setLedErrorBlinking(MEDIA_CONNECTED); else setLedErrorBlinking(MEDIA_NOT_CONNECTED);` + `sendDataToI2cTransmitQueueLeds()` z logiem błędu „USB/SD Led3Refresh: LED send error (I2C TX queue full)”. NIE operator `?:` – `MEDIA_CONNECTED` / `MEDIA_NOT_CONNECTED` to makra z DWOMA argumentami. W dokumentacji funkcji poprawić „tylko przy zmianie” i „Na razie nic nie wykonuje”.
-- `MEDIA_CONNECTED` TYLKO przy ≥ 1 obsługiwanym pliku audio po skanie; brak nośnika / nieprzeskanowany / 0 plików → `MEDIA_NOT_CONNECTED` (decyzja użytkownika).
-- Test: na USB / SD led3 MIGA czerwony/zielony (skanu jeszcze nie ma, więc zawsze „niegotowy”).
-- Następny krok: `mediaDetectTask` – JEDYNY nadawca led3 dla nośników, pamięta `wasAudioReady[MEDIA_COUNT]` i zgłasza tylko przy zmianie gotowy ↔ niegotowy (dziś przy każdej zmianie stanu). `ReturnInit` tylko `led3RefreshToRadioMenu(swój enum)`.
+#### Led3 USB / SD – WDROŻONE 2026-12-23 (kompiluje się, test HW DO ZROBIENIA)
+- `storageMedia::isAudioReady()` (`device_fatfs.h`) = `SCANNED` i ≥ 1 plik audio → `MEDIA_CONNECTED` (zielony ciągły); inaczej `MEDIA_NOT_CONNECTED` (decyzja użytkownika). Makra kolorów mają DWA argumenty – tylko `if / else`, nie `?:`.
+- **Test:** na USB i SD led3 MIGA czerwony/zielony, także z włożonym nośnikiem (skanu jeszcze nie ma – to nie błąd). Na BT włożenie / wyjęcie nośnika nie zmienia led3.
+- **NASTĘPNY KROK KODU:** `mediaDetectTask` zgłasza led3 tylko przy zmianie `isAudioReady()` (pamięć `wasAudioReady[MEDIA_COUNT]`), nie przy każdej zmianie stanu – mniej ramek I2C.
 
 #### Zasady menu / led3 potrzebne przy dalszych pracach
 - **Enum urządzeń** `radioDeviceEnumToName::radioDevice_t` (`uint16_t`; `menu_radioDeviceEnumToName.h/.cpp`): `NONE = 0`, SETUP 1–999, AUDIO od 1000, PERIPHERY od 2000, `RADIO_DEVICE_MAIN_MENU_ROOT = UINT16_MAX`. Nie rzutować na `uint8_t` (1005 → 237). Porównania po `enumVal`, NIGDY po adresie `pName`.
 - **Pozycja ≠ urządzenie:** `inMenuNodeIndex` (od 1) = pozycja w menu, służy do przełączania; enum = tożsamość (led3, NVS). Klasy `myList` w tym zakresie nie ruszać.
-- **Led3:** nadawca tylko zgłasza zmianę (`parserFunction::led3RefreshToRadioMenu(swój enum)`), kolor liczy `xxx_Led3Refresh` bieżącego urządzenia ze swojego stanu (task menu). Najpierw ustalić stan → kolor, potem zgłaszać każdą zmianę stanu zmieniającą kolor. `sendDataToI2cTransmitQueueLeds()` zawsze wysyła ramkę – ograniczać po stronie nadawcy. Guard led3 celowo BEZ mutexu (groziłby zakleszczeniem: ReturnInit → led3Refresh).
+- **Led3** – mechanizm niżej („Led3 – jak działa”). Najpierw ustalić stan → kolor, potem zgłaszać każdą zmianę stanu zmieniającą kolor.
 - Do decyzji: osobne kolory BT dla CONNECTING / DISCONNECTING / BT off (wymaga zgłaszania każdej zmiany w `device_audio_esp32bluetooth.cpp`). Funkcje led3 FM/DAB/AM/Aux/peryferia – puste.
 - **Dokumentacja (użytkownik):** pełna (`@brief` / PO CO / `@param` / `@return` / `@note`) w .c/.cpp, w .h krótkie komentarze; jedna funkcja zamiast pod-funkcji / szablonów.
 - **Obiekty nośników tworzyć PRZED `radioMenu`** w `initTaskFunctions()`, `mediaDetectTask` po nim.
 - **Build:** STM32 wymaga GNU++17 (ustawione w `.cproject`, CubeMX tej opcji nie ma) – przy błędzie `undefined reference to ...supportedAudioFiles::extension` sprawdzić to ustawienie.
+
+#### Led3 – jak działa (jeden klawisz wirtualny, funkcja właściwa aktywnemu urządzeniu)
+| Element | Kto wykonuje | Co robi | Kolor? |
+|---|---|---|---|
+| stan urządzenia (np. `pStorage[MEDIA_USB]->state`) | task wykrywający / parser | zapis stanu SWOJEGO urządzenia | nie |
+| `parserFunction::led3RefreshToRadioMenu(swój enum)` | ten sam task, PO zapisie stanu; także każdy `ReturnInit` | guard: enum ≠ bieżące urządzenie → `return`; inaczej klawisz do kolejki menu | nie |
+| `LED3REFRESH_VIRTUAL_KEYBOARD` | kolejka klawiszy menu | wiadomość „odśwież led3” (bez enuma i bez koloru) | nie |
+| `xxx_Led3Refresh()` AKTYWNEGO urządzenia | task menu (`executeButtonFunction()`) | czyta stan → `setLedErrorBlinking(...)` → `sendDataToI2cTransmitQueueLeds()` | **TAK – jedyne miejsce** |
+
+- **`mediaDetectTask` (USB / SD) już tak działa:** `detectChange()` (zapis stanu) → log → `led3RefreshToRadioMenu(USB / SD)`; żadnych kolorów. Resztę robi klawisz wirtualny.
+- Ten sam opis jest w kodzie: `led3RefreshToRadioMenu()` (`comunication_esp32i2cComunicationDriver.cpp`) i nad każdą `xxx_Led3Refresh()` (`menu_radioMenu_*.cpp`).
+- **Bindowanie:** klawisz jest jeden, wspólny; każde urządzenie w swoim `ReturnInit` podpina pod niego własną funkcję (`appendButtonArrayWithFunctionPointer`). Zmiana urządzenia: `buildExecutableButtonsArrayEmpty()` odpina starą, `ReturnInit` nowego podpina nową. Nie ma `switch` po urządzeniach.
+- **Enum tylko w guardzie** (czy zgłaszający jest aktywny); którą funkcję wykonać, wynika z bindowania.
+- **Przykład 1:** gra BT, wyjęta karta SD → stan SD = `NO_MEDIA`, guard SD ≠ BT → koniec; struktura diod bez zmian. Po przejściu na SD `ReturnInit` odświeży led3 z aktualnego stanu.
+- **Przykład 2:** zgłoszenie USB przeszło guard, a przed wykonaniem klawisza przełączono na BT → wykona się funkcja BT ze stanem BT (kolor poprawny). Dlatego koloru NIE przekazywać w kolejce – trafiłby na obce urządzenie.
+- **PO CO klawisz, a nie wywołanie wprost:** struktura diod (`ledsController`) jest wspólna i bez blokady – zmienia ją tylko task menu, po kolei z przełączaniem urządzeń; wysyłka diod może czekać do ~700 ms i blokowałaby parser / wykrywanie. Mutex w guardzie celowo pominięty (groziłby zakleszczeniem: ReturnInit → led3Refresh).
+- **ZASADY dla nowych urządzeń:** (1) task / parser zapisuje tylko stan swojego urządzenia; (2) potem `led3RefreshToRadioMenu(swój enum)`; (3) `setLedError...()` TYLKO w `xxx_Led3Refresh()`, zawsze przed wysłaniem. Złamanie (3) = kolor obcego urządzenia na diodzie bieżącego.
+- `sendDataToI2cTransmitQueueLeds()` zawsze wysyła ramkę – ograniczać po stronie nadawcy. Słaby punkt: pełna kolejka menu → zgłoszenie przepada (log), kolor stary do następnego zgłoszenia / `ReturnInit`.
 
 #### Etap później: task skanu (wymaga HW)
 - **Po JEDNYM tasku na nośnik, stały** – tworzony raz w `initTaskFunctions()`, bez tworzenia / kasowania w pracy (fragmentacja sterty, brak pamięci przy ponownym `xTaskCreate`).
