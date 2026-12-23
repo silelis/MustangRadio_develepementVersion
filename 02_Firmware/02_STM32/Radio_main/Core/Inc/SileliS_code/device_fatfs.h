@@ -11,6 +11,8 @@
 #include "fatfs.h"		//ff.h, ff_gen_drv.h, sd_diskio.h, usbh_diskio.h + ścieżki/obiekty dysków SD i USB (CubeMX)
 #include "usb_host.h"	//ApplicationTypeDef / Appli_state - stan hosta USB (pendrive gotowy do zamontowania)
 #include "hwConfigFile.h"	//MEDIA_DETECT_PERIOD_MS, MEDIA_DETECT_DEBOUNCE_MS
+#include "FreeRTOS.h"
+#include "semphr.h"		//ioMutex - dostęp do nośnika
 #include <stdint.h>
 
 /********************************************************************
@@ -46,7 +48,7 @@ public:
 		volatile uint64_t fileSize = 0;		//kontrola: plik pod filePath ma ten sam rozmiar (f_stat) - inaczej (podmieniony plik) granie od początku
 		char filePath[256] = "";			//pełna ścieżka ostatnio granego pliku - wznowienie od razu f_open() bez skanu; bez volatile (FatFs przyjmuje char*); ścieżka dłuższa - plik pomijany TĄ SAMĄ regułą co przy skanie
 	};
-	struct supportedAudioFiles {	//obsługiwane pliki audio: lista rozszerzeń (static - wspólna dla nośników, podgląd: radioStruct.audioDevices.mp3Player.pSupportedFiles) + wynik skanu (osobno w każdym nośniku - storageMedia::audioFiles)
+	struct supportedAudioFiles {	//obsługiwane pliki audio: lista rozszerzeń (static - wspólna dla nośników, podgląd: radioStruct.audioDevices.mp3Player.pStorage[]->audioFiles.extension) + wynik skanu (osobno w każdym nośniku - storageMedia::audioFiles)
 		static constexpr uint8_t count = 3;
 		static constexpr char extension[count][5] = { "mp3", "aac", "wav" };	//rozszerzenia bez kropki; [5] - zmieszczą się "flac", "opus" (KONTEKST_MP3.md 9.5); lista rośnie z dekoderami; C++17: static constexpr = inline - bez definicji w .cpp
 		volatile uint16_t totalAudioDirs = 0;	//liczba katalogów z co najmniej 1 plikiem audio - nawigacja po indeksie katalogu (0 … totalAudioDirs-1); zapis tylko task skanu, zerowane w clearData()
@@ -56,15 +58,19 @@ public:
 		char label[24] = "";	//etykieta WŁOŻONEGO nośnika (f_getlabel po f_mount - krok 2; exFAT - bufor 24 znaki, FAT - 12) - do logów, NIE w resumePoint_t (rozmiar ramki I2C do NVS); czyszczona przy wyjęciu
 		resumePoint_t resume;	//punkt wznowienia tego nośnika (numer seryjny włożonego nośnika + miejsce wznowienia; NVS - KONTEKST_NVS pkt 7, 8)
 		supportedAudioFiles audioFiles;	//wynik skanu tego nośnika (totalAudioDirs, totalAudioFiles) + dostęp do wspólnej listy rozszerzeń
-		volatile mediaState_t state = MEDIA_STATE_NO_MEDIA;	//zapis tylko mediaDetectTask, odczyt dowolny task
+		volatile mediaState_t state = MEDIA_STATE_NO_MEDIA;	//zapis tylko mediaScanTask, odczyt dowolny task
 		volatile FRESULT lastIoError = FR_OK;	//ostatni błąd f_read / f_write / f_opendir... zgłoszony przez reportIoError(); obsługuje mediaDetectTask
 		bool isAudioReady(void) const { return (state == MEDIA_STATE_SCANNED) && (audioFiles.totalAudioFiles > 0); }	//true = nośnik przeskanowany i ma co najmniej 1 plik audio (opis: device_fatfs.cpp)
 	};
 
-	fatfsMedia(mediaSource_t source, const char *name);	//wpisuje &data do radioStruct.audioDevices.mp3Player.pStorage[source]
+	fatfsMedia(mediaSource_t source, const char *name, FATFS *pFileSystem, const char *pDrivePath);	//wpisuje &data do radioStruct.audioDevices.mp3Player.pStorage[source]
 	virtual ~fatfsMedia() = default;
 	virtual bool isMediaPresent(void) = 0;	//true = nośnik obecny (wołać tylko z mediaDetectTask - SD ma stan eliminacji drgań)
-	bool detectChange(void);				//obecność + zgłoszone błędy -> aktualizacja stanu / czyszczenie; true = zmiana stanu
+	bool detectChange(void);				//tylko mediaDetectTask: obecność + zgłoszone błędy; true = obudzić mediaScanTask (stanu nie zapisuje)
+	bool processNextStep(void);				//tylko mediaScanTask: jeden krok (sprzątanie / montowanie / skan); true = stan się zmienił, wołać ponownie
+	virtual bool lockIo(void);				//przed KAŻDYM wywołaniem FatFs na tym nośniku; false = nośnik niedostępny - FatFs nie wołać, unlockIo() nie wołać
+	virtual void unlockIo(void);			//po wywołaniu FatFs, tylko gdy lockIo() zwróciło true
+	const storageMedia &getData(void) const { return data; }	//podgląd danych (tylko odczyt)
 	void reportIoError(FRESULT result);		//zgłoszenie wyniku operacji FatFs (dowolny task); != FR_OK -> obsłuży mediaDetectTask
 	mediaState_t getState(void) const { return data.state; }
 	FRESULT getLastIoError(void) const { return data.lastIoError; }
@@ -72,11 +78,30 @@ public:
 	const char *getName(void) const { return name; }
 	const char *getStateName(void) const;	//nazwa stanu do logów
 
-private:
-	void clearData(void);	//czyszczenie danych nośnika po wyjęciu (krok 2: + f_mount(NULL); punkt wznowienia zostaje)
+protected:
+	SemaphoreHandle_t ioMutex = nullptr;	//jeden użytkownik nośnika naraz (skan / wykrywanie SD / przyszły odtwarzacz)
 
+private:
+	static_assert(_FS_LOCK == 0, "CubeMX: FATFS _FS_LOCK = 0 - tablica blokad FatFs jest wspolna dla USB i SD, bez ochrony miedzy taskami");
+	static const uint8_t maxScanDepth = 8;	//poziomy katalogów razem z głównym; głębsze pomijane
+
+	void clearData(void);	//odmontowanie + czyszczenie danych nośnika po wyjęciu
+	FRESULT mount(void);	//f_mount + etykieta i numer seryjny
+	FRESULT scanAudioFiles(void);	//liczy katalogi i pliki audio
+	bool isChangePending(void) const { return changeId != handledChangeId; }	//true = nośnik wyjęty / włożony ponownie od rozpoczęcia obsługi
+	static bool isAudioFile(const char *fileName);	//rozszerzenie z supportedAudioFiles, wielkość liter bez znaczenia
+
+	volatile bool mediaPresent = false;	//zapis tylko mediaDetectTask
+	volatile uint32_t changeId = 0;		//+1 przy każdym włożeniu / wyjęciu; zapis tylko mediaDetectTask
+	uint32_t handledChangeId = 0;		//changeId nośnika, który obsługuje mediaScanTask
+	DIR scanDirs[maxScanDepth];		//robocze skanu - w obiekcie (static), nie na stosie taska
+	uint16_t scanPathLength[maxScanDepth];
+	FILINFO scanFileInfo;
+	char scanPath[256];
 	const mediaSource_t source;
 	const char *const name;			//do logów: "USB" / "SD"
+	FATFS *const pFileSystem;		//SDFatFS / USBHFatFS (fatfs.c)
+	const char *const pDrivePath;	//SDPath / USBHPath (fatfs.c), np. "0:/"
 	storageMedia data;
 };
 
@@ -84,6 +109,8 @@ class usbMedia : public fatfsMedia {
 public:
 	usbMedia(void);
 	bool isMediaPresent(void) override;	//Appli_state == APPLICATION_READY (pendrive wyenumerowany, klasa MSC gotowa)
+	bool lockIo(void) override;			//+ wstrzymanie taska USB Host (nie zwolni danych MSC w trakcie odczytu)
+	void unlockIo(void) override;
 };
 
 class sdCardMedia : public fatfsMedia {

@@ -27,6 +27,7 @@ static TaskHandle_t taskHandle_manageTheRadioManue = nullptr;//uchwyt do taska p
 static TaskHandle_t taskHandle_PrintfTask = nullptr;//uchwyt do taska kontrolujący wyświetlaniekomunikatów na uart
 static TaskHandle_t taskHandle_i2cLinkSupervisor = nullptr;	//uchwyt taska nadzoru łącza z ESP32 (DOWN -> SYNC, UP -> KEEPALIVE)
 static TaskHandle_t taskHandle_mediaDetect = nullptr;	//uchwyt taska wykrywania nośników USB / SD
+static TaskHandle_t taskHandle_mediaScan[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//uchwyty tasków montowania i skanu (osobny dla USB i SD) - budzi je mediaDetectTask
 static fatfsMedia *pMediaDevices[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//obiekty nośników USB / SD (metody) - dla mediaDetectTask; dane do odczytu: radioStruct.audioDevices.mp3Player.pStorage[]
 
 i2cMaster *pi2cMaster = nullptr; //wsyaźnik do obiektu służącego do komunikacji stm32 po i2c jako master
@@ -243,31 +244,64 @@ static void i2cLinkSupervisor(void *pNothing) {
 }
 
 /********************************************************************
+ * @brief  Task montowania i skanu JEDNEGO nośnika ("usbScan" / "sdScan")
+ *
+ * ŚPI (0% CPU), GDY NOŚNIKA NIE MA ALBO JEST JUŻ PRZESKANOWANY!
+ * Budzi go mediaDetectTask (włożenie, wyjęcie, błąd FatFs). Wykonuje
+ * kroki processNextStep(); po KAŻDEJ zmianie stanu: log + zgłoszenie
+ * led3 (bez koloru - kolor ze stanu nośnika wybiera xxx_Led3Refresh()).
+ *
+ * WYJĘCIE W TRAKCIE PRACY: taska nikt z zewnątrz nie zatrzymuje ani nie
+ * usuwa - sam przerywa skan, odmontowuje nośnik i zasypia.
+ *
+ * DANE NOŚNIKA: TASK PRACUJE NA OBIEKCIE (pMedia), NIE NA radioStruct!
+ * radioStruct.audioDevices.mp3Player.pStorage[] to wskaźnik na TE SAME dane
+ * (wpisany w konstruktorze fatfsMedia) - zmiana stanu tutaj jest tam od
+ * razu widoczna, nic się nie kopiuje. pStorage[] służy tylko do odczytu
+ * (menu, xxx_Led3Refresh(), debugger); stan zmienia tylko klasa nośnika.
+ *
+ * @param  [pMediaObject] [void*] fatfsMedia* - obsługiwany nośnik
+ * 			(&usbMediaObject / &sdCardMediaObject)
+ *
+ * @return NONE (task nie kończy się)
+ *
+ * @note   Dwie instancje tej samej funkcji - initTaskFunctions().
+ *******************************************************************/
+static void mediaScanTask(void *pMediaObject) {
+	fatfsMedia *pMedia = static_cast<fatfsMedia*>(pMediaObject);
+	while (1) {
+		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+		while (pMedia->processNextStep()) {
+			const fatfsMedia::storageMedia &media = pMedia->getData();
+			pPrintf->feedPrintf("%s: %s, label \"%s\", audio dirs: %u, files: %u (FatFs error: %d)", pMedia->getName(),
+					pMedia->getStateName(), media.label, (unsigned) media.audioFiles.totalAudioDirs,
+					(unsigned) media.audioFiles.totalAudioFiles, (int) media.lastIoError);
+			parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(
+					(pMedia->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
+							: radioDeviceEnumToName::RADIO_DEVICE_SD));	//każda zmiana stanu; kolor wybiera xxx_Led3Refresh()
+		}
+	}
+}
+
+/********************************************************************
  * @brief  Task wykrywania nośników USB / SD ("mediaDetect")
  *
- * Co MEDIA_DETECT_PERIOD_MS sprawdza oba nośniki (obecność + błędy
- * FatFs zgłoszone przez reportIoError); przy zmianie stanu: log +
- * led3RefreshToRadioMenu(USB / SD) - dioda "Media In", tylko gdy nośnik
- * jest bieżącym urządzeniem menu.
- * Krok 1 - bez montowania (KONTEKST_MP3.md 9.4).
+ * Co MEDIA_DETECT_PERIOD_MS sprawdza oba nośniki; włożenie, wyjęcie albo
+ * błąd FatFs -> budzi mediaScanTask tego nośnika. Stanu, logów i led3
+ * nie rusza - robi to mediaScanTask.
  *
  * @param  [pNothing] [void*] nieużywany
  *
  * @return NONE (task nie kończy się)
  *
- * @note   Tworzony po radioMenu (led3RefreshToRadioMenu -> kolejka menu)
- * 			i po obiektach nośników (pMediaDevices) - initTaskFunctions().
+ * @note   Tworzony po obiektach nośników (pMediaDevices) i po taskach
+ * 			mediaScanTask (uchwyty) - initTaskFunctions().
  *******************************************************************/
 static void mediaDetectTask(void *pNothing) {
 	while (1) {
 		for (uint8_t i = 0; i < fatfsMedia::MEDIA_COUNT; i++) {
-			fatfsMedia *pMedia = pMediaDevices[i];
-			if (pMedia->detectChange()) {
-				pPrintf->feedPrintf("%s: %s (FatFs error: %d)", pMedia->getName(),
-						pMedia->getStateName(), (int) pMedia->getLastIoError());
-				parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(
-						(pMedia->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
-								: radioDeviceEnumToName::RADIO_DEVICE_SD));	//nośnik -> enum urządzenia; tylko gdy USB / SD jest bieżącym węzłem menu
+			if (pMediaDevices[i]->detectChange()) {
+				xTaskNotifyGive(taskHandle_mediaScan[i]);
 			}
 		}
 		vTaskDelay(pdMS_TO_TICKS(MEDIA_DETECT_PERIOD_MS));
@@ -339,7 +373,12 @@ static void initTaskFunctions(void) {
 	//tworzy task timeoutu kontrolującego moment wyjścia z menu periphery (gdy radio jest w tym menu, a klawisze nie są używane)
 	taskCreated = xTaskCreate(peripheryMenuTimeoutFunction, "periTimeout", 2*128, pRadioMenu, tskIDLE_PRIORITY, &pRadioMenu->peripheryMenu_taskHandle);
 	configASSERT(taskCreated == pdPASS);
-	//task detekcji nośników - PO radioMenu: zmiana stanu -> led3RefreshToRadioMenu() -> kolejka menu (obiekty nośników utworzone wyżej, przed radioMenu)
+	//taski montowania i skanu nośników - PO radioMenu (led3RefreshToRadioMenu() -> kolejka menu), PRZED mediaDetectTask (budzi je przez uchwyty)
+	taskCreated = xTaskCreate(mediaScanTask, "usbScan", 5*128, pMediaDevices[fatfsMedia::MEDIA_USB], tskIDLE_PRIORITY, &taskHandle_mediaScan[fatfsMedia::MEDIA_USB]);	//+0: długi skan nie może opóźniać łącza z ESP32
+	configASSERT(taskCreated == pdPASS);
+	taskCreated = xTaskCreate(mediaScanTask, "sdScan", 5*128, pMediaDevices[fatfsMedia::MEDIA_SD], tskIDLE_PRIORITY, &taskHandle_mediaScan[fatfsMedia::MEDIA_SD]);	//jak wyżej
+	configASSERT(taskCreated == pdPASS);
+	//task detekcji nośników (obiekty nośników utworzone wyżej, przed radioMenu)
 	taskCreated = xTaskCreate(mediaDetectTask, "mediaDetect", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_mediaDetect);	//+1: wykrycie wyjęcia nośnika nie może czekać za menu/printf
 	configASSERT(taskCreated == pdPASS);
 	//tworzy task nadzoru łącza z ESP32 - NA KOŃCU: po taskach TX/RX/parsera i po radioMenu (po UP klawisz wirtualny ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD do kolejki menu -> ReturnInit bieżącego urządzenia)

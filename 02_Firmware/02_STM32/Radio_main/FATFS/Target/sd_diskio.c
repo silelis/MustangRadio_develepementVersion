@@ -236,6 +236,8 @@ DSTATUS SD_status(BYTE lun)
 }
 
 /* USER CODE BEGIN beforeReadSection */
+#undef SD_TIMEOUT
+#define SD_TIMEOUT 1000	//[ms] zamiast 30 s z CubeMX: po wyjęciu karty w trakcie odczytu task skanu czeka najwyżej tyle
 /* can be used to modify previous code / undefine following code / add new code */
 /* USER CODE END beforeReadSection */
 /**

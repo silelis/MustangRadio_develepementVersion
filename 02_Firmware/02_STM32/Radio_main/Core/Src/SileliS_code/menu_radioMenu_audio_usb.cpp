@@ -69,7 +69,7 @@ void radioMenuAudioUsb_DestroyInit(void *context) {
 
 /********************************************************************
  * @brief  Dioda statusu (led3, errorLed) urządzenia USB:
- * 			"Media In" - nośnik włożony / wyjęty
+ * 			"Media In" - brak nośnika / skan / są pliki audio / brak plików
  *
  * KOLOR LED3 USTAWIA TYLKO TA FUNKCJA, GDY TO URZĄDZENIE JEST AKTYWNE W MENU!
  * 1. Task / parser zapisuje stan SWOJEGO urządzenia (bez koloru).
@@ -88,7 +88,7 @@ void radioMenuAudioUsb_DestroyInit(void *context) {
  * KTO AKTYWUJE: parserFunction::led3RefreshToRadioMenu()
  * (comunication_esp32i2cComunicationDriver.cpp) wkłada klawisz
  * LED3REFRESH_VIRTUAL_KEYBOARD do kolejki menu; woła ją wykrywający
- * zmianę stanu, od którego zależy led3 - tu: mediaDetectTask.
+ * zmianę stanu, od którego zależy led3 - tu: mediaScanTask.
  * Klawisz wkłada też (przez tę samą funkcję) ReturnInit TEGO
  * urządzenia - led3 od razu wg bieżącego stanu.
  * Task menu (manageRadioButtonsAndMenu -> executeButtonFunction)
@@ -98,7 +98,10 @@ void radioMenuAudioUsb_DestroyInit(void *context) {
  *
  * @return NONE
  *
- * @note   Zielony ciągły dopiero po skanie z plikami audio (isAudioReady).
+ * @note   Brak nośnika - MEDIA_NOT_INSERTED; wykryty, skan niezakończony -
+ * 			MEDIA_SCANNING; po skanie: są pliki audio (isAudioReady) -
+ * 			MEDIA_CONNECTED, brak plików albo błąd FatFs -
+ * 			MEDIA_NO_AUDIO_FILE.
  * 			Guard pStorage == nullptr - zabezpieczenie: obiekty nośników
  * 			tworzone są w initTaskFunctions() PRZED radioMenu, więc przy
  * 			poprawnej kolejności guard nie zadziała.
@@ -113,10 +116,15 @@ void radioMenuAudioUsb_Led3Refresh(void *context) {
 	if (pMedia == nullptr) {
 		return;
 	}
-	if (pMedia->isAudioReady()) {
+	const fatfsMedia::mediaState_t state = pMedia->state;	//jeden odczyt - stan zmienia mediaScanTask; późniejsza zmiana = nowe zgłoszenie led3
+	if ((state == fatfsMedia::MEDIA_STATE_NO_MEDIA) || (state == fatfsMedia::MEDIA_STATE_REMOVED)) {
+		pHmiLeds->setLedErrorBlinking(MEDIA_NOT_INSERTED);	//brak nośnika - czerwony ciągły
+	} else if (pMedia->isAudioReady()) {
 		pHmiLeds->setLedErrorBlinking(MEDIA_CONNECTED);		//są pliki audio - zielony ciągły
+	} else if ((state == fatfsMedia::MEDIA_STATE_SCANNED) || (state == fatfsMedia::MEDIA_STATE_ERROR)) {
+		pHmiLeds->setLedErrorBlinking(MEDIA_NO_AUDIO_FILE);	//brak plików audio / błąd FatFs - miga czerwony / zielony
 	} else {
-		pHmiLeds->setLedErrorBlinking(MEDIA_NOT_CONNECTED);	//brak nośnika / skanu / plików audio - miga czerwony / zielony
+		pHmiLeds->setLedErrorBlinking(MEDIA_SCANNING);		//INSERTED / MOUNTED / SCANNING - miga zielony / pomarańczowy
 	}
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 		pPrintf->feedPrintf("USB Led3Refresh: LED send error (I2C TX queue full)");

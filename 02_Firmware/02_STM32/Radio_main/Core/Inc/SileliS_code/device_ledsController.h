@@ -22,12 +22,17 @@
 #define COLOR_RED_BLUE 		{128, 0, 128}		//magenta
 #define COLOR_GREEN_BLUE 		{0, 128, 128}		//cyjan
 #define COLOR_RED_GREEN_BLUE 	{128, 128, 128}		//biały (= COLOR_WHITE)
+#define COLOR_ORANGE 			{128, 48, 0}		//pomarańczowy
 
 //STAN ŹRÓDŁA na diodzie statusu (led3, errorLed): para kolorów primary, secondary (ten sam kolor = świeci ciągle);
 //użycie w funkcji led3 urządzenia: pHmiLeds->setLedErrorBlinking(MEDIA_CONNECTED); + sendDataToI2cTransmitQueueLeds();
 //kolejne stany dopisywać tutaj (radio w projektowaniu)
-#define MEDIA_NOT_CONNECTED		COLOR_RED, COLOR_GREEN		//miga czerwony / zielony - brak połączenia / nośnika (BT: telefon, SD/USB: nośnik)
-#define MEDIA_CONNECTED			COLOR_GREEN, COLOR_GREEN	//zielony ciągły - połączenie / nośnik obecny
+#define MEDIA_NOT_CONNECTED		COLOR_RED, COLOR_GREEN		//miga czerwony / zielony - BT: brak połączenia z telefonem
+#define MEDIA_CONNECTED			COLOR_GREEN, COLOR_GREEN	//zielony ciągły - BT: telefon połączony, SD/USB: są pliki audio
+#define MEDIA_NOT_INSERTED		COLOR_RED, COLOR_RED		//czerwony ciągły - SD/USB: brak nośnika
+#define MEDIA_SCANNING			COLOR_GREEN, COLOR_ORANGE	//miga zielony / pomarańczowy - SD/USB: nośnik wykryty, montowanie / skan w toku
+#define MEDIA_NO_AUDIO_FILE		MEDIA_NOT_CONNECTED			//ten sam kolor co MEDIA_NOT_CONNECTED - SD/USB: nośnik bez plików audio / błąd odczytu
+
 
 class ledsController {
 public:

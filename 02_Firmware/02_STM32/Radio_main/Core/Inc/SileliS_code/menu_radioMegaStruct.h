@@ -62,7 +62,6 @@ struct antenaPowerSupply{
 
 struct audioFilesMedia{	//podgląd nośników USB / SD (tylko odczyt, np. menu / debugger); nazwa audioFilesPlayer - klasa odtwarzacza (KONTEKST_MP3.md 9.2 B)
 	const fatfsMedia::storageMedia *pStorage[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//dane nośników - ustawiane w konstruktorze fatfsMedia; indeks fatfsMedia::MEDIA_USB / MEDIA_SD
-	const char (*pSupportedFiles)[fatfsMedia::supportedAudioFiles::count][5] = &fatfsMedia::supportedAudioFiles::extension;	//lista obsługiwanych rozszerzeń (statyczna w fatfsMedia)
 };
 
 struct radioMegaStruct {

@@ -11,7 +11,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ## 2. Stan sprzętu / firmware
 - STM32H7A3 (Cortex-M7 280 MHz, FPU podwójnej precyzji, ~1,4 MB RAM). FatFs, SDMMC1 i USB Host MSC skonfigurowane (9.1); **brak SAI/I2S** – do dodania.
 - ESP32 (BT A2DP) już nadaje po **wspólnej szynie I2S → DAC**; przy innym źródle ESP32 musi trzymać piny I2S w high-Z (opis klasy `bt_audio_sink`, `bt_audio.h` – „HIGH-Z”; dawniej `KONTEKST_BLUETOOTH.md`, 1.0 / 1.2) – odtwarzacz plików musi się w to wpasować (przełączanie źródła I2S przez STM32).
-- **Do ustalenia ze schematu:** czy STM32 ma wyjście I2S/SAI na wspólną szynę do DAC, jaki DAC / jakie częstotliwości próbkowania obsługuje (44,1 / 48 / 96 kHz, 16 / 24 bit), MCLK.
+- **Tor I2S (ze schematów, 2026-12-23):** STM32 **PA5 = CLK (BCK), PA4 = WS (LRCK), PA7 = SDO** (piny I2S1 / SPI1) → płytka TDA741x, złącze **I2S3** → rezystory szeregowe R18 (BCK), R16 (WCK), R17 (DIN) → DAC **GY-PCM5102** (bez osobnej linii MCLK). Na tym samym DAC: ESP32 przez złącze I2S2, Si468x przez I2S1 – dlatego naraz nadaje tylko jedno źródło, reszta w high-Z.
 
 ## 3. Gdzie dekodować
 - **Rekomendacja: STM32H7** – nośniki są w menu STM32, ma dużo RAM i szybki rdzeń; ESP32 jest zajęty BT (A2DP) i ma mało RAM.
@@ -50,7 +50,7 @@ Nośnik (SDMMC / USB MSC Host) → FatFS (długie nazwy, UTF-8) → rozpoznanie 
 6. USB Host (MSC) jako drugi nośnik.
 
 ## 7. Pytania otwarte
-- Wyjście I2S/SAI STM32 do DAC – sekcja 2.
+- Wyjście I2S STM32 do DAC – USTALONE, sekcja 2.
 - Licencja firmware (do użytku własnego czy sprzedaż) → wybór bibliotek (GPL vs permissive).
 - Priorytet formatów (czy WMA naprawdę potrzebne).
 
@@ -199,18 +199,34 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
+#### Stan i kolejność prac (decyzja użytkownika 2026-12-23)
+- **Karta SD: detekcja DZIAŁA na sprzęcie** (użytkownik); w logu także montowanie i skan (`MUSTANG`: 1 katalog, 3 pliki MP3).
+- **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
+- **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
+- **Kolejność playerów (użytkownik):** MP3 → AAC → WAV → MP4 → OGG → FLAC → WMA. Pierwszy krok: klasa `audioFilesPlayer` ustawia piny I2S STM32 w high-Z na samym początku startu STM32.
+- **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY ODTWARZACZ NIE GRA: sprawdzić, czy I2S STM32 jest fizycznie podłączone** (PA5 / PA4 / PA7 → złącze I2S3 płytki TDA741x, rezystory R16–R18; sekcja 2).
+- **CubeMX przy dodawaniu I2S1:** wyłączyć wywołanie `MX_I2S1_Init()` w `main()` (Project Manager → Advanced Settings → Do Not Generate Function Call) – inaczej start radia zdejmie high-Z z pinów.
+
 #### Testy HW do zrobienia z użytkownikiem (przypomnieć na początku sesji)
-1. **Karta SD (detekcja komendami SD, bez pinu):** start bez karty – brak „SD: inserted”, menu i łącze z ESP32 działają; włożenie → „SD: inserted” i wyjęcie → „SD: no media” po ok. 0,5 s; start z kartą; szybkie wyjęcie + włożenie; zapas stosu taska `mediaDetect` (3*128 słów – inicjalizacja HAL SD działa w nim).
-2. **Pendrive:** „USB: inserted” / „USB: no media”; nie działa → 9.7.
+1. **Karta SD** – detekcja działa. Zostało: wyjęcie W TRAKCIE skanu (nośnik z tysiącami plików), karta bez plików audio, zapas stosu tasków `mediaDetect` / `sdScan`.
+2. **Pendrive – ODŁOŻONE do etapu odtwarzania z USB** (brak przewodu): `USB: inserted` → `mounted` → `scanned`, wyjęcie → `no media`, ponowne włożenie kilka razy, wyjęcie w trakcie skanu, led3; nie działa → 9.7.
 3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu.
 4. **Fizyczne klawisze** VOL / EQU (krótkie, długie EQ).
 
-Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zawsze miga, liczniki / `label` / `serialNumber` / `resume` puste (nikt ich jeszcze nie wypełnia). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
+Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni je odtwarzacz). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
 
-#### Led3 USB / SD – WDROŻONE 2026-12-23 (kompiluje się, test HW DO ZROBIENIA)
-- `storageMedia::isAudioReady()` (`device_fatfs.h`) = `SCANNED` i ≥ 1 plik audio → `MEDIA_CONNECTED` (zielony ciągły); inaczej `MEDIA_NOT_CONNECTED` (decyzja użytkownika). Makra kolorów mają DWA argumenty – tylko `if / else`, nie `?:`.
-- **Test:** na USB i SD led3 MIGA czerwony/zielony, także z włożonym nośnikiem (skanu jeszcze nie ma – to nie błąd). Na BT włożenie / wyjęcie nośnika nie zmienia led3.
-- **NASTĘPNY KROK KODU:** `mediaDetectTask` zgłasza led3 tylko przy zmianie `isAudioReady()` (pamięć `wasAudioReady[MEDIA_COUNT]`), nie przy każdej zmianie stanu – mniej ramek I2C.
+#### Led3 USB / SD – WDROŻONE 2026-12-23 (USB nietestowane)
+- Kolory (`device_ledsController.h`): brak nośnika → `MEDIA_NOT_INSERTED` (czerwony ciągły); wykryty, montowanie / skan → `MEDIA_SCANNING` (miga zielony/pomarańczowy); po skanie z plikami audio (`isAudioReady()`) → `MEDIA_CONNECTED` (zielony ciągły); po skanie bez plików audio albo błąd FatFs → `MEDIA_NO_AUDIO_FILE` (= `MEDIA_NOT_CONNECTED`) (miga czerwony/zielony). Makra kolorów mają DWA argumenty – tylko `if / else`, nie `?:`.
+- **Test:** kolory jak wyżej dla USB i SD; na BT włożenie / wyjęcie nośnika nie zmienia led3.
+- **Zgłaszanie:** `mediaScanTask` po KAŻDEJ zmianie stanu (tylko informuje); kolor wybiera `xxx_Led3Refresh()`.
+
+#### Taski nośników, montowanie i skan – WDROŻONE 2026-12-23 (SD działa, USB nietestowane)
+- **WYMAGA `_FS_LOCK` = 0** (CubeMX, użytkownik: Middleware → FATFS → Set Defines, 12 → 0) – inaczej `static_assert` w `device_fatfs.h` zatrzyma kompilację. Tablica otwartych plików FatFs jest wspólna dla USB i SD, bez ochrony między taskami.
+- **`mediaDetectTask`** (co 250 ms): tylko wykrywa – `detectChange()` zapisuje `mediaPresent` i `changeId` (+1 przy każdym włożeniu / wyjęciu), potem `xTaskNotifyGive()` do taska tego nośnika. Nie zapisuje stanu, nie loguje, nie zgłasza led3.
+- **`mediaScanTask`** – jeden kod, dwie stałe instancje `usbScan` / `sdScan` (`tskIDLE_PRIORITY`, 5*128 słów): śpi, po obudzeniu wykonuje `processNextStep()` aż do braku zmian. JEDYNE miejsce zapisu stanu; po każdej zmianie log + `led3RefreshToRadioMenu(USB / SD)`.
+- **Dane:** task pracuje na obiekcie `fatfsMedia`; `pStorage[]` wskazuje te same dane, tylko do odczytu.
+- **Skan** (`scanAudioFiles()`): tylko sumy – pliki audio i katalogi, w których bezpośrednio leżą; do 8 poziomów razem z głównym; pomija ukryte, systemowe, nazwy od kropki, ścieżki dłuższe niż bufor. `countFilesInDir()` i `getFilePath()` jeszcze NIE napisane.
+- **Test:** włożenie → logi `inserted` → `mounted` (etykieta) → `scanned` (liczby zgodne z nośnikiem); wyjęcie → `no media`; wielokrotne wyjmowanie W TRAKCIE skanu nie zawiesza radia; oba nośniki naraz; nośnik bez plików audio; zapas stosu `usbScan` / `sdScan`.
 
 #### Zasady menu / led3 potrzebne przy dalszych pracach
 - **Enum urządzeń** `radioDeviceEnumToName::radioDevice_t` (`uint16_t`; `menu_radioDeviceEnumToName.h/.cpp`): `NONE = 0`, SETUP 1–999, AUDIO od 1000, PERIPHERY od 2000, `RADIO_DEVICE_MAIN_MENU_ROOT = UINT16_MAX`. Nie rzutować na `uint8_t` (1005 → 237). Porównania po `enumVal`, NIGDY po adresie `pName`.
@@ -229,7 +245,7 @@ Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zawsze miga, liczniki / `lab
 | `LED3REFRESH_VIRTUAL_KEYBOARD` | kolejka klawiszy menu | wiadomość „odśwież led3” (bez enuma i bez koloru) | nie |
 | `xxx_Led3Refresh()` AKTYWNEGO urządzenia | task menu (`executeButtonFunction()`) | czyta stan → `setLedErrorBlinking(...)` → `sendDataToI2cTransmitQueueLeds()` | **TAK – jedyne miejsce** |
 
-- **`mediaDetectTask` (USB / SD) już tak działa:** `detectChange()` (zapis stanu) → log → `led3RefreshToRadioMenu(USB / SD)`; żadnych kolorów. Resztę robi klawisz wirtualny.
+- **USB / SD:** `mediaDetectTask` wykrywa zmianę i budzi `mediaScanTask`; ten zapisuje stan (`processNextStep()`) → log → `led3RefreshToRadioMenu(USB / SD)`; żadnych kolorów. Resztę robi klawisz wirtualny.
 - Ten sam opis jest w kodzie: `led3RefreshToRadioMenu()` (`comunication_esp32i2cComunicationDriver.cpp`) i nad każdą `xxx_Led3Refresh()` (`menu_radioMenu_*.cpp`).
 - **Bindowanie:** klawisz jest jeden, wspólny; każde urządzenie w swoim `ReturnInit` podpina pod niego własną funkcję (`appendButtonArrayWithFunctionPointer`). Zmiana urządzenia: `buildExecutableButtonsArrayEmpty()` odpina starą, `ReturnInit` nowego podpina nową. Nie ma `switch` po urządzeniach.
 - **Enum tylko w guardzie** (czy zgłaszający jest aktywny); którą funkcję wykonać, wynika z bindowania.
@@ -239,15 +255,20 @@ Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zawsze miga, liczniki / `lab
 - **ZASADY dla nowych urządzeń:** (1) task / parser zapisuje tylko stan swojego urządzenia; (2) potem `led3RefreshToRadioMenu(swój enum)`; (3) `setLedError...()` TYLKO w `xxx_Led3Refresh()`, zawsze przed wysłaniem. Złamanie (3) = kolor obcego urządzenia na diodzie bieżącego.
 - `sendDataToI2cTransmitQueueLeds()` zawsze wysyła ramkę – ograniczać po stronie nadawcy. Słaby punkt: pełna kolejka menu → zgłoszenie przepada (log), kolor stary do następnego zgłoszenia / `ReturnInit`.
 
-#### Etap później: task skanu (wymaga HW)
-- **Po JEDNYM tasku na nośnik, stały** – tworzony raz w `initTaskFunctions()`, bez tworzenia / kasowania w pracy (fragmentacja sterty, brak pamięci przy ponownym `xTaskCreate`).
-- **Czeka w stanie Blocked** (`ulTaskNotifyTake(pdTRUE, portMAX_DELAY)` – 0% CPU, planista go nie uruchamia); `mediaDetectTask` przy włożeniu: kasuje flagę przerwania + `xTaskNotifyGive(handle)`. Blocked ≠ Suspended: Blocked – task SAM staje w funkcji czekającej (kolejka, powiadomienie, semafor, `vTaskDelay`) w wybranym miejscu i budzi go zdarzenie (opcjonalnie timeout zamiast `portMAX_DELAY`); Suspended – `vTaskSuspend` (także z zewnątrz, w dowolnej linii), budzi tylko `vTaskResume`. Wzór w projekcie: task menu w `xQueueReceive(..., portMAX_DELAY)` (`manageRadioButtonsAndMenu`). Mechanizm zaakceptowany przez użytkownika.
-- **Odporny na wyjęcie nośnika w dowolnej chwili** (użytkownika nie kontrolujemy): NIE `vTaskDelete` / `vTaskSuspend` z zewnątrz w trakcie FatFs (zajęta blokada wolumenu `_FS_REENTRANT`, otwarty katalog → inne taski czekają w nieskończoność). Flaga przerwania: `volatile bool scanAbortRequest` na nośnik (zapis `mediaDetectTask` przy wyjęciu, odczyt task skanu; 1 bajt – atomowo) – task skanu sprawdza ją między plikami (`f_readdir`), sam `f_closedir` + `f_mount(NULL)`, wraca do czekania; wyjęcie w środku wywołania FatFs → błąd (`FR_DISK_ERR` / `FR_NOT_READY`) kończy pętlę. Alternatywa do decyzji: bity w powiadomieniu (`xTaskNotify` SCAN / ABORT). Szybkie wyjęcie + włożenie: nowe powiadomienie czeka, skan rusza od nowa.
-- Przy wyjęciu `mediaDetectTask`: flaga + `clearData()` (już w `detectChange()`). Task skanu NIE woła led3 – ustawia `totalAudioFiles` + `SCANNED` tylko gdy nie przerwany; `mediaDetectTask` wykryje zmianę `isAudioReady()`. Błędy FatFs przez `reportIoError()`.
-- Potem: krok 2 (9.4) – `mount()` / `onRemoved()` + mutex granicy montowania (zatrzymanie odtwarzacza przed `f_mount(NULL)`), obsługa `MEDIA_STATE_ERROR`. Detekcja przerwaniem (tylko USB – callbacki USB Host; SD bez pinu detekcji, więc odpytywanie) zamiast odpytywania – opcjonalnie, nie teraz.
+#### Zasady tasków nośników (obowiązują też przy odtwarzaczu)
+- **Po JEDNYM tasku na nośnik, stały** (już jest) – bez tworzenia / kasowania w pracy (fragmentacja sterty, brak pamięci przy ponownym `xTaskCreate`).
+- **Czeka w stanie Blocked** (`ulTaskNotifyTake(pdTRUE, portMAX_DELAY)` – 0% CPU, planista go nie uruchamia); budzi go `mediaDetectTask` (`xTaskNotifyGive`) przy włożeniu, wyjęciu i błędzie FatFs. Blocked ≠ Suspended: Blocked – task SAM staje w funkcji czekającej (kolejka, powiadomienie, semafor, `vTaskDelay`) w wybranym miejscu i budzi go zdarzenie (opcjonalnie timeout zamiast `portMAX_DELAY`); Suspended – `vTaskSuspend` (także z zewnątrz, w dowolnej linii), budzi tylko `vTaskResume`. Wzór w projekcie: task menu w `xQueueReceive(..., portMAX_DELAY)` (`manageRadioButtonsAndMenu`). Mechanizm zaakceptowany przez użytkownika.
+- **Odporny na wyjęcie nośnika w dowolnej chwili**: NIE `vTaskDelete` / `vTaskSuspend` taska skanu z zewnątrz w trakcie FatFs (zajęta blokada wolumenu `_FS_REENTRANT`, otwarty katalog → inne taski czekają w nieskończoność). Zamiast tego:
+  - przed każdym wpisem katalogu `isChangePending()` (`changeId` ≠ `handledChangeId`) – rozpoznaje też szybkie wyjęcie + włożenie; task sam zamyka katalog, odmontowuje i zaczyna od nowa;
+  - każdy błąd FatFs kończy skan;
+  - `lockIo()` / `unlockIo()` wokół KAŻDEGO pojedynczego wywołania FatFs. SD: mutex wspólny z wykrywaniem (CMD13) + `SD_TIMEOUT` 1 s. USB: na czas wywołania wstrzymany task USB Host – biblioteka ST po wyjęciu zwalnia dane MSC, których trwający odczyt nadal używa (HardFault / uszkodzona sterta).
+  - Ograniczenia: zawieszony pendrive blokuje `usbScan` do 10 s na sektor; przyszły odtwarzacz MUSI używać `lockIo()` / `unlockIo()`.
+- Przy wyjęciu sprząta sam `mediaScanTask` (`clearData()` w `processNextStep()`). `totalAudioFiles` + `SCANNED` ustawia tylko po nieprzerwanym skanie. Błędy FatFs przez `reportIoError()`.
+- Z odtwarzaczem: zatrzymanie grania przed odmontowaniem. Detekcja przerwaniem (tylko USB – callbacki USB Host; SD bez pinu detekcji) zamiast odpytywania – opcjonalnie, nie teraz.
 
 #### Detekcja karty SD bez pinu – co ważne dla kroku 2
 - Brak karty: próba `BSP_SD_Init()`; karta obecna: CMD13 (`BSP_SD_GetCardState()`), 2 kolejne braki odpowiedzi = wyjęta (`sdCardMedia::isMediaPresent()`). Karta uszkodzona / źle podłączona wygląda jak brak karty.
+- **Przed każdą próbą `BSP_SD_Init()` kasować `hsd1.ErrorCode`** (`sdCardMedia::isMediaPresent()`): HAL zeruje go w `HAL_SD_Init()` dopiero po sukcesie, a wcześniej `HAL_SD_ConfigWideBusOperation()` odrzuca kartę, gdy został stary błąd (po wyjęciu / nieudanej próbie). Objaw 2026-12-23: po ponownym włożeniu brak `SD: inserted`, led3 czerwony. Po poprawce detekcja działa (użytkownik 2026-12-23).
 - **CMD13 nie może wejść w trakcie transferu z innego taska → wspólny mutex** (od montowania / skanu); `f_mount` woła ponownie `BSP_SD_Init()`. Wyjęcie podczas grania wykrywa błąd `f_read` (`reportIoError()`); skrócić `SD_TIMEOUT` (9.3).
 - Montowanie przez `f_mount(..., 1)` – z `0` (stary projekt F4) jest odłożone i zwraca OK bez czytania nośnika. Propozycja wspólna dla USB i SD: montowanie po wykryciu, ponowna próba po błędzie, odmontowanie po wyjęciu.
 - Decyzja użytkownika: wykrywanie USB (`Appli_state == APPLICATION_READY`) i SD zostaje jak jest.
@@ -273,7 +294,7 @@ Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zawsze miga, liczniki / `lab
   - Włożenie na chwilę innego nośnika KASUJE punkt poprzedniego – tak ma być.
   - Wznowienie od MIEJSCA w utworze: przy zapisie odtwarzacz wpisuje `filePath` (katalog + nazwa), `fileOffset` (`f_tell`), `fileSize`. MP3/AAC: ponowna synchronizacja ramki, WAV: wyrównanie do bloku. `label` tylko do logów, nie do NVS.
   - Bieżąca pozycja grania (dirIndex, fileIndex, totalFilesInDir, currentDirPath[256]) i tryby losowo / powtarzanie – w `audioFilesPlayer`, NIE w nośniku. Spójność pól `resume` – blokada, dodać z odtwarzaczem.
-- **`mediaDetectTask`** (docelowo): po włożeniu powiadomienie stałego taska skanu (mount + skan), po wyjęciu flaga przerwania + `onRemoved()` / `clearData()` (9.0).
+- **`mediaDetectTask`** budzi stały `mediaScanTask`; montowanie, skan i czyszczenie po wyjęciu robi `mediaScanTask` (9.0).
 
 **B. Odtwarzacz – część dynamiczna (`audioFilesPlayer`)**
 - Tworzony w init `menu_radioMenu_audio_usb` / `menu_radioMenu_audio_sd`, niszczony przy wyjściu z menu; konstruktor dostaje `fatfsMedia&`.
@@ -293,9 +314,9 @@ Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zawsze miga, liczniki / `lab
   - Przerwanie odczytu po wyjęciu karty: `HAL_SD_Abort` → `BSP_SD_AbortCallback` (sekcja `ErrorAbortCallbacks`) → `RW_ABORT_MSG` do `SDQueueID` – do sprawdzenia.
 
 ### 9.4 Kolejność kroków (każdy: diff → akceptacja → test)
-1. ZROBIONE: klasy nośników, wykrywanie, `mediaDetectTask` (test HW – 9.0). Gdy karta nie działa – sprzęt: 9.7.
-2. `mount`, `onRemoved`, mutex montowania, obsługa `MEDIA_STATE_ERROR`.
-3. Task skanu: `scanAudioDirs` / `countFilesInDir` / `getFilePath` + test.
+1. ZROBIONE: klasy nośników, wykrywanie, `mediaDetectTask`, `mediaScanTask` (test HW – 9.0). Gdy karta nie działa – sprzęt: 9.7.
+2. ZROBIONE (test HW – 9.0): `mount()`, odmontowanie w `clearData()`, `ioMutex`, stan `MEDIA_STATE_ERROR`.
+3. `scanAudioFiles()` ZROBIONE (test HW – 9.0); zostały `countFilesInDir` / `getFilePath`.
 4. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu USB / SD, high-Z.
 5. Bufor odczytu + odczyt pliku (suma kontrolna), potem dekodery.
 6. Pliki txt.
@@ -309,7 +330,7 @@ Zachowanie OCZEKIWANE, nie błąd: led3 na USB / SD zawsze miga, liczniki / `lab
 - **OGG:** OGG to kontener. Zwykle **Vorbis** → **stb_vorbis** (public domain / MIT, jeden plik, float – H7 ma FPU; zużycie RAM do zmierzenia) albo **Tremor** (stałoprzecinkowy, BSD). Plik może też zawierać **Opus** (`.opus`, `.ogg`) → **libopus** + opusfile (BSD) – większy, ale realny na H7.
 - **Inne łatwe do dodania:** WAV IMA-ADPCM (rozszerzenie WAV), AIFF (PCM big-endian), MP1/MP2 (**minimp3**, CC0 – warstwy I/II/III; Helix MP3 tylko III). Trudne / na koniec: WMA (sekcje 4 i 8), HE-AAC v2.
 - **Licencje:** minimp4, dr_flac, stb_vorbis, Tremor, libopus, ALAC, minimp3 – permissive, BEZ GPL. GPL tylko przy WMA (Rockbox / FFmpeg).
-- **Kolejność (propozycja):** MP3 → AAC (ADTS) → WAV → FLAC → MP4/M4A (AAC) → OGG Vorbis → Opus / ALAC / ADPCM → WMA.
+- **Kolejność (decyzja użytkownika 2026-12-23):** MP3 → AAC → WAV → MP4 → OGG → FLAC → WMA.
 - **Rozszerzenia:** docelowo `mp3`, `aac`, `wav`, `mp4`, `m4a`, `flac`, `ogg`, `oga`, `opus` (dziś w `supportedAudioFiles` 3 pierwsze; porównanie bez rozróżniania wielkości liter). Rozszerzenie ≠ kodek (MP4 może mieć ALAC, OGG – Opus) → kodek ustalany z nagłówka pliku.
 
 ### 9.6 Pamięć dekoderów – RAM wystarcza (także na WMA)

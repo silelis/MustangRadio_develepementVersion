@@ -9,6 +9,7 @@
 ## 1. STAN (2026-12-07)
 - Menu audio STM32 ma węzły **FM, DAB+, AM** (`menu_radioMenu_audio_fm/dab/am.cpp/.h`) – szkielety (logi `Init` / `ReturnInit` / `DestroyInit`), **bez sterownika tunera**.
 - Sprzęt: moduł **Si4689** (DAB/FM/AM) – przegląd schematów w `KONTEKST_SI468X_POPRAWKI_HW.md`.
+- **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY Si4689 NIE GRA: sprawdzić, czy jego I2S jest fizycznie podłączone** (CLK / WS / SDO modułu Si468x → złącze I2S1 płytki TDA741x, rezystory szeregowe R7–R9 → DAC PCM5102; tor wspólny ze STM32 i ESP32 – `KONTEKST_MP3.md` sekcja 2).
 - Stary sterownik Si468x istnieje tylko w projekcie testowym (`testowe/old/...`) – do przeniesienia / przepisania za interfejsem tunera (pkt 3).
 - Ładowanie obrazów Si4689 (~520 kB po I2C ~100 kHz → ~48 s) – uwaga w `KONTEKST_I2C.md` sekcja 5: `HOST_LOAD` porcjami, oddawanie mutexu szyny po porcji (szyna wspólna z ESP32 – łącze keep-alive nie może czekać ~48 s), rozważyć 400 kHz lub SPI flash.
 

@@ -62,7 +62,7 @@ radioMenu::radioMenu():bindKeyboardToFunction(){
 	this->createDeviceMenuList_mainMenu();
 
 	this->setCurrentDeviceMenu_audio();
-	this->switchToAudioDevice(5, true);	//power on: FM (indeks 1), bez DestroyInit - żadne urządzenie nie było jeszcze zainicjalizowane; docelowo zapamiętany indeks; peryferia NIE są inicjowane przy starcie
+	this->switchToAudioDevice(6, true);	//power on: FM (indeks 1), bez DestroyInit - żadne urządzenie nie było jeszcze zainicjalizowane; docelowo zapamiętany indeks; peryferia NIE są inicjowane przy starcie
 }
 
 void radioMenu::createDeviceMenuList_audio(void) {
