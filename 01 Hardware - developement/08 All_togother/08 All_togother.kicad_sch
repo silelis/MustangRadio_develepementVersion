@@ -12150,7 +12150,7 @@
 	)
 	(wire
 		(pts
-			(xy 283.21 24.13) (xy 303.53 24.13)
+			(xy 271.78 24.13) (xy 292.1 24.13)
 		)
 		(stroke
 			(width 0)
@@ -12497,6 +12497,16 @@
 			(type default)
 		)
 		(uuid "c48d72b3-c83c-4c2c-a0f7-f0c0831abb75")
+	)
+	(wire
+		(pts
+			(xy 299.72 24.13) (xy 303.53 24.13)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c4a58b7c-0e29-4c8f-970e-aa1b30cba258")
 	)
 	(wire
 		(pts
@@ -13110,7 +13120,7 @@
 	)
 	(wire
 		(pts
-			(xy 283.21 26.67) (xy 303.53 26.67)
+			(xy 271.78 26.67) (xy 303.53 26.67)
 		)
 		(stroke
 			(width 0)
@@ -14993,7 +15003,7 @@
 		(uuid "b616ae93-8bd1-4a8e-865f-4ee14c7a3734")
 	)
 	(label "Debug_SWCLK_stm32"
-		(at 283.21 26.67 0)
+		(at 271.78 26.67 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15173,7 +15183,7 @@
 		(uuid "d0df8391-b366-417b-a0a8-bbfd971827b7")
 	)
 	(label "3V3_det_stm32"
-		(at 283.21 24.13 0)
+		(at 271.78 24.13 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -26335,6 +26345,81 @@
 			(project "08 All_togother"
 				(path "/8b0114cf-dff8-4e96-9599-0e533e938603"
 					(reference "H6")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 295.91 24.13 270)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a63b7457-e15e-4539-b6bb-aa5581e1410c")
+		(property "Reference" "R33"
+			(at 293.878 21.844 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "100"
+			(at 295.91 24.13 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 295.91 22.352 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 295.91 24.13 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" ""
+			(at 295.91 24.13 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "TME no." "SMD0603-100R-1%"
+			(at 295.91 24.13 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "6848d262-ba2f-4657-974c-c224c43324bd")
+		)
+		(pin "2"
+			(uuid "0db4f077-0c64-4c43-ac6b-d30a8c38faef")
+		)
+		(instances
+			(project "08 All_togother"
+				(path "/8b0114cf-dff8-4e96-9599-0e533e938603"
+					(reference "R33")
 					(unit 1)
 				)
 			)
