@@ -205,7 +205,10 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 - **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
 - **Kolejność playerów (użytkownik):** MP3 → AAC → WAV → MP4 → OGG → FLAC → WMA. Pierwszy krok: klasa `audioFilesPlayer` ustawia piny I2S STM32 w high-Z na samym początku startu STM32.
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY ODTWARZACZ NIE GRA: sprawdzić, czy I2S STM32 jest fizycznie podłączone** (PA5 / PA4 / PA7 → złącze I2S3 płytki TDA741x, rezystory R16–R18; sekcja 2).
-- **CubeMX przy dodawaniu I2S1:** wyłączyć wywołanie `MX_I2S1_Init()` w `main()` (Project Manager → Advanced Settings → Do Not Generate Function Call) – inaczej start radia zdejmie high-Z z pinów.
+- **Piny I2S w CubeMX (decyzja użytkownika 2026-12-23):** PA4 / PA5 / PA7 na start jako `GPIO_Input`, No pull-up / No pull-down = high-Z (ustawia użytkownik w CubeMX). Dopiero klasa `audioFilesPlayer` robi init I2S (piny → I2S1, start grania) i deinit I2S (piny → znów wejście bez podciągania, koniec grania).
+  - Powód: w CubeMX pin ma jedną funkcję – nie da się naraz ustawić wejścia i I2S1.
+  - Do rozwiązania przy init: gdy I2S1 nie jest włączone w CubeMX, nie doda on sterownika HAL I2S (`stm32h7xx_hal_i2s.c/.h` – dziś brak w `Drivers`) ani `HAL_I2S_MODULE_ENABLED`; trzeba je dodać samemu (także zegar i DMA I2S1).
+  - Alternatywa, gdyby to przeszkadzało: I2S1 włączone w CubeMX, ale bez wywołania `MX_I2S1_Init()` w `main()` (Project Manager → Advanced Settings → Do Not Generate Function Call) – piny zostają po resecie w trybie analogowym (też high-Z), a init / deinit woła klasa.
 
 #### Testy HW do zrobienia z użytkownikiem (przypomnieć na początku sesji)
 1. **Karta SD** – detekcja działa. Zostało: wyjęcie W TRAKCIE skanu (nośnik z tysiącami plików), karta bez plików audio, zapas stosu tasków `mediaDetect` / `sdScan`.
