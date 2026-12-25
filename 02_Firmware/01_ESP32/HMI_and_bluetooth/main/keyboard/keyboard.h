@@ -19,6 +19,8 @@
 //#define LONG_PRESS_BIT_MASK					0b10000000
 #define ON_PRESS_QUEUE_FEEDER_DELEY_TIME_MS	750
 #define BUTTONS_ALL_RELEASED				0b01111111	//stan buttonsGetLevel() przy wszystkich przyciskach puszczonych (pull-up zewnętrzny - wciśnięty przycisk = 0)
+#define POWER_ON_RELEASE_STABLE_MS			100			//[ms] start radia: tyle Power ON/OFF (= VolBut) musi być nieprzerwanie puszczony, zanim włączą się przerwania klawiszy (drgania styków -> fałszywy krótki VOL)
+#define POWER_ON_RELEASE_POLL_MS			10			//[ms] okres sprawdzania przycisku w tym czekaniu (1 tick)
 
 
 struct kbrdState

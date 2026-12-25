@@ -539,12 +539,13 @@ KEYBOARD::KEYBOARD(QueueHandle_t queueHandler_Keyboard, TaskHandle_t taskHandler
 //	this->keyboardQueueSendResetToDefault(this->gpioInterruptCallback.queueHandler_keyboard);
 	
 	
-	do
+	pPrintf->feedPrintf("%s Release Power ON/OFF to continue initializing ", this->TAG);
+	uint16_t releasedMs = 0;	//ile czasu przycisk Power On/Off jest nieprzerwanie puszczony
+	while (releasedMs < POWER_ON_RELEASE_STABLE_MS)		//czeka, aż przycisk zostanie zwolniony po włączeniu radia i styki przestaną drgać
 	{
-		//ESP_LOGI(this->TAG, "Release Power ON/OFF to continue initializing \r\n ");
-		pPrintf->feedPrintf("%s Release Power ON/OFF to continue initializing ", this->TAG);
-		//button = buttonsGetLevel();
-	} while (!(buttonsGetLevel() & 0b00000001));		//czeka zanim przycisk Power On/Off zostanie zwolniony po właczeniu radio
+		vTaskDelay(pdMS_TO_TICKS(POWER_ON_RELEASE_POLL_MS));
+		releasedMs = (buttonsGetLevel() & 0b00000001) ? (releasedMs + POWER_ON_RELEASE_POLL_MS) : 0;	//drgnięcie = liczenie od nowa
+	}
 		
 	
 	//gpio_install_isr_service(ESP_INTR_FLAG_EDGE | ESP_INTR_FLAG_LOWMED);	

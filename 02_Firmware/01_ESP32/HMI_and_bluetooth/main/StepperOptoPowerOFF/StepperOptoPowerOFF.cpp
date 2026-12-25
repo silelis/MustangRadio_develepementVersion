@@ -463,7 +463,10 @@ void StepperOptoPowerOFF::setValue_motorParameters(const void *src)
 
 esp_err_t StepperOptoPowerOFF::radioPowerOff(void)
 {
-	return this->pMCP23008->updateOLAT(POWER_SUPPLU_SUSTAIN_MASK, 0, 0); //set bit ONE - niepodzielnie (updateOLAT): krok silnika nie nadpisze GP1
+	esp_err_t retVal = this->pMCP23008->updateOLAT(POWER_SUPPLU_SUSTAIN_MASK, 0, 0); //set bit ONE - niepodzielnie (updateOLAT): krok silnika nie nadpisze GP1
+	vTaskDelay(pdMS_TO_TICKS(2000));	//normalnie zasilanie znika tutaj
+	this->pMCP23008->updateOLAT(0, POWER_SUPPLU_SUSTAIN_MASK, 0);	//ESP32 zasilany z USB (COM): GP1 wraca na 0, inaczej Power ON nie włączy przekaźnika
+	return retVal;
 }
 
 void StepperOptoPowerOFF::radioPowerOffInSecond(uint8_t seconds)

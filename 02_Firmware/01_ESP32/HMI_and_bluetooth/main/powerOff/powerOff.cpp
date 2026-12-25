@@ -19,9 +19,9 @@ extern StepperOptoPowerOFF *pMotor;	// tasksFunctionsStepperMotor.cpp
  * 3. MCP23008 GP1 = 1 (pMotor->radioPowerOff, niepodzielny zapis
  *    MCP23008::updateOLAT - krok silnika nie nadpisze GP1) ->
  *    przekaźnik K1 puszcza, radio gaśnie; błąd zapisu I2C - log.
- * 4. Gdy zasilanie nie zniknie (ESP32 zasilany z USB) - log i powrót;
- *    GP1 zostaje = 1, więc radia nie da się włączyć, dopóki ESP32
- *    jest zasilany z USB (jak PA0 po stronie STM32).
+ * 4. Gdy zasilanie nie zniknie (ESP32 zasilany z USB) - po 2 s GP1
+ *    wraca na 0 (pMotor->radioPowerOff), więc radio da się znowu
+ *    włączyć; log i powrót.
  * Wołana ze ścieżki awaryjnej klawiatury
  * (keyboardQueueParameters_isEmergencyResetRequired, tasksFunctions.cpp):
  * długie POWER, gdy klawisza nie da się wysłać do STM32 (łącze DOWN -
@@ -47,6 +47,5 @@ void radioPowerOff(const char *reason)
 	{
 		printf("Power off (ESP32): MCP23008 GP1 write FAILED (0x%x)\n", (unsigned int)result);
 	}
-	vTaskDelay(pdMS_TO_TICKS(1000));	// zasilanie powinno już zniknąć
 	printf("Power off (ESP32): power still on (USB supply?)\n");
 }
