@@ -23,7 +23,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 | MP3 | **minimp3** (float, jeden nagłówek) / **Helix MP3** (stałoprzecinkowy) / libmad / ST X-CUBE-AUDIO | CC0 / RPSL-RCSL / GPL / licencja ST | patenty MP3 wygasły |
 | AAC (ADTS) | **Helix AAC** (LC, HE-AAC) / FAAD2 / fdk-aac | RPSL / GPL / licencja Fraunhofer (ograniczenia) | HE-AAC (SBR) potrzebuje więcej RAM |
 | MP4 / M4A (kontener) | **minimp4** (demuxer) + dekoder AAC / ALAC (Apple, Apache 2.0) | CC0 / Apache | kontener ≠ kodek: najpierw demuxer |
-| WAV | własny parser nagłówka RIFF (PCM), ew. IMA-ADPCM | – | najprostszy, dobry na pierwszy krok |
+| WAV | **`dr_wav`** (mackron/dr_libs, jeden plik `.h`) – 9.5 | public domain / MIT-0 | PCM, float, A-law, µ-law, ADPCM |
 | FLAC | **dr_flac** / libFLAC | public domain / BSD | bezstratny, większy strumień z nośnika |
 | WMA | Rockbox `libwma` (WMA Standard) + `libwmapro` (WMA Pro, wg wiki Rockbox) – stałoprzecinkowe, z FFmpeg / FFmpeg `wmadec` | GPL / LGPL | WMA Lossless – brak potwierdzenia w Rockbox; pliki z DRM – nie da się żadnym otwartym dekoderem; najwięcej pracy przy przeniesieniu (nie: „nie da się”) |
 | OGG Vorbis / Opus (opcja) | stb_vorbis / Tremor; libopus | public domain / BSD; BSD | |
@@ -304,7 +304,23 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 - Tworzony w init `menu_radioMenu_audio_usb` / `menu_radioMenu_audio_sd`, niszczony przy wyjściu z menu; konstruktor dostaje `fatfsMedia&`.
 - Metody: `play`, `pause`, `stop`, `next`, `previous`, `fastForward`, `fastRewind`.
 - Konstruktor / destruktor = zdjęcie / przywrócenie high-Z pinów I2S (sekcja 5).
-- Bufor odczytu audio (liniowy jak w F4, AXI SRAM, wyrównanie 32 B), dostęp przez semafor binarny, wspólny dla dekoderów MP3 / AAC / WAV; `f_read` blokami po 512 B → DMA prosto do bufora; przed każdym odczytem sprawdzana flaga „wyjęty”. Ochrona Helixa: wynik `FindSyncWord` ze znakiem, limit iteracji bez postępu.
+- Bufor odczytu audio (liniowy jak w F4, AXI SRAM, wyrównanie 32 B), dwie połowy (schemat wyżej), wspólny dla dekoderów MP3 / AAC / WAV; `f_read` blokami po 512 B → DMA prosto do bufora; przed każdym odczytem sprawdzana flaga „wyjęty”. Ochrona Helixa: wynik `FindSyncWord` ze znakiem, limit iteracji bez postępu.
+- **SCHEMAT PRACY – taski i semafory (użytkownik 2026-12-26; wzór: stary kod F4).** Trzy etapy, tak samo dla każdego formatu:
+
+| Etap | Gdzie | Na co czeka |
+|---|---|---|
+| 1. Odczyt pliku | task odczytu, metoda klasy `fatfsMedia` (`device_fatfs`) | wolna połowa bufora pliku |
+| 2. Dekodowanie do PCM – `switch` po formacie; mono → stereo | task dekodera, `audioFilesPlayer` | pełna połowa bufora pliku |
+| 3. PCM → bufor I2S | funkcja w tasku dekodera | wolna połowa bufora I2S (przerwanie DMA: połowa / koniec) |
+
+  - **Semafory binarne osobno dla każdej połowy** – dwa sygnały na jednym semaforze binarnym zlewają się w jeden.
+  - WAV tą samą drogą: „dekodowanie” = kopiowanie / konwersja do 16 bitów (`dr_wav`, 9.5).
+  - Ramka na granicy bufora: z połowy 1 do 2 dane są ciągłe; przy przejściu z końca na początek resztę skopiować tuż PRZED pierwszą połowę (miejsce na najdłuższą ramkę).
+  - **DMA czy procesor:** plik → bufor = DMA (SDMMC / USB); bufor I2S → szyna = DMA kołowe; PCM → bufor I2S = procesor (`memcpy` / mono → stereo). To ostatnie to ~176 KB/s przy 44,1 kHz stereo – szacunkowo poniżej 1% CPU przy 280 MHz (nie zmierzone); DMA pamięć–pamięć nic by nie dało, a mono i tak wymaga procesora.
+  - **Bufor PCM NIE w `RAM_DMA`:** DMA go nie dotyka, a dekoder intensywnie na nim pracuje – ma być z cache.
+  - **Wyjęcie nośnika w czasie odczytu:** błąd odczytu → danych z tej połowy nie używać, przerwać dekodowanie, wyzerować PCM i bufor I2S. `f_read` może wisieć do 30 s (`SD_TIMEOUT`, 9.3) → przerwanie I2S samo wpisuje zera, gdy następna połowa nie jest gotowa. Nagłe zero może pstryknąć → w miarę możliwości wyciszenie przez kilka ms.
+  - **Błędy starego kodu F4 – nie przenosić:** `offset` bez znaku (`offset < 0` nigdy nie zadziała → zawieszenie); pominięty wynik `f_read`; czekanie na DMA bez limitu czasu; zawsze 2304 próbki – MP3 24 kHz i niższe dają mniej (brać `outputSamps`); WAV: nagłówek na sztywno 44 B, bez sprawdzania bitów na próbkę.
+- **Plik mono → oba kanały I2S (użytkownik 2026-12-26):** I2S zawsze nadaje ramkę stereo (L + R), więc przy pliku mono każdą próbkę wpisać dwa razy (L = R). Bez tego dźwięk gra 2× za szybko i za wysoko albo tylko w jednym kanale. Robić to w tasku dekodera, najpóźniej przy kopiowaniu PCM → bufor I2S (jedno miejsce, wspólne dla wszystkich dekoderów): stereo – `memcpy`, mono – pętla powielająca. Liczbę kanałów brać z dekodera / nagłówka dla każdego pliku (Helix: `nChans`), nie na stałe. N próbek mono zajmuje w buforze I2S 2× więcej miejsca. Test: plik mono i stereo, oba kanały, właściwa wysokość dźwięku.
 - `radioMegaStruct.audioDevices.mp3Player` → wskaźniki podglądu: `fatfsMedia* media[2]`, `audioFilesPlayer* player` (nullptr poza menu).
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
@@ -321,7 +337,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 1. ZROBIONE: klasy nośników, wykrywanie, `mediaDetectTask`, `mediaScanTask` (test HW – 9.0). Gdy karta nie działa – sprzęt: 9.7.
 2. ZROBIONE (test HW – 9.0): `mount()`, odmontowanie w `clearData()`, `ioMutex`, stan `MEDIA_STATE_ERROR`.
 3. `scanAudioFiles()` ZROBIONE (test HW – 9.0); zostały `countFilesInDir` / `getFilePath`.
-4. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu USB / SD, high-Z.
+4. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu SD, high-Z. Piny PA4 / PA5 / PA7 jako wejścia bez podciągania – ZROBIONE w CubeMX 2026-12-26 (rejestry sprawdzone na sprzęcie). Najpierw samo SD; gdy zagra – scalić pliki menu w `menu_radioMenu_audio_usb_sd.h/.cpp` (różnice: kolor led1, `pStorage[]`, enum, tekst logów).
 5. Bufor odczytu + odczyt pliku (suma kontrolna), potem dekodery.
 6. Pliki txt.
 
@@ -332,10 +348,27 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
   - Część plików M4A to **ALAC** (bezstratny Apple) – dekoder Apple ALAC (Apache 2.0); na początek: wykryć i pominąć.
 - **FLAC:** **dr_flac** (public domain / MIT-0, jeden nagłówek, stałoprzecinkowy) – najłatwiejszy z nowych. Uwaga: duży strumień (~700–1000 kbit/s) i pliki 24 bit / 96 kHz → zależy od DAC/SAI (ew. konwersja do 16 bit / zmiana częstotliwości).
 - **OGG:** OGG to kontener. Zwykle **Vorbis** → **stb_vorbis** (public domain / MIT, jeden plik, float – H7 ma FPU; zużycie RAM do zmierzenia) albo **Tremor** (stałoprzecinkowy, BSD). Plik może też zawierać **Opus** (`.opus`, `.ogg`) → **libopus** + opusfile (BSD) – większy, ale realny na H7.
-- **Inne łatwe do dodania:** WAV IMA-ADPCM (rozszerzenie WAV), AIFF (PCM big-endian), MP1/MP2 (**minimp3**, CC0 – warstwy I/II/III; Helix MP3 tylko III). Trudne / na koniec: WMA (sekcje 4 i 8), HE-AAC v2.
+- **WAV – `dr_wav` zamiast własnego parsera (2026-12-26).** Sprawdzone w źródle v0.14.7 (na STM32 jeszcze niekompilowane): PCM 8 / 16 / 24 / 32 bit, float, A-law, µ-law, MS ADPCM, IMA ADPCM, Extensible, dodatkowe bloki w nagłówku. Dane pobiera przez naszą funkcję (`onRead`) → z bufora pliku; wynik 16 bit: `drwav_read_pcm_frames_s16()`. `#define DR_WAV_NO_STDIO`. Mono → stereo robimy sami.
+- **Inne łatwe do dodania:** AIFF (PCM big-endian), MP1/MP2 (**minimp3**, CC0 – warstwy I/II/III; Helix MP3 tylko III). Trudne / na koniec: WMA (sekcje 4 i 8), HE-AAC v2.
 - **Licencje:** minimp4, dr_flac, stb_vorbis, Tremor, libopus, ALAC, minimp3 – permissive, BEZ GPL. GPL tylko przy WMA (Rockbox / FFmpeg).
 - **Kolejność (decyzja użytkownika 2026-12-23):** MP3 → AAC → WAV → MP4 → OGG → FLAC → WMA.
 - **Rozszerzenia:** docelowo `mp3`, `aac`, `wav`, `mp4`, `m4a`, `flac`, `ogg`, `oga`, `opus` (dziś w `supportedAudioFiles` 3 pierwsze; porównanie bez rozróżniania wielkości liter). Rozszerzenie ≠ kodek (MP4 może mieć ALAC, OGG – Opus) → kodek ustalany z nagłówka pliku.
+- **Wybór dekodera po danych z pliku, NIE po rozszerzeniu (decyzja użytkownika 2026-12-26).** Rozszerzenie służy tylko do skanu (które pliki liczyć – bez otwierania każdego). Przy starcie pliku: odczyt początku do bufora → rozpoznanie → dekoder; format nieznany / nieobsługiwany → log i następny plik.
+  - Najpierw pominąć tag **ID3v2**: bajty 0–2 = `ID3`, rozmiar w bajtach 6–9 (po 7 bitów) + 10 B nagłówka. Tag z okładką może mieć setki KB → `f_lseek`, nie czytać całego; właściwy format sprawdzać dopiero ZA tagiem.
+  - Sygnatury:
+
+| Format | Początek danych | Co jeszcze sprawdzić |
+|---|---|---|
+| MP3 | `FF Ex` / `FF Fx`: 11 bitów synchronizacji = 1, pole warstwy = 01 (Layer III) | nagłówek następnej ramki w wyliczonym miejscu (sama synchronizacja bywa przypadkowa) |
+| AAC (ADTS) | `FF F0` / `F1` / `F8` / `F9`: 12 bitów = 1, pole warstwy = 00 | jak wyżej – następna ramka |
+| WAV | `RIFF`, od bajtu 8 `WAVE` | blok `fmt `: 1 = PCM, 0x11 = IMA ADPCM, 0x55 = MP3 w WAV, 0xFFFE = rozszerzony |
+| MP4 / M4A | od bajtu 4 `ftyp` | kodek w atomie `stsd`: `mp4a` = AAC, `alac` = ALAC |
+| OGG | `OggS` | pierwszy pakiet: `vorbis`, `OpusHead` albo FLAC |
+| FLAC | `fLaC` | – |
+| WMA (ASF) | `30 26 B2 75 8E 66 CF 11` | kodek w nagłówku strumienia (Standard / Pro / Lossless), DRM |
+
+  - MP3 i ADTS zaczynają się podobnie – rozróżnia je pole warstwy (2 bity), nie sam bajt `FF`.
+  - Test: plik MP3 z rozszerzeniem `.wav` i `.aac` ma zagrać; plik tekstowy z rozszerzeniem `.mp3` ma zostać pominięty bez zawieszenia.
 
 ### 9.6 Pamięć dekoderów – RAM wystarcza (także na WMA)
 - Stan (`Debug/Radio_main.elf`, 2026-12-21, przed zmianą sterty): RAM AXI 1024 KB – `.bss` ~76 KB (w tym sterta 64 KB; po zmianie na 128 KB ~140 KB) → wolne ~880 KB; RAM_CD 128 KB nieużywany; DTCM 128 KB, ITCM 64 KB; Flash ~184 KB / 2048 KB.
@@ -348,6 +381,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
   - podpięcie bibliotek: dr_flac – `drflac_allocation_callbacks`, stb_vorbis – `stb_vorbis_alloc`, libopus – `opus_decoder_get_size()` + init w naszej pamięci, minimp3 – struktura bez alokacji, Helix – wewnętrzny `malloc` (`SimpleBufferAlloc` – sprawdzić) przekierować na arenę.
   - Sterta: arena przez `new (std::nothrow)` → sterta newlib (od końca `.bss` do `_estack - _Min_Stack_Size`, `sysmem.c` – reszta RAM AXI, ~880 KB; chroniona `__malloc_lock` w `tasksFunctions.cpp`), NIE sterta FreeRTOS (`heap_4`, 128 KB – `pvPortMalloc`). Gdy przydział się nie uda → odtwarzacz nie startuje, zgłasza błąd (bez zawieszenia).
   - **Cykl życia i brak wycieków:** `Init` – `new audioFilesPlayer(nośnik)` tylko gdy `pPlayer == nullptr`; `ReturnInit` – nie tworzy; `DestroyInit` – (1) zatrzymanie i usunięcie taska dekodera, (2) stop DMA SAI, (3) piny I2S high-Z, (4) `delete pPlayer; pPlayer = nullptr` (destruktor – jedno zwolnienie areny). Kolejność obowiązkowa: zwolnienie bufora przed stopem DMA / dekodera = odczyt zwolnionej pamięci. Między utworami tylko cofnięcie wskaźnika areny (bez free). Power off – `radioPowerOff` woła `DestroyInit` (sprawdzić w kroku 4 z 9.4). Wyjęcie nośnika w czasie gry – tylko stop, bufor zostaje do wyjścia z menu.
+  - **Życzenie użytkownika 2026-12-26:** nic nie zostaje w pamięci poza menu USB / SD – klasa, arena (dekoder + PCM), taski dekodera i semafory powstają w `Init`, znikają w `DestroyInit`. Wyjątek: bufor pliku i bufor I2S stałe w `RAM_DMA` (region i tak wydzielony ze sterty, więc zwolnienie nic nie daje); `Init` je zeruje. Przed zwolnieniem pamięci poczekać, aż skończą się odczyt i dekoder. Test: wolna sterta przed i po wielu wejściach / wyjściach z menu.
   - To rozstrzyga też decyzję z 9.3: bufor audio w odtwarzaczu (nie w `fatfsMedia`).
 
 ### 9.7 Sprzęt SD / USB – do sprawdzenia i poprawki (analiza schematu 08 All_togother, 2026-12-21)
@@ -368,7 +402,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 **Zasada:** DMA omija cache procesora, więc sam transfer nie przyspieszy. Zyskuje CPU: dekodowanie, kopiowanie, FatFs. Bez MPU (albo clean / invalidate) po włączeniu D-Cache CPU i DMA widzą różne dane. Dlatego: **bufory DMA w regionie MPU bez cache, cała reszta RAM z cache.**
 
-**Stan w kodzie (2026-12-25):** I-Cache, D-Cache i MPU wyłączone; DMA mają I2C1 (DMA1 Stream0 / 1), SDMMC1 (własne IDMA) i USB HS (własne DMA); I2S jeszcze nie ma. RAM AXI `0x24000000`, 1024 KB.
+**Stan w kodzie (2026-12-26):** I-Cache i D-Cache wyłączone, MPU włączone (jeden region, `RAM_DMA`); DMA mają I2C1 (DMA1 Stream0 / 1), SDMMC1 (własne IDMA) i USB HS (własne DMA); I2S jeszcze nie ma. RAM AXI `0x24000000`, 1024 KB.
 
 | Tor | Bufor dziś | Docelowo (propozycja) |
 |---|---|---|
@@ -392,7 +426,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 **Kolejność (każdy krok: diff → akceptacja → test na sprzęcie):**
 1. I-Cache (bez ryzyka dla DMA) → test całego radia.
-2. Linker: `RAM_DMA` + bufor I2C – ZROBIONE 2026-12-25 (test HW OK). Następne: region MPU w CubeMX, D-Cache nadal wyłączony.
+2. Linker: `RAM_DMA` + bufor I2C – ZROBIONE 2026-12-25 (test HW OK). Region MPU w CubeMX – ZROBIONE 2026-12-26 (test HW: rejestry MPU, łącze I2C, skan SD OK). D-Cache nadal wyłączony. I-Cache (krok 1) jeszcze niewłączony.
 3. Przeniesienie buforów: FatFs / SD, USB, potem I2S (razem z `audioFilesPlayer`).
 4. D-Cache włączamy **dopiero, gdy wszystkie używane DMA są obsłużone** → test: I2C z ESP32 (BT, diody, silnik, wyłączanie), SD (skan, suma kontrolna pliku), granie; USB, gdy będzie przewód.
 5. Pomiar czasu dekodowania z cache i bez (licznik DWT CYCCNT).
