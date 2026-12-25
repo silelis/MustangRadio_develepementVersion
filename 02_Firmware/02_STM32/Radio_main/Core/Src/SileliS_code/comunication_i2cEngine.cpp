@@ -10,6 +10,9 @@
 
 extern myPrintfTask *pPrintf;
 
+DMA_NOCACHE static uint8_t i2cDmaBuffer[I2C_FRAME_LEN_ESP32_TO_STM32];	//wspólny dla TX i RX - chroni go mutex szyny (i2cMasterMutexTake)
+static_assert((sizeof(i2cDmaBuffer) % 32) == 0, "bufor DMA: rozmiar musi być wielokrotnością linii cache (32 B)");
+
 /********************************************************************
  * @brief  Konstruktor klasy i2cMaster
  *
@@ -285,12 +288,13 @@ HAL_StatusTypeDef i2cMaster::I2C_Master_Receive_DMA(uint16_t DevAddress_7bit,
 	HAL_StatusTypeDef retVal = HAL_ERROR;
 	i2cErrorAction action;
 	bool retry = true;
+	configASSERT(Size <= sizeof(i2cDmaBuffer));
 	for (uint8_t attempt = 0; retry; attempt++) {
 		retry = false;
 		if (attempt > 0) {
 			vTaskDelay(pdMS_TO_TICKS(I2C_MASTER_NACK_RETRY_DELAY_MS));	//ponowienie po NACK
 		}
-		retVal = HAL_I2C_Master_Receive_DMA(this->p_hi2c1, DevAddress_7bit << 1, pData, Size);	//start - bez czekania PRZED: poprzednia transmisja zakończyła się w waitForTransferEnd()
+		retVal = HAL_I2C_Master_Receive_DMA(this->p_hi2c1, DevAddress_7bit << 1, i2cDmaBuffer, Size);	//start - bez czekania PRZED: poprzednia transmisja zakończyła się w waitForTransferEnd()
 		switch (retVal) {
 		case HAL_OK:
 			retVal = this->waitForTransferEnd(DevAddress_7bit);	//wraca po zakończeniu transmisji; STALL obsłużony w środku (kod błędu HAL skasowany przez odzyskanie)
@@ -316,6 +320,11 @@ HAL_StatusTypeDef i2cMaster::I2C_Master_Receive_DMA(uint16_t DevAddress_7bit,
 			retVal = HAL_ERROR;
 			break;
 		}
+	}
+	if (retVal == HAL_OK) {
+		//i2cDmaBuffer jest BEZ CACHE (RAM_DMA, region MPU): DMA pisze prosto do RAM z pominięciem cache procesora - z buforem w cache CPU
+		//mógłby odczytać starą ramkę. pData to zwykła sterta (po włączeniu D-Cache: z cache), DMA jej nie dotyka.
+		memcpy(pData, i2cDmaBuffer, Size);
 	}
 	return retVal;
 }
@@ -610,12 +619,17 @@ HAL_StatusTypeDef i2cMaster::I2C_Master_Transmite_DMA(uint16_t DevAddress_7bit,
 	HAL_StatusTypeDef retVal = HAL_ERROR;
 	i2cErrorAction action;
 	bool retry = true;
+	configASSERT(Size <= sizeof(i2cDmaBuffer));
+	//i2cDmaBuffer jest BEZ CACHE (RAM_DMA, region MPU): DMA czyta prosto z RAM z pominięciem cache procesora - z buforem w cache nowa ramka
+	//mogłaby zostać w cache, a DMA wysłałoby starą. pData to zwykła sterta (po włączeniu D-Cache: z cache), DMA jej nie dotyka.
+	memcpy(i2cDmaBuffer, pData, Size);	//raz - ponowienia po NACK wysyłają to samo
+	__DSB();	//dane w RAM przed startem DMA
 	for (uint8_t attempt = 0; retry; attempt++) {
 		retry = false;
 		if (attempt > 0) {
 			vTaskDelay(pdMS_TO_TICKS(I2C_MASTER_NACK_RETRY_DELAY_MS));	//ponowienie po NACK
 		}
-		retVal = HAL_I2C_Master_Transmit_DMA(this->p_hi2c1, DevAddress_7bit << 1, pData, Size);	//start - bez czekania PRZED: poprzednia transmisja zakończyła się w waitForTransferEnd()
+		retVal = HAL_I2C_Master_Transmit_DMA(this->p_hi2c1, DevAddress_7bit << 1, i2cDmaBuffer, Size);	//start - bez czekania PRZED: poprzednia transmisja zakończyła się w waitForTransferEnd()
 		switch (retVal) {
 		case HAL_OK:
 			retVal = this->waitForTransferEnd(DevAddress_7bit);	//wraca po zakończeniu transmisji; STALL obsłużony w środku (kod błędu HAL skasowany przez odzyskanie)

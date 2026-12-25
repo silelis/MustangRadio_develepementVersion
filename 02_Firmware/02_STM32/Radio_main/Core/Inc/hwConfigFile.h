@@ -29,6 +29,7 @@
 #define BT_AUDIO_OFF_HIGHZ_POLL_MS			20		//[ms] okres odpytywania stanu pinów I2S ESP32 w czekaniu na high-Z
 #define MEDIA_DETECT_PERIOD_MS				250		//[ms] okres taska mediaDetect (nośniki USB / SD): wykrycie włożenia / wyjęcia, obsługa błędów FatFs (KONTEKST_MP3.md 9.2 A); od niego zależy też SD_TIMEOUT (9.3)
 #define MEDIA_DETECT_DEBOUNCE_MS			500		//[ms] tyle czasu stan pinu detekcji karty SD musi być stabilny (eliminacja drgań styków) - wielokrotność MEDIA_DETECT_PERIOD_MS
+#define DMA_NOCACHE		__attribute__((section(".dma_nocache"), aligned(32)))	//bufor DMA w RAM_DMA (region MPU bez cache); NIE zerowany przy starcie; rozmiar - wielokrotność 32 B (linia cache)
 
 
 

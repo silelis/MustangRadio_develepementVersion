@@ -215,6 +215,7 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 2. **Pendrive – ODŁOŻONE do etapu odtwarzania z USB** (brak przewodu): `USB: inserted` → `mounted` → `scanned`, wyjęcie → `no media`, ponowne włożenie kilka razy, wyjęcie w trakcie skanu, led3; nie działa → 9.7.
 3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu.
 4. **Fizyczne klawisze** VOL / EQU (krótkie, długie EQ).
+5. **SDIO bez zewnętrznych rezystorów podciągających – DOPIERO, gdy MP3 z karty SD już gra** (użytkownik 2026-12-25, przypomnieć wtedy): wylutować fizyczne rezystory podciągające z linii SDIO (R25–R29, R31 – 9.7) i sprawdzić, czy karta nadal działa: detekcja, montowanie, skan, odtwarzanie, wyjęcie / ponowne włożenie. Wewnętrzne podciąganie STM32 jest już włączone na CMD i D0–D3 (`sdmmc.c`, `GPIO_PULLUP`), CLK bez podciągania. Gdy nie działa – wlutować z powrotem na CMD / D0–D3.
 
 Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni je odtwarzacz). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
 
@@ -309,7 +310,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
 - **SD_TIMEOUT** (`sd_diskio.c`, 30 s) ma wynikać z okresu taska detekcji (USB analogicznie). UWAGA: define jest POZA USER CODE – CubeMX nadpisze ręczną zmianę. Pomysł: task detekcji po wyjęciu karty przerywa odczyt (`HAL_SD_Abort` → `BSP_SD_AbortCallback` → komunikat do `SDQueueID`) – do sprawdzenia. USB MSC po odłączeniu sam szybko zwraca błąd.
-- **D-cache:** obecnie wyłączony (brak `SCB_EnableDCache`, MPU nieużywane). Po włączeniu obsłużyć wszystkie DMA: I2C1 (DMA1 Stream0/1 – łącze ESP32), SDMMC1 (`ENABLE_SD_DMA_CACHE_MAINTENANCE` – w USER CODE), USB HS (własne DMA), przyszłe SAI/I2S. Rekomendacja: region MPU bez cache dla wszystkich buforów DMA (jedna sekcja linkera).
+- **I-Cache / D-Cache / MPU:** dziś wyłączone; decyzja: włączamy, z obsługą wszystkich DMA → 9.8.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `SD_TIMEOUT` – `#undef SD_TIMEOUT` + nowy `#define` w sekcji `beforeReadSection` (define CubeMX jest poza USER CODE), wartość wg okresu taska detekcji.
@@ -342,8 +343,8 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 - **Decyzja: jeden wspólny obszar pamięci dla dekoderów (arena) w `audioFilesPlayer`:**
   - przydzielany RAZ w konstruktorze `audioFilesPlayer` (wejście do menu USB / SD), zwalniany w destruktorze;
   - między utworami / przy zmianie formatu tylko „cofnięcie wskaźnika” na początek (bez free → brak fragmentacji); w środku prosty przydział przesuwanym wskaźnikiem;
-  - z areny także bufor odczytu pliku i bufor DMA SAI (wyrównanie 32 B);
-  - rozmiar = największy używany dekoder (pomiar) + bufory; naraz działa tylko jeden dekoder, więc wymagania się nie sumują;
+  - w arenie tylko pamięć robocza dekodera i PCM (z cache); bufor odczytu pliku i bufor DMA I2S – stałe, w regionie `RAM_DMA` bez cache (decyzja 2026-12-25, 9.8);
+  - rozmiar = największy używany dekoder (pomiar) + PCM; na start ok. 64 KB dla MP3 / AAC (szacunek), dla WMA zwiększyć później jedną stałą; naraz działa tylko jeden dekoder, więc wymagania się nie sumują;
   - podpięcie bibliotek: dr_flac – `drflac_allocation_callbacks`, stb_vorbis – `stb_vorbis_alloc`, libopus – `opus_decoder_get_size()` + init w naszej pamięci, minimp3 – struktura bez alokacji, Helix – wewnętrzny `malloc` (`SimpleBufferAlloc` – sprawdzić) przekierować na arenę.
   - Sterta: arena przez `new (std::nothrow)` → sterta newlib (od końca `.bss` do `_estack - _Min_Stack_Size`, `sysmem.c` – reszta RAM AXI, ~880 KB; chroniona `__malloc_lock` w `tasksFunctions.cpp`), NIE sterta FreeRTOS (`heap_4`, 128 KB – `pvPortMalloc`). Gdy przydział się nie uda → odtwarzacz nie startuje, zgłasza błąd (bez zawieszenia).
   - **Cykl życia i brak wycieków:** `Init` – `new audioFilesPlayer(nośnik)` tylko gdy `pPlayer == nullptr`; `ReturnInit` – nie tworzy; `DestroyInit` – (1) zatrzymanie i usunięcie taska dekodera, (2) stop DMA SAI, (3) piny I2S high-Z, (4) `delete pPlayer; pPlayer = nullptr` (destruktor – jedno zwolnienie areny). Kolejność obowiązkowa: zwolnienie bufora przed stopem DMA / dekodera = odczyt zwolnionej pamięci. Między utworami tylko cofnięcie wskaźnika areny (bez free). Power off – `radioPowerOff` woła `DestroyInit` (sprawdzić w kroku 4 z 9.4). Wyjęcie nośnika w czasie gry – tylko stop, bufor zostaje do wyjścia z menu.
@@ -361,3 +362,39 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
     - Numery pinów podane z pamięci – sprawdzić w karcie katalogowej ST przed zmianą PCB.
   - Alternatywa SD: EMIF06-MSD02N16 (ST, 6 linii, filtr EMI + ESD, dedykowany microSD, QFN 3,5 × 1,2 mm – trudny do lutowania ręcznie, dostępność do sprawdzenia). Alternatywa USB: USBLC6-2SC6 (2 linie + VBUS).
 - Zmiany w plikach KiCad – tylko przez użytkownika.
+
+### 9.8 Cache + MPU dla wszystkich DMA (życzenie użytkownika 2026-12-25)
+**Cel:** cały tor danych ma korzystać z cache: I2C (ESP32), odczyt plików z SD (SDIO) i USB, kopiowanie zdekodowanego audio do bufora I2S, wysyłanie I2S na szynę. Wymaga konfiguracji MPU.
+
+**Zasada:** DMA omija cache procesora, więc sam transfer nie przyspieszy. Zyskuje CPU: dekodowanie, kopiowanie, FatFs. Bez MPU (albo clean / invalidate) po włączeniu D-Cache CPU i DMA widzą różne dane. Dlatego: **bufory DMA w regionie MPU bez cache, cała reszta RAM z cache.**
+
+**Stan w kodzie (2026-12-25):** I-Cache, D-Cache i MPU wyłączone; DMA mają I2C1 (DMA1 Stream0 / 1), SDMMC1 (własne IDMA) i USB HS (własne DMA); I2S jeszcze nie ma. RAM AXI `0x24000000`, 1024 KB.
+
+| Tor | Bufor dziś | Docelowo (propozycja) |
+|---|---|---|
+| I2C1 RX / TX | `i2cDmaBuffer` 32 B w `RAM_DMA`, wspólny dla TX i RX (mutex szyny) – wprowadzone 2026-12-25, test HW OK (łącze, klawisze, restart ESP32) | jak dziś; `pData` zostaje na stercie, kopiowanie w `i2cMaster` |
+| SD / USB → bufor odczytu | brak odtwarzacza; `f_read` pełnych sektorów = DMA prosto do bufora wywołującego | stały bufor 32 KB w `RAM_DMA` bez cache; wariant z cache + invalidate tylko, gdy pomiar pokaże zysk |
+| SD / USB – FatFs | sektor w obiektach `FATFS` / `FIL` (też cel DMA), `scratch` | te obiekty i `scratch` bez cache albo `ENABLE_SD_DMA_CACHE_MAINTENANCE` (tylko SD) |
+| USB HS | bufory klasy MSC z `USBH_malloc` = `malloc`, uchwyt `hUSB_Host` | pula bez cache; wariant awaryjny: `dma_enable = DISABLE` (CPU czyta FIFO) |
+| Dekoder → bufor I2S | brak | PCM dekodera z cache, bufor I2S bez cache; kopiuje CPU (`memcpy` / mono → stereo) |
+| I2S → szyna | brak | DMA kołowe (połowa / koniec) z bufora bez cache |
+
+**Region MPU (propozycja):** 64 KB na końcu RAM AXI, `0x240F0000`: Normal, non-cacheable (TEX 1, C 0, B 0), shareable, bez wykonywania kodu. Rozmiar regionu MPU = potęga 2, adres wyrównany do rozmiaru. W `STM32H7A3RITX_FLASH.ld`: `RAM` 960 KB + `RAM_DMA` 64 KB i sekcja `.dma_nocache` (NOLOAD).
+
+**Podział `RAM_DMA` (decyzja użytkownika 2026-12-25), razem ok. 54 KB z 64 KB:** odczyt pliku 32 KB, I2S 16 KB (2 połówki po 8 KB, ~93 ms przy 44,1 kHz), I2C 32 B, FatFs (`SDFatFS`, `USBHFatFS`, `FIL`, `scratch` SD / USB) ~3 KB, USB ~2 KB (szacunek). Zasada: tylko to, czego dotyka DMA – `pData` kolejek I2C i pamięć dekodera NIE. Bufor: makro `DMA_NOCACHE` (`hwConfigFile.h`). Brak miejsca = błąd linkera → region 128 KB od `0x240E0000` (`.ld` i CubeMX). Bufory audio dodać razem z `audioFilesPlayer`.
+
+**Pułapki:**
+- Sekcja NOLOAD nie jest zerowana przy starcie → zerować jawnie przed użyciem.
+- DTCM się nie nadaje: DMA1 / 2 i IDMA SDMMC nie mają do niego dostępu.
+- Clean / invalidate działa na liniach 32 B: bufor z cache musi mieć adres i rozmiar wyrównane do 32 B, inaczej invalidate niszczy sąsiednie zmienne. Dlatego nie robić tego na ramkach `pData` ze sterty.
+- `sd_diskio.c` przy `ENABLE_SD_DMA_CACHE_MAINTENANCE` wyrównuje tylko adres początku w dół – ten sam problem przy niewyrównanym buforze.
+- Skrócenie `RAM` zmniejsza stertę newlib o 64 KB (wolne było ~880 KB, 9.6).
+
+**Kolejność (każdy krok: diff → akceptacja → test na sprzęcie):**
+1. I-Cache (bez ryzyka dla DMA) → test całego radia.
+2. Linker: `RAM_DMA` + bufor I2C – ZROBIONE 2026-12-25 (test HW OK). Następne: region MPU w CubeMX, D-Cache nadal wyłączony.
+3. Przeniesienie buforów: FatFs / SD, USB, potem I2S (razem z `audioFilesPlayer`).
+4. D-Cache włączamy **dopiero, gdy wszystkie używane DMA są obsłużone** → test: I2C z ESP32 (BT, diody, silnik, wyłączanie), SD (skan, suma kontrolna pliku), granie; USB, gdy będzie przewód.
+5. Pomiar czasu dekodowania z cache i bez (licznik DWT CYCCNT).
+
+CubeMX: Cortex_M7 → CPU ICache / DCache oraz region MPU ustawia użytkownik.

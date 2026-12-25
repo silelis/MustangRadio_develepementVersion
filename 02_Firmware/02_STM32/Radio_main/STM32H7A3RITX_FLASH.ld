@@ -47,7 +47,8 @@ MEMORY
   FLASH (rx)     : ORIGIN = 0x08000000, LENGTH = 2048K
   DTCMRAM1 (xrw) : ORIGIN = 0x20000000, LENGTH = 64K
   DTCMRAM2 (xrw) : ORIGIN = 0x20010000, LENGTH = 64K
-  RAM (xrw)      : ORIGIN = 0x24000000, LENGTH = 1024K
+  RAM (xrw)      : ORIGIN = 0x24000000, LENGTH = 960K
+  RAM_DMA (rw)   : ORIGIN = 0x240F0000, LENGTH = 64K	/* bufory DMA - region MPU bez cache (KONTEKST_MP3.md 9.8) */
   RAM_CD (xrw)   : ORIGIN = 0x30000000, LENGTH = 128K
   RAM_SRD (xrw)  : ORIGIN = 0x38000000, LENGTH = 32K
 }
@@ -166,6 +167,15 @@ SECTIONS
     . = . + _Min_Stack_Size;
     . = ALIGN(8);
   } >RAM
+
+  /* Bufory DMA (makro DMA_NOCACHE, hwConfigFile.h) - NIE zerowane przy starcie */
+  .dma_nocache (NOLOAD) :
+  {
+    . = ALIGN(32);
+    *(.dma_nocache)
+    *(.dma_nocache*)
+    . = ALIGN(32);
+  } >RAM_DMA
 
   /* Remove information from the standard libraries */
   /DISCARD/ :
