@@ -320,6 +320,21 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
   - **Bufor PCM NIE w `RAM_DMA`:** DMA go nie dotyka, a dekoder intensywnie na nim pracuje – ma być z cache.
   - **Wyjęcie nośnika w czasie odczytu:** błąd odczytu → danych z tej połowy nie używać, przerwać dekodowanie, wyzerować PCM i bufor I2S. `f_read` może wisieć do 30 s (`SD_TIMEOUT`, 9.3) → przerwanie I2S samo wpisuje zera, gdy następna połowa nie jest gotowa. Nagłe zero może pstryknąć → w miarę możliwości wyciszenie przez kilka ms.
   - **Błędy starego kodu F4 – nie przenosić:** `offset` bez znaku (`offset < 0` nigdy nie zadziała → zawieszenie); pominięty wynik `f_read`; czekanie na DMA bez limitu czasu; zawsze 2304 próbki – MP3 24 kHz i niższe dają mniej (brać `outputSamps`); WAV: nagłówek na sztywno 44 B, bez sprawdzania bitów na próbkę.
+- **Klawisze odtwarzacza (użytkownik 2026-12-26)** – układ jak w menu Bluetooth, bindowane w `ReturnInit`:
+
+| Klawisz | Działanie |
+|---|---|
+| BUT3 krótko | play / pause |
+| BUT4 krótko / długo | następny utwór / przewijanie w przód |
+| BUT2 krótko / długo | poprzedni utwór / przewijanie w tył |
+| BUT1 krótko (PROPOZYCJA – czeka na decyzję) | losowo wł. / wył. (`audioPlayRandom`) |
+
+  - ESP32 powtarza długie naciśnięcie co 750 ms: przewijanie = jeden skok na powtórzenie; przełącznika losowania nie dawać na długie (przełączałby się w kółko).
+  - Funkcja klawisza (task menu) tylko zgłasza polecenie do tasków odtwarzacza, sama nie czeka na kartę.
+  - Pauza: I2S gra zera (DMA dalej działa) – bez trzasku i bez zwalniania szyny.
+  - Przewijanie: skok w pliku → wyczyszczenie buforów → ponowna synchronizacja ramki (MP3 / AAC) albo wyrównanie do bloku (WAV).
+- **Kolejność grania (użytkownik):** po kolei – piosenka po piosence w katalogu, potem następny katalog; albo losowo. Po ostatnim katalogu: od początku (PROPOZYCJA). Losowanie: sprzętowy RNG (`hrng`, już używany w `comunication_esp32Link.cpp`). PROPOZYCJE czekające na decyzję: losowanie bez powtórek, dopóki nie zagrają wszystkie; „poprzedni” wraca do faktycznie granego utworu.
+- **Komunikat o dekodowaniu (użytkownik; wzór ze starego kodu F4):** na początku pliku format, częstotliwość, bity, kanały (`Mp3Dec: 44100 Hz 16 Bit 2 Channel(s)`), potem co 100 ramek `Mp3Dec: frame %u, bitrate=%d` (przy MP3 44,1 kHz co ~2,6 s), na końcu informacja o zakończeniu. Wspólny dla wszystkich dekoderów, przez `pPrintf->feedPrintf()`. Pełna kolejka logów wstrzymuje wywołującego do 700 ms (`PRINTF_FEED_TIMEOUT_MS`) → w tasku dekodera groziłoby to przerwą w dźwięku; rozwiązać przy wdrażaniu.
 - **Plik mono → oba kanały I2S (użytkownik 2026-12-26):** I2S zawsze nadaje ramkę stereo (L + R), więc przy pliku mono każdą próbkę wpisać dwa razy (L = R). Bez tego dźwięk gra 2× za szybko i za wysoko albo tylko w jednym kanale. Robić to w tasku dekodera, najpóźniej przy kopiowaniu PCM → bufor I2S (jedno miejsce, wspólne dla wszystkich dekoderów): stereo – `memcpy`, mono – pętla powielająca. Liczbę kanałów brać z dekodera / nagłówka dla każdego pliku (Helix: `nChans`), nie na stałe. N próbek mono zajmuje w buforze I2S 2× więcej miejsca. Test: plik mono i stereo, oba kanały, właściwa wysokość dźwięku.
 - `radioMegaStruct.audioDevices.mp3Player` → wskaźniki podglądu: `fatfsMedia* media[2]`, `audioFilesPlayer* player` (nullptr poza menu).
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
@@ -372,7 +387,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 #### Plan dekoderów – tylko „swobodne” licencje (decyzja użytkownika 2026-12-26)
 **Bez Rockboxa (GPL) i Helixa (RPSL)** – część kodu ma być publikowana jako `.o`, a radio może być sprzedawane (freemium). Tabela formatów, licencje i analiza WMA: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`. Zastępuje to wcześniejsze wskazania na Helix / Rockbox w tym pliku (sekcje 4, 8, 9.2, 9.5, 9.6) – zostają jako materiał pomocniczy.
-1. Wspólne dla wszystkich dekoderów, po kolei: szkielet `audioFilesPlayer` + poprawki high-Z 1 i 2 → odczyt pliku (suma kontrolna porównana z komputerem) → I2S i **test falą sinusoidalną** (niżej).
+1. Wspólne dla wszystkich dekoderów, po kolei: **struktura `audioFilesMedia` w klasie `audioFilesPlayer`** (przeniesienie + pola `stm32I2sPinsState`, `audioPlayRandom` – użytkownik: w pierwszej kolejności) → szkielet `audioFilesPlayer` + poprawki high-Z 1 i 2 → odczyt pliku (suma kontrolna porównana z komputerem) → I2S i **test falą sinusoidalną** (niżej).
 2. Pierwszy plik: **MP3 – `minimp3`** (CC0). Do sprawdzenia: stos taska – dekoder trzyma duży bufor roboczy na stosie (rzędu 16 KB, zmierzyć).
 3. Potem: WAV (`dr_wav`) → FLAC (`dr_flac`) → OGG (`stb_vorbis` / Tremor) → AAC / M4A (FDK-AAC + `minimp4`; warunki licencji i patenty) → Opus. Reszta w miarę potrzeb.
 4. WMA na końcu: tylko LGPL (FFmpeg) albo wcale.
@@ -390,6 +405,13 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
   2. O stan pinów pyta tylko menu BT (`getAllStates()`) → pytać też w `radioMenuAudioSd_ReturnInit` (wykonywane również po link UP).
   3. `radioMenuAudioBluetooth_DestroyInit` po 3 s bez potwierdzenia idzie dalej → I2S włączać tylko przy `highZenabled`; późniejsze potwierdzenie uruchamia I2S z opóźnieniem.
 - Poprawki 1 i 2 razem ze szkieletem, poprawka 3 przy włączaniu I2S.
+- **`audioFilesMedia` → do klasy `audioFilesPlayer` + stan pinów I2S STM32 (decyzja użytkownika 2026-12-26):**
+  - Definicję struktury przenieść z `menu_radioMegaStruct.h` do klasy `audioFilesPlayer` (wzór: `esp32BtControl::btAudioState`). Sam obiekt zostaje w `radioStruct.audioDevices.mp3Player` – `pStorage[]` musi istnieć także poza menu USB / SD (wpisują go konstruktory nośników przy starcie, czyta led3), a klasa żyje tylko w menu.
+  - Nowe pole `stm32I2sPinsState` – stan pinów I2S **STM32**, własny enum w klasie `audioFilesPlayer` (życzenie użytkownika): `enum stm32I2sPinsState_t : uint8_t { STM32_I2S_PINS_HIGH_Z = 0, STM32_I2S_PINS_ACTIVE };`. Wartość początkowa `STM32_I2S_PINS_HIGH_Z` – zgodna z prawdą (piny po starcie są w high-Z).
+  - Zapisują go tylko `i2sOn()` (`STM32_I2S_PINS_ACTIVE` po `MX_I2S1_Init()`) i `i2sOff()` (`STM32_I2S_PINS_HIGH_Z` po `HAL_I2S_DeInit()`); zastępuje osobną flagę typu `i2sActive`. Pozostali tylko czytają (menu, debugger).
+  - Nie mylić z `radioStruct.audioDevices.bluetooth.highZstateState` (typ `i2sPinStates`) – to stan pinów **ESP32** (tam wartość początkowa `highZdisabled`, poprawka 1).
+  - Dodatkowa ochrona: przed BT On sprawdzić, że `stm32I2sPinsState == STM32_I2S_PINS_HIGH_Z`.
+  - Drugie nowe pole: `bool audioPlayRandom = false` (użytkownik) – `false` = po kolei, `true` = losowo. W `radioStruct`, więc przetrwa wyjście z menu; zapis do NVS później (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`).
 - **Włączanie / wyłączanie I2S – dwie metody `audioFilesPlayer`; pinów w klasie nie konfigurować ręcznie (robi to kod CubeMX):**
   - `i2sOn()`: tylko przy `highZstateState == highZenabled` → `MX_I2S1_Init()` (piny → I2S).
   - `i2sOff()`: krótka cisza (zera, bez trzasku) → `HAL_I2S_DMAStop()` → `HAL_I2S_DeInit()`; tylko po wcześniejszym `i2sOn()`. Wołać z destruktora (`DestroyInit`, power off), po błędzie i po wyjęciu nośnika.
