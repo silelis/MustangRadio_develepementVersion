@@ -205,10 +205,10 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 - **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
 - **Kolejność playerów:** MP3 → WAV → FLAC → OGG → AAC / M4A → Opus, WMA na końcu lub wcale (zmiana 2026-12-26, plan w 9.5). Pierwszy krok: klasa `audioFilesPlayer` ustawia piny I2S STM32 w high-Z na samym początku startu STM32.
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY ODTWARZACZ NIE GRA: sprawdzić, czy I2S STM32 jest fizycznie podłączone** (PA5 / PA4 / PA7 → złącze I2S3 płytki TDA741x, rezystory R16–R18; sekcja 2).
-- **Piny I2S w CubeMX (decyzja użytkownika 2026-12-23):** PA4 / PA5 / PA7 na start jako `GPIO_Input`, No pull-up / No pull-down = high-Z (ustawia użytkownik w CubeMX). Dopiero klasa `audioFilesPlayer` robi init I2S (piny → I2S1, start grania) i deinit I2S (piny → znów wejście bez podciągania, koniec grania).
-  - Powód: w CubeMX pin ma jedną funkcję – nie da się naraz ustawić wejścia i I2S1.
-  - Do rozwiązania przy init: gdy I2S1 nie jest włączone w CubeMX, nie doda on sterownika HAL I2S (`stm32h7xx_hal_i2s.c/.h` – dziś brak w `Drivers`) ani `HAL_I2S_MODULE_ENABLED`; trzeba je dodać samemu (także zegar i DMA I2S1).
-  - Alternatywa, gdyby to przeszkadzało: I2S1 włączone w CubeMX, ale bez wywołania `MX_I2S1_Init()` w `main()` (Project Manager → Advanced Settings → Do Not Generate Function Call) – piny zostają po resecie w trybie analogowym (też high-Z), a init / deinit woła klasa.
+- **I2S1 w CubeMX (decyzja użytkownika 2026-12-26, zastępuje ustalenie z 2026-12-23):** I2S1 włączone w CubeMX, ale **bez wywołania przy starcie**: Project Manager → Advanced Settings → `MX_I2S1_Init` → „Do Not Generate Function Call”. `MX_I2S1_Init()` woła dopiero `audioFilesPlayer`, gdy ESP32 potwierdzi high-Z; koniec grania: stop DMA → `HAL_I2S_DeInit()`.
+  - Daje to sterownik HAL I2S, piny, DMA i zegar w wygenerowanym kodzie, odporne na kolejne generowania.
+  - PA4 / PA5 / PA7: do czasu tego kroku `GPIO_Input` (stan obecny); potem po resecie i po DeInit tryb analogowy – też high-Z.
+  - Zmiana w CubeMX dopiero przy kroku I2S (użytkownik, instrukcja pole po polu). Po generowaniu NIE wgrywać przed sprawdzeniem, że w `main()` nie ma wywołania `MX_I2S1_Init()`.
 
 #### Testy HW do zrobienia z użytkownikiem (przypomnieć na początku sesji)
 1. **Karta SD** – detekcja działa. Zostało: wyjęcie W TRAKCIE skanu (nośnik z tysiącami plików), karta bez plików audio, zapas stosu tasków `mediaDetect` / `sdScan`.
@@ -372,7 +372,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 #### Plan dekoderów – tylko „swobodne” licencje (decyzja użytkownika 2026-12-26)
 **Bez Rockboxa (GPL) i Helixa (RPSL)** – część kodu ma być publikowana jako `.o`, a radio może być sprzedawane (freemium). Tabela formatów, licencje i analiza WMA: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`. Zastępuje to wcześniejsze wskazania na Helix / Rockbox w tym pliku (sekcje 4, 8, 9.2, 9.5, 9.6) – zostają jako materiał pomocniczy.
-1. Szkielet `audioFilesPlayer`, potem **test I2S falą sinusoidalną** (niżej), potem odczyt pliku – wspólne dla wszystkich dekoderów.
+1. Wspólne dla wszystkich dekoderów, po kolei: szkielet `audioFilesPlayer` + poprawki high-Z 1 i 2 → odczyt pliku (suma kontrolna porównana z komputerem) → I2S i **test falą sinusoidalną** (niżej).
 2. Pierwszy plik: **MP3 – `minimp3`** (CC0). Do sprawdzenia: stos taska – dekoder trzyma duży bufor roboczy na stosie (rzędu 16 KB, zmierzyć).
 3. Potem: WAV (`dr_wav`) → FLAC (`dr_flac`) → OGG (`stb_vorbis` / Tremor) → AAC / M4A (FDK-AAC + `minimp4`; warunki licencji i patenty) → Opus. Reszta w miarę potrzeb.
 4. WMA na końcu: tylko LGPL (FFmpeg) albo wcale.
@@ -382,6 +382,25 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 - Sprawdzić: oba kanały, wysokość tonu (zegar), brak trzasków (DMA), ew. oscyloskopem WS = 48 kHz i BCLK. Potem to samo dla 44,1 kHz (lewy 441 Hz, prawy 220,5 Hz: 100 i 200 próbek).
 - Warunki: ESP32 w high-Z (BT wyłączony), po teście piny I2S STM32 znów w high-Z.
 - Test nie obejmuje odczytu pliku ani dekodowania. Kod testowy usunąć po teście.
+
+**High-Z na wspólnej szynie I2S – zasady i poprawki przed włączeniem I2S (2026-12-26).** Zasada: **bez potwierdzenia high-Z z ESP32 STM32 nie włącza I2S.** `Init` SD / USB → I2S po potwierdzeniu; `DestroyInit`, błąd, wyjęcie nośnika, power off → stop DMA, I2S wyłączone, high-Z.
+- **ESP32 – bez zmian** (sprawdzone w kodzie): high-Z na początku `app_main`; `btAudioDeviceOff()` zatrzymuje I2S, ustawia high-Z i wysyła `highZenabled`; utrata łącza (`stm32Link::setDown`) i power off → high-Z.
+- **Do poprawienia w STM32:**
+  1. Fałszywe potwierdzenie po starcie: `highZenabled` = 0, a `radioStruct` jest wyzerowane → STM32 „widzi” high-Z, zanim ESP32 cokolwiek przyśle. Wartość początkowa `highZstateState` = `highZdisabled`.
+  2. O stan pinów pyta tylko menu BT (`getAllStates()`) → pytać też w `radioMenuAudioSd_ReturnInit` (wykonywane również po link UP).
+  3. `radioMenuAudioBluetooth_DestroyInit` po 3 s bez potwierdzenia idzie dalej → I2S włączać tylko przy `highZenabled`; późniejsze potwierdzenie uruchamia I2S z opóźnieniem.
+- Poprawki 1 i 2 razem ze szkieletem, poprawka 3 przy włączaniu I2S.
+- **Test:** reset samego STM32, gdy telefon gra przez BT → w rejestrach GPIOA piny STM32 w high-Z do czasu potwierdzenia; przejścia SD ↔ BT.
+
+**Zegar I2S – PLL2 (policzone, niesprawdzone na sprzęcie).** Dziś SPI1 / I2S1 ma domyślnie PLL1Q 186,67 MHz → 48 kHz wyszłoby jako ~47,8 kHz, 44,1 kHz jako ~44,2 kHz. PLL2 jest wolny (karta SD – PLL1, USB – HSI48): wejście HSE 8 MHz, M = 1, P = 8.
+
+| Częstotliwości plików | N | FRACN | Zegar I2S1 |
+|---|---|---|---|
+| 48 / 32 / 24 / 16 / 96 kHz | 49 | 1245 | 49,152 MHz |
+| 44,1 / 22,05 / 88,2 kHz | 45 | 1298 | 45,1584 MHz |
+
+- CubeMX zapisuje jedno ustawienie → N i FRACN przełącza `audioFilesPlayer` przy zmianie utworu, gdy I2S stoi.
+- MCLK nie wyprowadzamy: sprawdzić, czy SCK w PCM5102 jest na masie. Sprawdzić w dokumentacji PCM5102, czy bez MCLK obsłuży 8 / 11,025 kHz i jaki BCK (32 / 64 × fs).
 
 **Co z oferty Rockboxa jest gdzie indziej – LISTA DO WYBORU (użytkownik zdecyduje, co jeszcze dodać).** Szczegóły licencji: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
 
