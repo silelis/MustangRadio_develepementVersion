@@ -568,7 +568,7 @@ void esp32LinkLostToRadioMenu(void) {
  * urządzenia), nie enum. Zasady dla każdego urządzenia (też nowych):
  * 1. task / parser zapisuje tylko stan SWOJEGO urządzenia,
  * 2. potem woła led3RefreshToRadioMenu(swój enum),
- * 3. setLedError...() tylko w xxx_Led3Refresh(), przed wysłaniem -
+ * 3. setLed(errorLed, ...) tylko w xxx_Led3Refresh(), przed wysłaniem -
  *    inaczej kolor obcego urządzenia trafi na diodę aktywnego.
  *
  * Wołana przez wykrywającego zmianę stanu, od którego zależy led3

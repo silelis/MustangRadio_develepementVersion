@@ -16,7 +16,17 @@ ledsController::ledsController(i2cQueue4DynamicData *MasterTransmitToSlave_DataQ
 	this->setLedAllCleaned();
 }
 
-void ledsController::setLedColors(ledEnum whichLed, ws2812Color primary,
+/********************************************************************
+ * @brief  Ustawia kolory jednej diody (tylko w pamięci STM32 - do ESP32
+ * 			wysyła je sendDataToI2cTransmitQueueLeds())
+ *
+ * @param  [whichLed] [ledEnum] dioda: sourceLed, equaliserLed, errorLed
+ * @param  [primary] [ws2812Color] pierwszy kolor migania
+ * @param  [secondary] [ws2812Color] drugi kolor (taki sam = świeci ciągle)
+ *
+ * @return NONE
+ *******************************************************************/
+void ledsController::setLed(ledEnum whichLed, ws2812Color primary,
 		ws2812Color secondary) {
 	colorSet *pSetLed;
 	switch (whichLed) {
@@ -32,73 +42,16 @@ void ledsController::setLedColors(ledEnum whichLed, ws2812Color primary,
 //	        case backlightLeds:
 //	        	pSetLed=&this->pLeds->backlightLeds;
 //	            break;
+	default:
+		return;	//nieznana dioda - pSetLed nieustawiony
 	}
 	pSetLed->primary = primary;
 	pSetLed->secondary = secondary;
 }
 
-//OK
-void ledsController::setLedBlinking(ledEnum whichLed, ws2812Color primary,
-		ws2812Color secondary) {
-	this->setLedColors(whichLed, primary, secondary);
-}
-
-//OK
-void ledsController::setLedWithColor(ledEnum whichLed, ws2812Color color) {
-	this->setLedColors(whichLed, color, color);
-}
-
-//OK
-void ledsController::setLedCleaned(ledEnum whichLed) {
-	this->setLedColors(whichLed, COLOR_BLACK, COLOR_BLACK);
-}
-
-//OK
-void ledsController::setLedSourceBlinking(ws2812Color primary,
-		ws2812Color secondary) {
-	this->setLedBlinking(sourceLed, primary, secondary);
-}
-
-//OK
-void ledsController::setLedSourceWithColor(ws2812Color color) {
-	this->setLedSourceBlinking(color, color);
-}
-
-//OK
-void ledsController::setLedSourceCleaned(void) {
-	this->setLedSourceWithColor(COLOR_BLACK);
-}
-
-//OK
-void ledsController::setLedEqualiserBlinking(ws2812Color primary,
-		ws2812Color secondary) {
-	this->setLedBlinking(equaliserLed, primary, secondary);
-}
-
-//OK
-void ledsController::setLedEqualiserWithColor(ws2812Color color) {
-	this->setLedEqualiserBlinking(color, color);
-}
-
-//OK
-void ledsController::setLedEqualiserCleaned(void) {
-	this->setLedEqualiserWithColor(COLOR_BLACK);
-}
-
-//OK
-void ledsController::setLedErrorBlinking(ws2812Color primary,
-		ws2812Color secondary) {
-	this->setLedBlinking(errorLed, primary, secondary);
-}
-
-//OK
-void ledsController::setLedErrorWithColor(ws2812Color color) {
-	this->setLedErrorBlinking(color, color);
-}
-
-//OK
-void ledsController::setLedErrorCleaned(void) {
-	this->setLedErrorWithColor(COLOR_BLACK);
+//jeden kolor - dioda świeci ciągle (COLOR_BLACK = zgaszona)
+void ledsController::setLed(ledEnum whichLed, ws2812Color color) {
+	this->setLed(whichLed, color, color);
 }
 
 /*
@@ -145,9 +98,9 @@ void ledsController::setLedErrorCleaned(void) {
  }*/
 
 void ledsController::setLedAllCleaned(void) {
-	this->setLedSourceCleaned();
-	this->setLedEqualiserCleaned();
-	this->setLedErrorCleaned();
+	this->setLed(sourceLed, COLOR_BLACK);
+	this->setLed(equaliserLed, COLOR_BLACK);
+	this->setLed(errorLed, COLOR_BLACK);
 }
 BaseType_t ledsController::sendDataToI2cTransmitQueueLeds() {
 

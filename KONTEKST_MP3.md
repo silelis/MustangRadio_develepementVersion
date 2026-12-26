@@ -219,7 +219,7 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni je odtwarzacz). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
 
 #### Led3 USB / SD – kolory (USB nietestowane)
-- Kolory (`device_ledsController.h`): brak nośnika → `MEDIA_NOT_INSERTED` (czerwony ciągły); wykryty, montowanie / skan → `MEDIA_SCANNING` (miga zielony/pomarańczowy); po skanie z plikami audio (`isAudioReady()`) → `MEDIA_CONNECTED` (zielony ciągły); po skanie bez plików audio albo błąd FatFs → `MEDIA_NO_AUDIO_FILE` (= `MEDIA_NOT_CONNECTED`) (miga czerwony/zielony). Makra kolorów mają DWA argumenty – tylko `if / else`, nie `?:`.
+- Kolory (`device_ledsController.h`): brak nośnika → `COLOR_MEDIA_NOT_INSERTED` (czerwony ciągły); wykryty, montowanie / skan → `COLOR_MEDIA_SCANNING` (miga zielony/pomarańczowy); po skanie z plikami audio (`isAudioReady()`) → `COLOR_MEDIA_CONNECTED` (zielony ciągły); po skanie bez plików audio albo błąd FatFs → `COLOR_MEDIA_NO_AUDIO_FILE` (= `COLOR_MEDIA_NOT_CONNECTED`) (miga czerwony/zielony). Makro stanu ma jeden kolor (świeci ciągle) albo dwa (miga); wersję `setLed(ledsController::errorLed, COLOR_MEDIA_…)` wybiera kompilator – dlatego tylko `if / else`, nie `?:`. Miganie rozpoznaje ESP32 (`areEqual`), ramka zawsze niesie dwa kolory.
 - **Zgłaszanie:** `mediaScanTask` po KAŻDEJ zmianie stanu (tylko informuje); kolor wybiera `xxx_Led3Refresh()`.
 
 #### Taski nośników, montowanie i skan (SD działa, USB nietestowane)
@@ -245,7 +245,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 | stan urządzenia (np. `pStorage[MEDIA_USB]->state`) | task wykrywający / parser | zapis stanu SWOJEGO urządzenia | nie |
 | `parserFunction::led3RefreshToRadioMenu(swój enum)` | ten sam task, PO zapisie stanu; także każdy `ReturnInit` | guard: enum ≠ bieżące urządzenie → `return`; inaczej klawisz do kolejki menu | nie |
 | `LED3REFRESH_VIRTUAL_KEYBOARD` | kolejka klawiszy menu | wiadomość „odśwież led3” (bez enuma i bez koloru) | nie |
-| `xxx_Led3Refresh()` AKTYWNEGO urządzenia | task menu (`executeButtonFunction()`) | czyta stan → `setLedErrorBlinking(...)` → `sendDataToI2cTransmitQueueLeds()` | **TAK – jedyne miejsce** |
+| `xxx_Led3Refresh()` AKTYWNEGO urządzenia | task menu (`executeButtonFunction()`) | czyta stan → `setLed(errorLed, ...)` → `sendDataToI2cTransmitQueueLeds()` | **TAK – jedyne miejsce** |
 
 - **USB / SD:** `mediaDetectTask` wykrywa zmianę i budzi `mediaScanTask`; ten zapisuje stan (`processNextStep()`) → log → `led3RefreshToRadioMenu(USB / SD)`; żadnych kolorów. Resztę robi klawisz wirtualny.
 - Ten sam opis jest w kodzie: `led3RefreshToRadioMenu()` (`comunication_esp32i2cComunicationDriver.cpp`) i nad każdą `xxx_Led3Refresh()` (`menu_radioMenu_*.cpp`).
@@ -254,7 +254,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 - **Przykład 1:** gra BT, wyjęta karta SD → stan SD = `NO_MEDIA`, guard SD ≠ BT → koniec; struktura diod bez zmian. Po przejściu na SD `ReturnInit` odświeży led3 z aktualnego stanu.
 - **Przykład 2:** zgłoszenie USB przeszło guard, a przed wykonaniem klawisza przełączono na BT → wykona się funkcja BT ze stanem BT (kolor poprawny). Dlatego koloru NIE przekazywać w kolejce – trafiłby na obce urządzenie.
 - **PO CO klawisz, a nie wywołanie wprost:** struktura diod (`ledsController`) jest wspólna i bez blokady – zmienia ją tylko task menu, po kolei z przełączaniem urządzeń; wysyłka diod może czekać do ~700 ms i blokowałaby parser / wykrywanie. Mutex w guardzie celowo pominięty (groziłby zakleszczeniem: ReturnInit → led3Refresh).
-- **ZASADY dla nowych urządzeń:** (1) task / parser zapisuje tylko stan swojego urządzenia; (2) potem `led3RefreshToRadioMenu(swój enum)`; (3) `setLedError...()` TYLKO w `xxx_Led3Refresh()`, zawsze przed wysłaniem. Złamanie (3) = kolor obcego urządzenia na diodzie bieżącego.
+- **ZASADY dla nowych urządzeń:** (1) task / parser zapisuje tylko stan swojego urządzenia; (2) potem `led3RefreshToRadioMenu(swój enum)`; (3) `setLed(errorLed, ...)` TYLKO w `xxx_Led3Refresh()`, zawsze przed wysłaniem. Złamanie (3) = kolor obcego urządzenia na diodzie bieżącego.
 - `sendDataToI2cTransmitQueueLeds()` zawsze wysyła ramkę – ograniczać po stronie nadawcy. Słaby punkt: pełna kolejka menu → zgłoszenie przepada (log), kolor stary do następnego zgłoszenia / `ReturnInit`.
 
 #### Zasady tasków nośników (obowiązują też przy odtwarzaczu)
@@ -328,16 +328,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 | BUT3 długo, po puszczeniu (`BUT3_LONG_RELEASED`) – decyzja użytkownika | losowo ↔ po kolei (`audioPlayRandom`) |
 
   - ESP32 powtarza długie naciśnięcie co 750 ms: przewijanie = jeden skok na powtórzenie; przełącznik losowania dlatego na `BUT3_LONG_RELEASED` (wysyłane raz, po puszczeniu), nie na `BUT3_LONG_PRESS`.
-  - **Kolor led3 przy losowaniu (użytkownik):** nośnik gotowy (`isAudioReady`) i `audioPlayRandom` → lekkie miganie dwoma odcieniami zieleni; po kolei → zielony ciągły (`MEDIA_CONNECTED`). Nowe definicje w `device_ledsController.h` (nazwy i odcień PROPOZYCJA, dobrać na płytce): `COLOR_GREEN_DARK {0, 48, 0}`, `COLOR_MEDIA_CONNECTED_RANDOM COLOR_GREEN, COLOR_GREEN_DARK`. Wybór w funkcji led3 SD i USB; klawisz po zmianie trybu odświeża led3. Pozostałe stany nośnika bez zmian.
-  - **`MEDIA_NOT_INSERTED` = `COLOR_RED, COLOR_RED` (użytkownik chciał zmienić na samo `COLOR_RED`, żeby ESP32 nie uruchamiał migania):** sprawdzone w kodzie 2026-12-26 – ESP32 przy tej parze NIE miga: `humanMahineDisplayLeds` porównuje kolory (`areEqual`), ustawia diody raz i czeka na kolejce bez limitu (`portMAX_DELAY`). Task pracuje w pętli tylko, gdy przynajmniej jedna z trzech diod ma dwa różne kolory. Ramka I2C zawsze niesie dwa kolory, a `setLedErrorWithColor(COLOR_RED)` wysyła dokładnie to samo; samo `COLOR_RED` w makrze nie skompiluje się z `setLedErrorBlinking()` (2 argumenty). Zmiana daje tylko czytelność (ta sama ramka do ESP32).
-    - **DO ZROBIENIA NA POCZĄTKU po wznowieniu pracy (użytkownik 2026-12-26; pełny diff do pokazania przed edycją):** jedna funkcja z przeciążeniem w `ledsController` (STM32) zamiast osobnych `setLedSource… / setLedEqualiser… / setLedError…`:
-      - `setLed(ledEnum whichLed, ws2812Color color)` – świeci ciągle (woła wersję z dwoma kolorami: `color, color`),
-      - `setLed(ledEnum whichLed, ws2812Color primary, ws2812Color secondary)` – miga; to dzisiejsza prywatna `setLedColors()` pod nową nazwą.
-      - `ledEnum` (`sourceLed`, `equaliserLed`, `errorLed`) przenieść z `protected` do `public`. Wygaszenie: `setLed(ledsController::errorLed, COLOR_BLACK)`; `setLedAllCleaned()` zostaje. Stare metody usunąć po zamianie wszystkich wywołań (także zakomentowanych) w plikach menu.
-      - Makra stanów dostają przedrostek `COLOR_` (użytkownik): `MEDIA_NOT_CONNECTED` → `COLOR_MEDIA_NOT_CONNECTED`, `MEDIA_CONNECTED` → `COLOR_MEDIA_CONNECTED`, `MEDIA_NOT_INSERTED` → `COLOR_MEDIA_NOT_INSERTED`, `MEDIA_SCANNING` → `COLOR_MEDIA_SCANNING`, `MEDIA_NO_AUDIO_FILE` → `COLOR_MEDIA_NO_AUDIO_FILE`; także w komentarzach. Nie ruszać stanów nośnika i innych `MEDIA_…` z `fatfsMedia` (np. `MEDIA_COUNT`) – to nie kolory.
-      - Wartości: `COLOR_MEDIA_NOT_INSERTED` = `COLOR_RED`, `COLOR_MEDIA_CONNECTED` = `COLOR_GREEN` (jeden kolor = ciągły), migające bez zmian (dwa kolory). Przykład: `pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_SCANNING);` – wersję wybiera kompilator po liczbie kolorów z makra.
-      - Bez `bool blink` i bez porównywania kolorów w STM32: robi to ESP32 (`areEqual`). Ramka I2C i ESP32 bez zmian.
-    - Test: SD i USB bez nośnika → led3 czerwony ciągły; karta z muzyką → zielony; BT bez telefonu → miga; diody źródła i equalizera jak dotąd.
+  - **Kolor led3 przy losowaniu (użytkownik):** nośnik gotowy (`isAudioReady`) i `audioPlayRandom` → lekkie miganie dwoma odcieniami zieleni; po kolei → zielony ciągły (`COLOR_MEDIA_CONNECTED`). Nowe definicje w `device_ledsController.h` (nazwy i odcień PROPOZYCJA, dobrać na płytce): `COLOR_GREEN_DARK {0, 48, 0}`, `COLOR_MEDIA_CONNECTED_RANDOM COLOR_GREEN, COLOR_GREEN_DARK`. Wybór w funkcji led3 SD i USB; klawisz po zmianie trybu odświeża led3. Pozostałe stany nośnika bez zmian.
   - Funkcja klawisza (task menu) tylko zgłasza polecenie do tasków odtwarzacza, sama nie czeka na kartę.
   - Pauza: I2S gra zera (DMA dalej działa) – bez trzasku i bez zwalniania szyny.
   - Przewijanie: skok w pliku → wyczyszczenie buforów → ponowna synchronizacja ramki (MP3 / AAC) albo wyrównanie do bloku (WAV).
@@ -394,7 +385,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 #### Plan dekoderów – tylko „swobodne” licencje (decyzja użytkownika 2026-12-26)
 **Bez Rockboxa (GPL) i Helixa (RPSL)** – część kodu ma być publikowana jako `.o`, a radio może być sprzedawane (freemium). Tabela formatów, licencje i analiza WMA: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`. Zastępuje to wcześniejsze wskazania na Helix / Rockbox w tym pliku (sekcje 4, 8, 9.2, 9.5, 9.6) – zostają jako materiał pomocniczy.
-1. Wspólne dla wszystkich dekoderów, po kolei: `setLed()` z przeciążeniem dla diod (opis przy klawiszach odtwarzacza) → **struktura `audioFilesMedia` w klasie `audioFilesPlayer`** (przeniesienie + pola `stm32I2sPinsState`, `audioPlayRandom` – użytkownik: w pierwszej kolejności) → szkielet `audioFilesPlayer` + poprawki high-Z 1 i 2 → odczyt pliku (suma kontrolna porównana z komputerem) → I2S i **test falą sinusoidalną** (niżej).
+1. Wspólne dla wszystkich dekoderów, po kolei: **struktura `audioFilesMedia` w klasie `audioFilesPlayer`** (przeniesienie + pola `stm32I2sPinsState`, `audioPlayRandom` – użytkownik: w pierwszej kolejności) → szkielet `audioFilesPlayer` + poprawki high-Z 1 i 2 → odczyt pliku (suma kontrolna porównana z komputerem) → I2S i **test falą sinusoidalną** (niżej).
 2. Pierwszy plik: **MP3 – `minimp3`** (CC0). Do sprawdzenia: stos taska – dekoder trzyma duży bufor roboczy na stosie (rzędu 16 KB, zmierzyć).
 3. Potem: WAV (`dr_wav`) → FLAC (`dr_flac`) → OGG (`stb_vorbis` / Tremor) → AAC / M4A (FDK-AAC + `minimp4`; warunki licencji i patenty) → Opus. Reszta w miarę potrzeb.
 4. WMA na końcu: tylko LGPL (FFmpeg) albo wcale.

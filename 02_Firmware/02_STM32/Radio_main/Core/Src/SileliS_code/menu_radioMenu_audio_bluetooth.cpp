@@ -61,7 +61,7 @@ void radioMenuAudioBluetooth_ReturnInit(void *context) {
 
 	//wyczyszczenie LED i ustawienie LED
 	pHmiLeds->setLedAllCleaned();
-	pHmiLeds->setLedSourceWithColor(COLOR_BLUE);
+	pHmiLeds->setLed(ledsController::sourceLed, COLOR_BLUE);
 	//ustawienie diody BT connection
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("Bluetooth ReturnInit: LED send error (I2C TX queue full)");
@@ -128,8 +128,8 @@ void radioMenuAudioBluetooth_DestroyInit(void *context) {
  *
  * @return NONE
  *
- * @note   Połączony telefon (CONNECTED) - MEDIA_CONNECTED (zielony
- * 			ciągły); pozostałe stany - MEDIA_NOT_CONNECTED (miga czerwony /
+ * @note   Połączony telefon (CONNECTED) - COLOR_MEDIA_CONNECTED (zielony
+ * 			ciągły); pozostałe stany - COLOR_MEDIA_NOT_CONNECTED (miga czerwony /
  * 			zielony). Wysyła wszystkie diody (ramka LED zawiera 3 diody).
  * 			Obiekt BT nie istnieje (pEsp32BtControl == nullptr) - nic.
  * @warning Kontekst: task menu (jedyny użytkownik ledsController) -
@@ -141,9 +141,9 @@ void radioMenuAudioBluetooth_Led3Refresh(void *context) {
 		return;
 	}
 	if (pEsp32BtControl->isConnectionState() == BT_ESP_A2D_CONNECTION_STATE_CONNECTED) {
-		pHmiLeds->setLedErrorBlinking(MEDIA_CONNECTED);		//telefon połączony - zielony ciągły
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_CONNECTED);		//telefon połączony - zielony ciągły
 	} else {
-		pHmiLeds->setLedErrorBlinking(MEDIA_NOT_CONNECTED);	//DISCONNECTED / CONNECTING / DISCONNECTING - miga czerwony / zielony
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_NOT_CONNECTED);	//DISCONNECTED / CONNECTING / DISCONNECTING - miga czerwony / zielony
 	}
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 		pPrintf->feedPrintf("Bluetooth Led3Refresh: LED send error (I2C TX queue full)");

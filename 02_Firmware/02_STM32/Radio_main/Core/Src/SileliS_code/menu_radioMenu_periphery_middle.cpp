@@ -37,7 +37,7 @@ void radioMenuPeripheryMiddle_ReturnInit(void *context) {
 
 	//wyczyszczenie LED i ustawienie LED
 	pHmiLeds->setLedAllCleaned();
-	pHmiLeds->setLedEqualiserWithColor(COLOR_BLUE);
+	pHmiLeds->setLed(ledsController::equaliserLed, COLOR_BLUE);
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("Midle ReturnInit: LED send error (I2C TX queue full)");
 	}
@@ -90,7 +90,7 @@ void radioMenuPeripheryMiddle_DestroyInit(void *context) {
 void radioMenuPeripheryMiddle_Led3Refresh(void *context) {
 	(void) context;
 	//wzór ustawienia led3 - na razie nic nie wykonuje:
-	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
+	//pHmiLeds->setLed(ledsController::errorLed, COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
 	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 	//	pPrintf->feedPrintf("Middle Led3Refresh: LED send error (I2C TX queue full)");
 	//}

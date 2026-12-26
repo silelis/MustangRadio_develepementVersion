@@ -46,7 +46,7 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 
 	//wyczyszczenie LED i ustawienie LED
 	pHmiLeds->setLedAllCleaned();
-	pHmiLeds->setLedSourceWithColor(COLOR_RED_BLUE);
+	pHmiLeds->setLed(ledsController::sourceLed, COLOR_RED_BLUE);
 	//ustawienie diody Media In
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("SD ReturnInit: LED send error (I2C TX queue full)");
@@ -98,10 +98,10 @@ void radioMenuAudioSd_DestroyInit(void *context) {
  *
  * @return NONE
  *
- * @note   Brak nośnika - MEDIA_NOT_INSERTED; wykryty, skan niezakończony -
- * 			MEDIA_SCANNING; po skanie: są pliki audio (isAudioReady) -
- * 			MEDIA_CONNECTED, brak plików albo błąd FatFs -
- * 			MEDIA_NO_AUDIO_FILE.
+ * @note   Brak nośnika - COLOR_MEDIA_NOT_INSERTED; wykryty, skan niezakończony -
+ * 			COLOR_MEDIA_SCANNING; po skanie: są pliki audio (isAudioReady) -
+ * 			COLOR_MEDIA_CONNECTED, brak plików albo błąd FatFs -
+ * 			COLOR_MEDIA_NO_AUDIO_FILE.
  * 			Guard pStorage == nullptr - zabezpieczenie: obiekty nośników
  * 			tworzone są w initTaskFunctions() PRZED radioMenu, więc przy
  * 			poprawnej kolejności guard nie zadziała.
@@ -118,13 +118,13 @@ void radioMenuAudioSd_Led3Refresh(void *context) {
 	}
 	const fatfsMedia::mediaState_t state = pMedia->state;	//jeden odczyt - stan zmienia mediaScanTask; późniejsza zmiana = nowe zgłoszenie led3
 	if ((state == fatfsMedia::MEDIA_STATE_NO_MEDIA) || (state == fatfsMedia::MEDIA_STATE_REMOVED)) {
-		pHmiLeds->setLedErrorBlinking(MEDIA_NOT_INSERTED);	//brak nośnika - czerwony ciągły
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_NOT_INSERTED);	//brak nośnika - czerwony ciągły
 	} else if (pMedia->isAudioReady()) {
-		pHmiLeds->setLedErrorBlinking(MEDIA_CONNECTED);		//są pliki audio - zielony ciągły
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_CONNECTED);		//są pliki audio - zielony ciągły
 	} else if ((state == fatfsMedia::MEDIA_STATE_SCANNED) || (state == fatfsMedia::MEDIA_STATE_ERROR)) {
-		pHmiLeds->setLedErrorBlinking(MEDIA_NO_AUDIO_FILE);	//brak plików audio / błąd FatFs - miga czerwony / zielony
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_NO_AUDIO_FILE);	//brak plików audio / błąd FatFs - miga czerwony / zielony
 	} else {
-		pHmiLeds->setLedErrorBlinking(MEDIA_SCANNING);		//INSERTED / MOUNTED / SCANNING - miga zielony / pomarańczowy
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_SCANNING);		//INSERTED / MOUNTED / SCANNING - miga zielony / pomarańczowy
 	}
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 		pPrintf->feedPrintf("SD Led3Refresh: LED send error (I2C TX queue full)");

@@ -60,8 +60,8 @@ esp32BtControl::~esp32BtControl() {
  *   ReturnInit wysłane w trakcie On/Off potrafią przepaść w odbiorze ESP32,
  *   test 2026-12-15: start na BT -> led3 ciemny),
  * - BT_SUBCOMMAND_STATE_CONNECTION			-> onConnCallbackStates; przy
- *   zmianie połączony <-> niepołączony (MEDIA_CONNECTED <->
- *   MEDIA_NOT_CONNECTED) - parserFunction::led3RefreshToRadioMenu()
+ *   zmianie połączony <-> niepołączony (COLOR_MEDIA_CONNECTED <->
+ *   COLOR_MEDIA_NOT_CONNECTED) - parserFunction::led3RefreshToRadioMenu()
  *   (task menu wykona funkcję led3 BIEŻĄCEGO urządzenia),
  * - BT_SUBCOMMAND_STATE_AVRC_PLAY_STATUS	-> onAVRCPlayStatusCallbackStates,
  * - BT_SUBCOMMAND_STATE_I2S_PINS			-> highZstateState.
@@ -98,7 +98,7 @@ void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudio
 		btAudioStateData->onConnCallbackStates = btAudioFrame->btAudioData.btAudioUnion.onConnCallbackStates;
 		bool isConnected = (btAudioStateData->onConnCallbackStates == BT_ESP_A2D_CONNECTION_STATE_CONNECTED);
 		pPrintf->feedPrintf("%s connection state: %d", TAG, (int) btAudioStateData->onConnCallbackStates);
-		if (wasConnected != isConnected) {				//MEDIA_CONNECTED <-> MEDIA_NOT_CONNECTED - przejścia CONNECTING / DISCONNECTING w tej samej kategorii bez klawisza
+		if (wasConnected != isConnected) {				//COLOR_MEDIA_CONNECTED <-> COLOR_MEDIA_NOT_CONNECTED - przejścia CONNECTING / DISCONNECTING w tej samej kategorii bez klawisza
 			parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(radioDeviceEnumToName::RADIO_DEVICE_BLUETOOTH));	//tylko gdy BT jest bieżącym węzłem menu (kolor połączenia)
 		}
 		break;

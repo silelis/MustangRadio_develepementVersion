@@ -45,7 +45,7 @@ void radioMenuPeripheryTipCalibrationLeft_ReturnInit(void *context) {
 
 	//wyczyszczenie LED i ustawienie LED
 	pHmiLeds->setLedAllCleaned();
-	pHmiLeds->setLedEqualiserBlinking(COLOR_WHITE, COLOR_RED);	//WHITE_R
+	pHmiLeds->setLed(ledsController::equaliserLed, COLOR_WHITE, COLOR_RED);	//WHITE_R
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("Tip calibration Left ReturnInit: LED send error (I2C TX queue full)");
 	}
@@ -83,7 +83,7 @@ void radioMenuPeripheryTipCalibrationRight_ReturnInit(void *context) {
 
 	//wyczyszczenie LED i ustawienie LED
 	pHmiLeds->setLedAllCleaned();
-	pHmiLeds->setLedEqualiserBlinking(COLOR_WHITE, COLOR_BLUE);	//WHITE_B
+	pHmiLeds->setLed(ledsController::equaliserLed, COLOR_WHITE, COLOR_BLUE);	//WHITE_B
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("Tip calibration Right ReturnInit: LED send error (I2C TX queue full)");
 	}
@@ -136,7 +136,7 @@ void radioMenuPeripheryTipCalibrationRight_DestroyInit(void *context) {
 void radioMenuPeripheryTipCalibrationLeft_Led3Refresh(void *context) {
 	(void) context;
 	//wzór ustawienia led3 - na razie nic nie wykonuje:
-	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
+	//pHmiLeds->setLed(ledsController::errorLed, COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
 	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 	//	pPrintf->feedPrintf("Tip calibration Left Led3Refresh: LED send error (I2C TX queue full)");
 	//}
@@ -180,7 +180,7 @@ void radioMenuPeripheryTipCalibrationLeft_Led3Refresh(void *context) {
 void radioMenuPeripheryTipCalibrationRight_Led3Refresh(void *context) {
 	(void) context;
 	//wzór ustawienia led3 - na razie nic nie wykonuje:
-	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
+	//pHmiLeds->setLed(ledsController::errorLed, COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
 	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 	//	pPrintf->feedPrintf("Tip calibration Right Led3Refresh: LED send error (I2C TX queue full)");
 	//}

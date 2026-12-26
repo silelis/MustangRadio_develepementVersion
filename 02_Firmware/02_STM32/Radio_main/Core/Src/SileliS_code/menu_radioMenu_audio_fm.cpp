@@ -45,7 +45,7 @@ void radioMenuAudioFm_ReturnInit(void *context) {
 
 	//wyczyszczenie LED i ustawienie LED
 	pHmiLeds->setLedAllCleaned();
-	pHmiLeds->setLedSourceWithColor(COLOR_RED);
+	pHmiLeds->setLed(ledsController::sourceLed, COLOR_RED);
 	//ustawienie diody Active antena
 	if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany, radio działa dalej
 		pPrintf->feedPrintf("FM ReturnInit: LED send error (I2C TX queue full)");
@@ -104,7 +104,7 @@ void radioMenuAudioFm_DestroyInit(void *context) {
 void radioMenuAudioFm_Led3Refresh(void *context) {
 	(void) context;
 	//wzór ustawienia led3 - na razie nic nie wykonuje:
-	//pHmiLeds->setLedErrorBlinking(COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
+	//pHmiLeds->setLed(ledsController::errorLed, COLOR_BLACK, COLOR_BLACK);	//kolory ze stanu urządzenia (primary, secondary; ten sam = świeci ciągle)
 	//if (pHmiLeds->sendDataToI2cTransmitQueueLeds() != pdTRUE) {	//kolejka TX do ESP32 pełna > 700 ms - diody bez zmiany
 	//	pPrintf->feedPrintf("FM Led3Refresh: LED send error (I2C TX queue full)");
 	//}
