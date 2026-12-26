@@ -271,7 +271,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 #### Detekcja karty SD bez pinu – co ważne dla kroku 2
 - Brak karty: próba `BSP_SD_Init()`; karta obecna: CMD13 (`BSP_SD_GetCardState()`), 2 kolejne braki odpowiedzi = wyjęta (`sdCardMedia::isMediaPresent()`). Karta uszkodzona / źle podłączona wygląda jak brak karty.
 - **Przed każdą próbą `BSP_SD_Init()` kasować `hsd1.ErrorCode`** (`sdCardMedia::isMediaPresent()`): HAL zeruje go w `HAL_SD_Init()` dopiero po sukcesie, a wcześniej `HAL_SD_ConfigWideBusOperation()` odrzuca kartę, gdy został stary błąd (po wyjęciu / nieudanej próbie).
-- **CMD13 nie może wejść w trakcie transferu z innego taska → wspólny mutex** (od montowania / skanu); `f_mount` woła ponownie `BSP_SD_Init()`. Wyjęcie podczas grania wykrywa błąd `f_read` (`reportIoError()`); skrócić `SD_TIMEOUT` (9.3).
+- **CMD13 nie może wejść w trakcie transferu z innego taska → wspólny mutex** (od montowania / skanu); `f_mount` woła ponownie `BSP_SD_Init()`. Wyjęcie podczas grania wykrywa błąd `f_read` (`reportIoError()`).
 - Montowanie przez `f_mount(..., 1)` – z `0` (stary projekt F4) jest odłożone i zwraca OK bez czytania nośnika. Propozycja wspólna dla USB i SD: montowanie po wykryciu, ponowna próba po błędzie, odmontowanie po wyjęciu.
 - Decyzja użytkownika: wykrywanie USB (`Appli_state == APPLICATION_READY`) i SD zostaje jak jest.
 
@@ -339,20 +339,17 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
-- **SD_TIMEOUT** (`sd_diskio.c`, 30 s) ma wynikać z okresu taska detekcji (USB analogicznie). UWAGA: define jest POZA USER CODE – CubeMX nadpisze ręczną zmianę. Pomysł: task detekcji po wyjęciu karty przerywa odczyt (`HAL_SD_Abort` → `BSP_SD_AbortCallback` → komunikat do `SDQueueID`) – do sprawdzenia. USB MSC po odłączeniu sam szybko zwraca błąd.
 - **I-Cache / D-Cache:** wyłączone (MPU włączone – region `RAM_DMA`); decyzja: włączamy, z obsługą wszystkich DMA → 9.8.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
-  - `SD_TIMEOUT` – `#undef SD_TIMEOUT` + nowy `#define` w sekcji `beforeReadSection` (define CubeMX jest poza USER CODE), wartość wg okresu taska detekcji.
   - `ENABLE_SCRATCH_BUFFER` (sekcja `enableScratchBuffer`) – IDMA SDMMC wymaga wyrównanych adresów, bufory FatFs nie muszą być wyrównane. USB ma to już w `usbh_diskio.c` (`scratch`).
   - Przerwanie odczytu po wyjęciu karty: `HAL_SD_Abort` → `BSP_SD_AbortCallback` (sekcja `ErrorAbortCallbacks`) → `RW_ABORT_MSG` do `SDQueueID` – do sprawdzenia.
 
 ### 9.4 Kolejność kroków (każdy: diff → akceptacja → test)
-1.–2. Zrobione (nośniki, wykrywanie, montowanie, skan). Gdy karta nie działa – sprzęt: 9.7.
-3. `countFilesInDir` / `getFilePath`.
-4. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu SD, high-Z. Najpierw samo SD; gdy zagra – scalić pliki menu w `menu_radioMenu_audio_usb_sd.h/.cpp` (różnice: kolor led1, `pStorage[]`, enum, tekst logów).
-5. Bufor odczytu + odczyt pliku (suma kontrolna), potem dekodery.
-6. Pliki txt.
+1. `countFilesInDir` / `getFilePath`.
+2. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu SD, high-Z. Najpierw samo SD; gdy zagra – scalić pliki menu w `menu_radioMenu_audio_usb_sd.h/.cpp` (różnice: kolor led1, `pStorage[]`, enum, tekst logów).
+3. Bufor odczytu + odczyt pliku (suma kontrolna), potem dekodery.
+4. Pliki txt.
 
 ### 9.5 Formaty – życzenie użytkownika (2026-12-21): MP3, AAC, WAV + MP4/M4A, OGG, FLAC
 - **MP4 / M4A – to NIE tylko lekka zmiana w AAC:** MP4 to kontener. Audio AAC jest w środku jako surowe ramki (bez nagłówków ADTS), położenie ramek opisują tabele w atomie `moov` (`stsd` – parametry, `stsz` – rozmiary ramek, `stco`/`co64` – offsety bloków, `stts` – czas → przewijanie). `moov` bywa na KOŃCU pliku → potrzebny `f_lseek` i odczyt tabel (duże pliki – tabele czytać porcjami, nie całe do RAM).
@@ -506,7 +503,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 | Dekoder → bufor I2S | brak | PCM dekodera z cache, bufor I2S bez cache; kopiuje CPU (`memcpy` / mono → stereo) |
 | I2S → szyna | brak | DMA kołowe (połowa / koniec) z bufora bez cache |
 
-**Region MPU (propozycja):** 64 KB na końcu RAM AXI, `0x240F0000`: Normal, non-cacheable (TEX 1, C 0, B 0), shareable, bez wykonywania kodu. Rozmiar regionu MPU = potęga 2, adres wyrównany do rozmiaru. W `STM32H7A3RITX_FLASH.ld`: `RAM` 960 KB + `RAM_DMA` 64 KB i sekcja `.dma_nocache` (NOLOAD).
+**Region MPU (jest w kodzie):** 64 KB na końcu RAM AXI, `0x240F0000`: Normal, non-cacheable (TEX 1, C 0, B 0), shareable, bez wykonywania kodu. Rozmiar regionu MPU = potęga 2, adres wyrównany do rozmiaru. W `STM32H7A3RITX_FLASH.ld`: `RAM` 960 KB + `RAM_DMA` 64 KB i sekcja `.dma_nocache` (NOLOAD).
 
 **Podział `RAM_DMA` (decyzja użytkownika 2026-12-25), razem ok. 54 KB z 64 KB:** odczyt pliku 32 KB, I2S 16 KB (2 połówki po 8 KB, ~93 ms przy 44,1 kHz), I2C 32 B, FatFs (`SDFatFS`, `USBHFatFS`, `FIL`, `scratch` SD / USB) ~3 KB, USB ~2 KB (szacunek). Zasada: tylko to, czego dotyka DMA – `pData` kolejek I2C i pamięć dekodera NIE. Bufor: makro `DMA_NOCACHE` (`hwConfigFile.h`). Brak miejsca = błąd linkera → region 128 KB od `0x240E0000` (`.ld` i CubeMX). Bufory audio dodać razem z `audioFilesPlayer`.
 
@@ -519,9 +516,8 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 **Kolejność (każdy krok: diff → akceptacja → test na sprzęcie):**
 1. I-Cache (bez ryzyka dla DMA) → test całego radia.
-2. Zrobione: `RAM_DMA` + bufor I2C, region MPU. (I-Cache z kroku 1 jeszcze niewłączony.)
-3. Przeniesienie buforów: FatFs / SD, USB, potem I2S (razem z `audioFilesPlayer`).
-4. D-Cache włączamy **dopiero, gdy wszystkie używane DMA są obsłużone** → test: I2C z ESP32 (BT, diody, silnik, wyłączanie), SD (skan, suma kontrolna pliku), granie; USB, gdy będzie przewód.
-5. Pomiar czasu dekodowania z cache i bez (licznik DWT CYCCNT).
+2. Przeniesienie buforów: FatFs / SD, USB, potem I2S (razem z `audioFilesPlayer`).
+3. D-Cache włączamy **dopiero, gdy wszystkie używane DMA są obsłużone** → test: I2C z ESP32 (BT, diody, silnik, wyłączanie), SD (skan, suma kontrolna pliku), granie; USB, gdy będzie przewód.
+4. Pomiar czasu dekodowania z cache i bez (licznik DWT CYCCNT).
 
 CubeMX: Cortex_M7 → CPU ICache / DCache oraz region MPU ustawia użytkownik.

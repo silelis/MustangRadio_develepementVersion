@@ -268,7 +268,6 @@ Uwagi:
 - [ ] Nazwa loadera (propozycja: `W25Q128_MustangRadio_H7A3`).
 - [ ] Czy `.stldr` trzymać w gicie (propozycja: tak, obok projektu).
 - [ ] Mapa QSPI (pkt 6.1) i format tablicy obrazów (pkt 6.2).
-- [x] Sposób wklejenia obrazów: **pliki `.bin` – `.incbin` + skrypt** (decyzja 2026-12-16, pkt 6.5).
 - [ ] Który ROM patch Si468x (`rom00_patch.016` czy `_mini`) – wątek tunera.
 - [ ] Licencja: jak klucz trafia do radia → OTP czy blok QSPI; algorytm podpisu (pkt 7).
 - [ ] Poprawka zapisu rejestrów statusu (pkt 4.1) – po kroku 3.
