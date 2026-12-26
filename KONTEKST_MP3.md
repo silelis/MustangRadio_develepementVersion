@@ -390,6 +390,13 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
   2. O stan pinów pyta tylko menu BT (`getAllStates()`) → pytać też w `radioMenuAudioSd_ReturnInit` (wykonywane również po link UP).
   3. `radioMenuAudioBluetooth_DestroyInit` po 3 s bez potwierdzenia idzie dalej → I2S włączać tylko przy `highZenabled`; późniejsze potwierdzenie uruchamia I2S z opóźnieniem.
 - Poprawki 1 i 2 razem ze szkieletem, poprawka 3 przy włączaniu I2S.
+- **Włączanie / wyłączanie I2S – dwie metody `audioFilesPlayer`; pinów w klasie nie konfigurować ręcznie (robi to kod CubeMX):**
+  - `i2sOn()`: tylko przy `highZstateState == highZenabled` → `MX_I2S1_Init()` (piny → I2S).
+  - `i2sOff()`: krótka cisza (zera, bez trzasku) → `HAL_I2S_DMAStop()` → `HAL_I2S_DeInit()`; tylko po wcześniejszym `i2sOn()`. Wołać z destruktora (`DestroyInit`, power off), po błędzie i po wyjęciu nośnika.
+  - Kolejność sprawdzona w kodzie HAL (pakiet H7 1.12.1): `DMAStop` wyłącza żądania DMA → zatrzymuje DMA → wyłącza I2S; `DeInit` → `HAL_I2S_MspDeInit()` → `HAL_GPIO_DeInit()` = tryb analogowy bez podciągania = high-Z. `DMAStop` musi być pierwsze (inaczej DMA może jeszcze czytać bufor).
+  - `HAL_I2S_DeInit()` wołać ZAWSZE, także gdy `DMAStop` zwróci błąd – high-Z ważniejsze.
+  - **Do sprawdzenia:** `HAL_I2S_MspDeInit()` powstanie dopiero po włączeniu I2S1 w CubeMX (oczekiwany `HAL_GPIO_DeInit` dla PA4 / PA5 / PA7, jak przy SDMMC1); projekt używa pakietu 1.11.2 – porównać te funkcje.
+  - **Test:** po wyjściu z menu SD `GPIOA MODER` dla PA4 / PA5 / PA7 = `11` (analog). Do potwierdzenia nie włączać BT po graniu z SD.
 - **Test:** reset samego STM32, gdy telefon gra przez BT → w rejestrach GPIOA piny STM32 w high-Z do czasu potwierdzenia; przejścia SD ↔ BT.
 
 **Zegar I2S – PLL2 (policzone, niesprawdzone na sprzęcie).** Dziś SPI1 / I2S1 ma domyślnie PLL1Q 186,67 MHz → 48 kHz wyszłoby jako ~47,8 kHz, 44,1 kHz jako ~44,2 kHz. PLL2 jest wolny (karta SD – PLL1, USB – HSI48): wejście HSE 8 MHz, M = 1, P = 8.
