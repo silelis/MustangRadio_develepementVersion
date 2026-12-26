@@ -47,4 +47,5 @@
 #define MOTOR_STEP_MASK				(1<<3)
 #define MOTOR_NOT_SLEEP_MASK		(1<<2)
 #define POWER_SUPPLU_SUSTAIN_MASK	(1<<1)
+#define POWER_OFF_GPIO_RELEASE_MS	2000	//[ms] power off: po tym czasie GP1 wraca na 0 (ESP32 zasilany z USB) - inaczej Power ON nie włączy przekaźnika; ta sama wartość w STM32 (hwConfigFile.h)
 //#define INTERRUP_REQUEST_MASK	(1<<0)

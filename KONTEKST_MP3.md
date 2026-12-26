@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – odtwarzacz plików audio (MP3 / AAC / MP4 / WAV / WMA / FLAC …) – „jukebox”
 
-> Utworzony 2026-12-13, uporządkowany 2026-12-22 (usunięte opisy rzeczy wdrożonych – są w kodzie i historii git). Stan: **wykrywanie nośników USB / SD wdrożone; montowanie, skan, odtwarzacz i dekodery – do zrobienia**. Zacząć od 9.0.
+> Utworzony 2026-12-13, uporządkowany 2026-12-26 (opisy rzeczy wdrożonych – w kodzie i historii git). Stan: **wykrywanie, montowanie i skan SD działają (USB nietestowane); odtwarzacz i dekodery – do zrobienia**. Zacząć od 9.0.
 > Zasady pracy jak w `KONTEKST_I2C.md`, sekcja 0 (małe kroki, diff → akceptacja → zmiana, test na sprzęcie).
 
 ## 1. Cel
@@ -50,7 +50,6 @@ Nośnik (SDMMC / USB MSC Host) → FatFS (długie nazwy, UTF-8) → rozpoznanie 
 6. USB Host (MSC) jako drugi nośnik.
 
 ## 7. Pytania otwarte
-- Wyjście I2S STM32 do DAC – USTALONE, sekcja 2.
 - Licencja firmware (do użytku własnego czy sprzedaż) → wybór bibliotek (GPL vs permissive).
 - Priorytet formatów (czy WMA naprawdę potrzebne).
 
@@ -200,7 +199,7 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### Stan i kolejność prac (decyzja użytkownika 2026-12-23)
-- **Karta SD: detekcja DZIAŁA na sprzęcie** (użytkownik); w logu także montowanie i skan (`MUSTANG`: 1 katalog, 3 pliki MP3).
+- **Karta SD:** detekcja, montowanie i skan działają na sprzęcie.
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
 - **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
 - **Kolejność playerów:** MP3 → WAV → FLAC → OGG → AAC / M4A → Opus, WMA na końcu lub wcale (zmiana 2026-12-26, plan w 9.5). Pierwszy krok: klasa `audioFilesPlayer` ustawia piny I2S STM32 w high-Z na samym początku startu STM32.
@@ -219,13 +218,12 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 
 Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni je odtwarzacz). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
 
-#### Led3 USB / SD – WDROŻONE 2026-12-23 (USB nietestowane)
+#### Led3 USB / SD – kolory (USB nietestowane)
 - Kolory (`device_ledsController.h`): brak nośnika → `MEDIA_NOT_INSERTED` (czerwony ciągły); wykryty, montowanie / skan → `MEDIA_SCANNING` (miga zielony/pomarańczowy); po skanie z plikami audio (`isAudioReady()`) → `MEDIA_CONNECTED` (zielony ciągły); po skanie bez plików audio albo błąd FatFs → `MEDIA_NO_AUDIO_FILE` (= `MEDIA_NOT_CONNECTED`) (miga czerwony/zielony). Makra kolorów mają DWA argumenty – tylko `if / else`, nie `?:`.
-- **Test:** kolory jak wyżej dla USB i SD; na BT włożenie / wyjęcie nośnika nie zmienia led3.
 - **Zgłaszanie:** `mediaScanTask` po KAŻDEJ zmianie stanu (tylko informuje); kolor wybiera `xxx_Led3Refresh()`.
 
-#### Taski nośników, montowanie i skan – WDROŻONE 2026-12-23 (SD działa, USB nietestowane)
-- **WYMAGA `_FS_LOCK` = 0** (CubeMX, użytkownik: Middleware → FATFS → Set Defines, 12 → 0) – inaczej `static_assert` w `device_fatfs.h` zatrzyma kompilację. Tablica otwartych plików FatFs jest wspólna dla USB i SD, bez ochrony między taskami.
+#### Taski nośników, montowanie i skan (SD działa, USB nietestowane)
+- **WYMAGA `_FS_LOCK` = 0** (ustawione; CubeMX: Middleware → FATFS → Set Defines) – inaczej `static_assert` w `device_fatfs.h` zatrzyma kompilację. Tablica otwartych plików FatFs jest wspólna dla USB i SD, bez ochrony między taskami.
 - **`mediaDetectTask`** (co 250 ms): tylko wykrywa – `detectChange()` zapisuje `mediaPresent` i `changeId` (+1 przy każdym włożeniu / wyjęciu), potem `xTaskNotifyGive()` do taska tego nośnika. Nie zapisuje stanu, nie loguje, nie zgłasza led3.
 - **`mediaScanTask`** – jeden kod, dwie stałe instancje `usbScan` / `sdScan` (`tskIDLE_PRIORITY`, 5*128 słów): śpi, po obudzeniu wykonuje `processNextStep()` aż do braku zmian. JEDYNE miejsce zapisu stanu; po każdej zmianie log + `led3RefreshToRadioMenu(USB / SD)`.
 - **Dane:** task pracuje na obiekcie `fatfsMedia`; `pStorage[]` wskazuje te same dane, tylko do odczytu.
@@ -272,18 +270,18 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 #### Detekcja karty SD bez pinu – co ważne dla kroku 2
 - Brak karty: próba `BSP_SD_Init()`; karta obecna: CMD13 (`BSP_SD_GetCardState()`), 2 kolejne braki odpowiedzi = wyjęta (`sdCardMedia::isMediaPresent()`). Karta uszkodzona / źle podłączona wygląda jak brak karty.
-- **Przed każdą próbą `BSP_SD_Init()` kasować `hsd1.ErrorCode`** (`sdCardMedia::isMediaPresent()`): HAL zeruje go w `HAL_SD_Init()` dopiero po sukcesie, a wcześniej `HAL_SD_ConfigWideBusOperation()` odrzuca kartę, gdy został stary błąd (po wyjęciu / nieudanej próbie). Objaw 2026-12-23: po ponownym włożeniu brak `SD: inserted`, led3 czerwony. Po poprawce detekcja działa (użytkownik 2026-12-23).
+- **Przed każdą próbą `BSP_SD_Init()` kasować `hsd1.ErrorCode`** (`sdCardMedia::isMediaPresent()`): HAL zeruje go w `HAL_SD_Init()` dopiero po sukcesie, a wcześniej `HAL_SD_ConfigWideBusOperation()` odrzuca kartę, gdy został stary błąd (po wyjęciu / nieudanej próbie).
 - **CMD13 nie może wejść w trakcie transferu z innego taska → wspólny mutex** (od montowania / skanu); `f_mount` woła ponownie `BSP_SD_Init()`. Wyjęcie podczas grania wykrywa błąd `f_read` (`reportIoError()`); skrócić `SD_TIMEOUT` (9.3).
 - Montowanie przez `f_mount(..., 1)` – z `0` (stary projekt F4) jest odłożone i zwraca OK bez czytania nośnika. Propozycja wspólna dla USB i SD: montowanie po wykryciu, ponowna próba po błędzie, odmontowanie po wyjęciu.
 - Decyzja użytkownika: wykrywanie USB (`Appli_state == APPLICATION_READY`) i SD zostaje jak jest.
 
 #### Do rozwiązania później
-- **Start radia:** `menu_radioMenu.cpp:63` `switchToAudioDevice(4, true)` – wartość TYLKO testowa; docelowo ostatnie urządzenie audio z NVS jako enum (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` pkt 6) → odszukanie pozycji węzła o tym enumie po stronie `radioMenu` (`myList` bez zmian). Wyczyszczona pamięć 0xFFFF = `MAIN_MENU_ROOT` → odczyt walidować `isAudio()`.
+- **Start radia:** `menu_radioMenu.cpp:65` `switchToAudioDevice(6, true)` (SD) – wartość TYLKO testowa; docelowo ostatnie urządzenie audio z NVS jako enum (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` pkt 6) → odszukanie pozycji węzła o tym enumie po stronie `radioMenu` (`myList` bez zmian). Wyczyszczona pamięć 0xFFFF = `MAIN_MENU_ROOT` → odczyt walidować `isAudio()`.
 - **Menu konfiguracji przy pustym NVS ESP32** (użytkownik 2026-12-21): pozycje grupy SETUP (region FM, kalibracja wskazówki L/P, podświetlenie) tylko przy pierwszym uruchomieniu; po zapisie restart. `TIP_CAL_*` i `BACKLIGHT` są celowo w SETUP i PERIPHERY.
-- **Zgłoszone, nieruszane:** literówka `menuFunction_swithPeripheryDeviceToAudioDevice`; stare komentarze `// = new myList(nodeName, execFunctionArraySize);` w `menu_myList.cpp:32, :48`; `device_StepperOptoPowerOFF.cpp` bez `<assert.h>`; komentarz „FM (indeks 1)” przy `menu_radioMenu.cpp:63` (4 = Bluetooth); `#warning` w `comunication_esp32i2cComunicationDriver`.
+- **Zgłoszone, nieruszane:** literówka `menuFunction_swithPeripheryDeviceToAudioDevice`; stare komentarze `// = new myList(nodeName, execFunctionArraySize);` w `menu_myList.cpp:32, :48`; `device_StepperOptoPowerOFF.cpp` bez `<assert.h>`; komentarz „FM (indeks 1)” przy `menu_radioMenu.cpp:65` (6 = SD); `#warning` w `comunication_esp32i2cComunicationDriver`.
 
 ### 9.1 Stan CubeMX
-- FatFs (LFN 3, `_MAX_LFN 255`, exFAT, `_FS_REENTRANT 1`, `_FS_RPATH 0`, `_VOLUMES 2`, `_FS_LOCK 12`), SDMMC1 4-bit (`sd_diskio.c` – `BSP_SD_ReadBlocks_DMA`), karta SD bez pinu detekcji (PC5 wolny), USB Host HS MSC (`USBH_USE_OS 1`, `dma_enable = ENABLE`). VBUS gniazda USB – zasilanie na stałe z LDO zasilacza radia (brak sterowania pinem, `Drive_VBUS_HS` puste).
+- FatFs (LFN 3, `_MAX_LFN 255`, exFAT, `_FS_REENTRANT 1`, `_FS_RPATH 0`, `_VOLUMES 2`, `_FS_LOCK 0`), SDMMC1 4-bit (`sd_diskio.c` – `BSP_SD_ReadBlocks_DMA`), karta SD bez pinu detekcji (PC5 wolny), USB Host HS MSC (`USBH_USE_OS 1`, `dma_enable = ENABLE`). VBUS gniazda USB – zasilanie na stałe z LDO zasilacza radia (brak sterowania pinem, `Drive_VBUS_HS` puste).
 - Stary kod F4 (github silelis/STM32-libs-and-drivers, `STM32F4_MP3-AAC-WAV_player_helixMP3_helixAAC_USB_and_sdCard`): bufor odczytu **liniowy** (`FillReadBuffer`: memmove resztki + `f_read`), bez RTOS. Przyczyna zawieszania przy wyjęciu nośnika: `uint32_t offset` z `MP3FindSyncWord` (-1 → ogromny skok `read_ptr`) + brak sprawdzania błędu `f_read`.
 
 ### 9.2 Architektura – dwie części
@@ -351,7 +349,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
 - **SD_TIMEOUT** (`sd_diskio.c`, 30 s) ma wynikać z okresu taska detekcji (USB analogicznie). UWAGA: define jest POZA USER CODE – CubeMX nadpisze ręczną zmianę. Pomysł: task detekcji po wyjęciu karty przerywa odczyt (`HAL_SD_Abort` → `BSP_SD_AbortCallback` → komunikat do `SDQueueID`) – do sprawdzenia. USB MSC po odłączeniu sam szybko zwraca błąd.
-- **I-Cache / D-Cache / MPU:** dziś wyłączone; decyzja: włączamy, z obsługą wszystkich DMA → 9.8.
+- **I-Cache / D-Cache:** wyłączone (MPU włączone – region `RAM_DMA`); decyzja: włączamy, z obsługą wszystkich DMA → 9.8.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `SD_TIMEOUT` – `#undef SD_TIMEOUT` + nowy `#define` w sekcji `beforeReadSection` (define CubeMX jest poza USER CODE), wartość wg okresu taska detekcji.
@@ -359,10 +357,9 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
   - Przerwanie odczytu po wyjęciu karty: `HAL_SD_Abort` → `BSP_SD_AbortCallback` (sekcja `ErrorAbortCallbacks`) → `RW_ABORT_MSG` do `SDQueueID` – do sprawdzenia.
 
 ### 9.4 Kolejność kroków (każdy: diff → akceptacja → test)
-1. ZROBIONE: klasy nośników, wykrywanie, `mediaDetectTask`, `mediaScanTask` (test HW – 9.0). Gdy karta nie działa – sprzęt: 9.7.
-2. ZROBIONE (test HW – 9.0): `mount()`, odmontowanie w `clearData()`, `ioMutex`, stan `MEDIA_STATE_ERROR`.
-3. `scanAudioFiles()` ZROBIONE (test HW – 9.0); zostały `countFilesInDir` / `getFilePath`.
-4. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu SD, high-Z. Piny PA4 / PA5 / PA7 jako wejścia bez podciągania – ZROBIONE w CubeMX 2026-12-26 (rejestry sprawdzone na sprzęcie). Najpierw samo SD; gdy zagra – scalić pliki menu w `menu_radioMenu_audio_usb_sd.h/.cpp` (różnice: kolor led1, `pStorage[]`, enum, tekst logów).
+1.–2. Zrobione (nośniki, wykrywanie, montowanie, skan). Gdy karta nie działa – sprzęt: 9.7.
+3. `countFilesInDir` / `getFilePath`.
+4. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu SD, high-Z. Najpierw samo SD; gdy zagra – scalić pliki menu w `menu_radioMenu_audio_usb_sd.h/.cpp` (różnice: kolor led1, `pStorage[]`, enum, tekst logów).
 5. Bufor odczytu + odczyt pliku (suma kontrolna), potem dekodery.
 6. Pliki txt.
 
@@ -511,7 +508,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 | Tor | Bufor dziś | Docelowo (propozycja) |
 |---|---|---|
-| I2C1 RX / TX | `i2cDmaBuffer` 32 B w `RAM_DMA`, wspólny dla TX i RX (mutex szyny) – wprowadzone 2026-12-25, test HW OK (łącze, klawisze, restart ESP32) | jak dziś; `pData` zostaje na stercie, kopiowanie w `i2cMaster` |
+| I2C1 RX / TX | `i2cDmaBuffer` 32 B w `RAM_DMA`, wspólny dla TX i RX (mutex szyny) | jak dziś; `pData` zostaje na stercie, kopiowanie w `i2cMaster` |
 | SD / USB → bufor odczytu | brak odtwarzacza; `f_read` pełnych sektorów = DMA prosto do bufora wywołującego | stały bufor 32 KB w `RAM_DMA` bez cache; wariant z cache + invalidate tylko, gdy pomiar pokaże zysk |
 | SD / USB – FatFs | sektor w obiektach `FATFS` / `FIL` (też cel DMA), `scratch` | te obiekty i `scratch` bez cache albo `ENABLE_SD_DMA_CACHE_MAINTENANCE` (tylko SD) |
 | USB HS | bufory klasy MSC z `USBH_malloc` = `malloc`, uchwyt `hUSB_Host` | pula bez cache; wariant awaryjny: `dma_enable = DISABLE` (CPU czyta FIFO) |
@@ -531,7 +528,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
 **Kolejność (każdy krok: diff → akceptacja → test na sprzęcie):**
 1. I-Cache (bez ryzyka dla DMA) → test całego radia.
-2. Linker: `RAM_DMA` + bufor I2C – ZROBIONE 2026-12-25 (test HW OK). Region MPU w CubeMX – ZROBIONE 2026-12-26 (test HW: rejestry MPU, łącze I2C, skan SD OK). D-Cache nadal wyłączony. I-Cache (krok 1) jeszcze niewłączony.
+2. Zrobione: `RAM_DMA` + bufor I2C, region MPU. (I-Cache z kroku 1 jeszcze niewłączony.)
 3. Przeniesienie buforów: FatFs / SD, USB, potem I2S (razem z `audioFilesPlayer`).
 4. D-Cache włączamy **dopiero, gdy wszystkie używane DMA są obsłużone** → test: I2C z ESP32 (BT, diody, silnik, wyłączanie), SD (skan, suma kontrolna pliku), granie; USB, gdy będzie przewód.
 5. Pomiar czasu dekodowania z cache i bez (licznik DWT CYCCNT).

@@ -120,20 +120,7 @@
 3. Pobór prądu anten aktywnych → R3/R4 (pkt 13).
 4. Dostępność części w TME (PESD5V0X1BT, PGB1010603MR, LQW18ANR39G80D).
 5. Czy zdobyć pełny datasheet Si4689 Rev 1.2 (Skyworks / dystrybutor).
+6. Po wyborze wariantu anten: przenieść go na `si468x.kicad_sch`, sprawdzić PN w TME, ponowna symulacja z modelami cewek Murata.
+7. Sprawdzić, czy notatka „DO POPRAWY” (pkt 1–18) jest już w `si468x.kicad_sch`.
 
----
-
-## ZROBIONE (2026-11-30)
-
-- Przegląd schematów `si468x`, `05b`, `05c` (świeże netlisty z kicad-cli 10) vs datasheet Si4689 Rev 1.1 i AN851 – wynik w sekcji 3.
-- Katalog `000 Datasheets/si468x`: AN851 i `Si4689-A10-short.pdf` podmienione na wydania Skyworks (treść bez zmian); duplikaty usunięte. Pliki `dab+ ALTERNATIVES/Q88 Datasheet_20170620.pdf` i `rf q88.pdf` to RÓŻNE dokumenty – zostały oba.
-- Rysunki koncepcji (pkt 5, 16, 17, 18) w `05 si468x/docs/` + skrypt `rf_figs.py`.
-- Notatka „DO POPRAWY” (pkt 1–18) przekazana użytkownikowi do wklejenia na schemat – sprawdzić, czy jest już w `si468x.kicad_sch`.
-
-## ZROBIONE (2026-12-01)
-
-- Pasma do symulacji: AM 520–1710 kHz, FM 87,5–108 MHz, DAB III 174–240 MHz; przemiatanie `.ac dec 1000 100k 1G`.
-- Katalog `LtSpice/` z plikami 1_/2_/3_ (opis w sekcji 1), `.gitignore` dla buforów LTspice.
-- Dobór elementów dipleksera (pkt 18) – optymalizacja po szeregach E24/E12 + Monte Carlo tolerancji, weryfikacja w LTspice; wynik w pkt 18.
-- Rysunek pkt 18 przerysowany (eliptyczny, gałąź AM → T1 → LOOPP/N, phantom z C1/C2/C28/C29, numery elementów, adnotacja o LTspice); `rf_figs.py`: `phantom_feed` dostał parametry opisów i `gap`.
-- DO ZROBIENIA: przeniesienie wariantu na `si468x.kicad_sch` (po decyzji wariantu anten), sprawdzenie PN w TME, model Murata cewek.
+> `dab+ ALTERNATIVES/Q88 Datasheet_20170620.pdf` i `rf q88.pdf` to RÓŻNE dokumenty – nie usuwać jako duplikatów.

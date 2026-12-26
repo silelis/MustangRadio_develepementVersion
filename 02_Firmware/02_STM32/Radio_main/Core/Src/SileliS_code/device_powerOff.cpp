@@ -52,13 +52,14 @@ bool isRadioPowerOffInProgress(void) {
  *    bieżącej transmisji (mutex szyny), potem POWER_OFF_FLUSH_DELAY_MS
  *    na przetworzenie ostatniej ramki przez ESP32 i logi.
  * 3. PA0 (PS_Sust_STM32) = High -> przekaźnik K1 puszcza, radio gaśnie.
- * 4. Gdy zasilanie nie zniknie (STM32 zasilany z USB / ST-Link przy
- *    debugowaniu) - log i task usypiany na zawsze.
+ * 4. Gdy zasilanie nie zniknie (+3V3 z USB: COM ESP32 / ST-Link) - po
+ *    POWER_OFF_GPIO_RELEASE_MS PA0 wraca na Low (Power ON znowu działa),
+ *    Init bieżącego urządzenia audio i powrót do menu.
  *
  * @param  [pMenu] [radioMenu*] menu radia (friend - prywatne listy i metody)
  * @param  [reason] [const char*] przyczyna (do logu), np. "POWER long press"
  *
- * @return NONE - przy działającym sprzęcie nie wraca
+ * @return NONE - wraca tylko, gdy zasilanie nie zniknęło (USB)
  *
  * @note   Wołać TYLKO z taska menu (manageRadioButtonsAndMenu): stan
  * 			menu zmienia wyłącznie on, więc listy bez mutexu. Inne taski
@@ -124,11 +125,11 @@ void radioPowerOff(radioMenu *pMenu, const char *reason) {
 	HAL_GPIO_WritePin(PS_Sust_STM32_GPIO_Port, PS_Sust_STM32_Pin, GPIO_PIN_SET);
 
 	//--- 4. Zasilanie nie zniknęło -----------------------------------
-	//STM32 zasilany z USB / ST-Link przy debugowaniu - radio
-	//"wyłączone" programowo: task menu usypiany na zawsze.
-	vTaskDelay(pdMS_TO_TICKS(1000));
-	pPrintf->feedPrintf("Power off: power still on (USB / debugger supply?) - menu stopped.");
-	while (1) {
-		vTaskDelay(portMAX_DELAY);
-	}
+	//+3V3 z USB (COM ESP32 / ST-Link): PA0 wraca na Low, inaczej Power ON
+	//nie włączy przekaźnika K1.
+	vTaskDelay(pdMS_TO_TICKS(POWER_OFF_GPIO_RELEASE_MS));	//normalnie zasilanie znika tutaj
+	HAL_GPIO_WritePin(PS_Sust_STM32_GPIO_Port, PS_Sust_STM32_Pin, GPIO_PIN_RESET);
+	pPrintf->feedPrintf("Power off: power still on (USB / debugger supply?) - PA0 = Low, menu continues.");
+	powerOffInProgress = false;	//przed Init - inaczej klawisz led3 z Init zostałby odrzucony
+	pMenu->audioDevices->execCurrentInit(pMenu);	//Init, nie ReturnInit: DestroyInit usunął obiekt urządzenia (np. BT)
 }
