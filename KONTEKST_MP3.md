@@ -203,7 +203,7 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 - **Karta SD: detekcja DZIAŁA na sprzęcie** (użytkownik); w logu także montowanie i skan (`MUSTANG`: 1 katalog, 3 pliki MP3).
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
 - **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
-- **Kolejność playerów (użytkownik):** MP3 → AAC → WAV → MP4 → OGG → FLAC → WMA. Pierwszy krok: klasa `audioFilesPlayer` ustawia piny I2S STM32 w high-Z na samym początku startu STM32.
+- **Kolejność playerów:** MP3 → WAV → FLAC → OGG → AAC / M4A → Opus, WMA na końcu lub wcale (zmiana 2026-12-26, plan w 9.5). Pierwszy krok: klasa `audioFilesPlayer` ustawia piny I2S STM32 w high-Z na samym początku startu STM32.
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY ODTWARZACZ NIE GRA: sprawdzić, czy I2S STM32 jest fizycznie podłączone** (PA5 / PA4 / PA7 → złącze I2S3 płytki TDA741x, rezystory R16–R18; sekcja 2).
 - **Piny I2S w CubeMX (decyzja użytkownika 2026-12-23):** PA4 / PA5 / PA7 na start jako `GPIO_Input`, No pull-up / No pull-down = high-Z (ustawia użytkownik w CubeMX). Dopiero klasa `audioFilesPlayer` robi init I2S (piny → I2S1, start grania) i deinit I2S (piny → znów wejście bez podciągania, koniec grania).
   - Powód: w CubeMX pin ma jedną funkcję – nie da się naraz ustawić wejścia i I2S1.
@@ -351,7 +351,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 - **WAV – `dr_wav` zamiast własnego parsera (2026-12-26).** Sprawdzone w źródle v0.14.7 (na STM32 jeszcze niekompilowane): PCM 8 / 16 / 24 / 32 bit, float, A-law, µ-law, MS ADPCM, IMA ADPCM, Extensible, dodatkowe bloki w nagłówku. Dane pobiera przez naszą funkcję (`onRead`) → z bufora pliku; wynik 16 bit: `drwav_read_pcm_frames_s16()`. `#define DR_WAV_NO_STDIO`. Mono → stereo robimy sami.
 - **Inne łatwe do dodania:** AIFF (PCM big-endian), MP1/MP2 (**minimp3**, CC0 – warstwy I/II/III; Helix MP3 tylko III). Trudne / na koniec: WMA (sekcje 4 i 8), HE-AAC v2.
 - **Licencje:** minimp4, dr_flac, stb_vorbis, Tremor, libopus, ALAC, minimp3 – permissive, BEZ GPL. GPL tylko przy WMA (Rockbox / FFmpeg).
-- **Kolejność (decyzja użytkownika 2026-12-23):** MP3 → AAC → WAV → MP4 → OGG → FLAC → WMA.
+- **Kolejność:** zmieniona 2026-12-26 – patrz „Plan dekoderów” niżej (MP3 → WAV → FLAC → OGG → AAC / M4A → Opus).
 - **Rozszerzenia:** docelowo `mp3`, `aac`, `wav`, `mp4`, `m4a`, `flac`, `ogg`, `oga`, `opus` (dziś w `supportedAudioFiles` 3 pierwsze; porównanie bez rozróżniania wielkości liter). Rozszerzenie ≠ kodek (MP4 może mieć ALAC, OGG – Opus) → kodek ustalany z nagłówka pliku.
 - **Wybór dekodera po danych z pliku, NIE po rozszerzeniu (decyzja użytkownika 2026-12-26).** Rozszerzenie służy tylko do skanu (które pliki liczyć – bez otwierania każdego). Przy starcie pliku: odczyt początku do bufora → rozpoznanie → dekoder; format nieznany / nieobsługiwany → log i następny plik.
   - Najpierw pominąć tag **ID3v2**: bajty 0–2 = `ID3`, rozmiar w bajtach 6–9 (po 7 bitów) + 10 B nagłówka. Tag z okładką może mieć setki KB → `f_lseek`, nie czytać całego; właściwy format sprawdzać dopiero ZA tagiem.
@@ -369,6 +369,53 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 
   - MP3 i ADTS zaczynają się podobnie – rozróżnia je pole warstwy (2 bity), nie sam bajt `FF`.
   - Test: plik MP3 z rozszerzeniem `.wav` i `.aac` ma zagrać; plik tekstowy z rozszerzeniem `.mp3` ma zostać pominięty bez zawieszenia.
+
+#### Plan dekoderów – tylko „swobodne” licencje (decyzja użytkownika 2026-12-26)
+**Bez Rockboxa (GPL) i Helixa (RPSL)** – część kodu ma być publikowana jako `.o`, a radio może być sprzedawane (freemium). Tabela formatów, licencje i analiza WMA: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`. Zastępuje to wcześniejsze wskazania na Helix / Rockbox w tym pliku (sekcje 4, 8, 9.2, 9.5, 9.6) – zostają jako materiał pomocniczy.
+1. Szkielet `audioFilesPlayer`, potem **test I2S falą sinusoidalną** (niżej), potem odczyt pliku – wspólne dla wszystkich dekoderów.
+2. Pierwszy plik: **MP3 – `minimp3`** (CC0). Do sprawdzenia: stos taska – dekoder trzyma duży bufor roboczy na stosie (rzędu 16 KB, zmierzyć).
+3. Potem: WAV (`dr_wav`) → FLAC (`dr_flac`) → OGG (`stb_vorbis` / Tremor) → AAC / M4A (FDK-AAC + `minimp4`; warunki licencji i patenty) → Opus. Reszta w miarę potrzeb.
+4. WMA na końcu: tylko LGPL (FFmpeg) albo wcale.
+
+**Test I2S falą sinusoidalną – przed dekoderami (pomysł użytkownika 2026-12-26).** STM32 sam oblicza próbki i wysyła je przez DMA na I2S: bez pliku, karty i dekodera. Gdy nie gra – winny jest I2S, zegar, połączenie albo DAC / TDA741x.
+- 48 kHz, 16 bit, stereo; **lewy 1000 Hz, prawy 500 Hz** (48 i 96 próbek na okres – bufor kołowy bez trzasku na styku). Różne tony wykrywają zamianę lub brak kanału. Amplituda ok. 25% – na start cicho.
+- Sprawdzić: oba kanały, wysokość tonu (zegar), brak trzasków (DMA), ew. oscyloskopem WS = 48 kHz i BCLK. Potem to samo dla 44,1 kHz (lewy 441 Hz, prawy 220,5 Hz: 100 i 200 próbek).
+- Warunki: ESP32 w high-Z (BT wyłączony), po teście piny I2S STM32 znów w high-Z.
+- Test nie obejmuje odczytu pliku ani dekodowania. Kod testowy usunąć po teście.
+
+**Co z oferty Rockboxa jest gdzie indziej – LISTA DO WYBORU (użytkownik zdecyduje, co jeszcze dodać).** Szczegóły licencji: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
+
+| Format | Biblioteka | Licencja | Status |
+|---|---|---|---|
+| MP3, MP2, MP1 | minimp3 | swobodna | w planie |
+| WAV, AIFF, Wave64 | dr_wav | swobodna | w planie |
+| FLAC | dr_flac | swobodna | w planie |
+| OGG Vorbis | stb_vorbis / Tremor | swobodna | w planie |
+| AAC, HE-AAC, M4A / MP4 | FDK-AAC + minimp4 | własna, z warunkami / swobodna | w planie |
+| Opus | libopus | swobodna | w planie |
+| ALAC (M4A) | Apple ALAC | swobodna | do decyzji |
+| APE | Monkey's Audio SDK | swobodna | do decyzji (duże wymagania CPU) |
+| WavPack | libwavpack | swobodna | do decyzji |
+| Musepack | libmpcdec | swobodna | do decyzji |
+| TTA | libtta | swobodna | do decyzji |
+| Speex | libspeex | swobodna | do decyzji |
+| MOD, XM, S3M, IT | libxmp | swobodna | do decyzji (cały plik w RAM) |
+| SID | cRSID | swobodna | do decyzji (cały plik w RAM) |
+| WMA | FFmpeg | LGPL | do decyzji na końcu |
+| AC3, ATRAC3, RealAudio (Cook), Shorten, DSD | FFmpeg | LGPL | do decyzji |
+| NSF, SPC, GBS, VGM, KSS, HES, AY, SAP | Game Music Emu | LGPL | do decyzji (cały plik w RAM) |
+| ADX, SMAF, VOX, SGC, VTX | nie znaleziono / nie szukano dokładnie | – | – |
+
+- **Darmowy kod = obowiązek spełnienia jego licencji w kodzie, który trafia do repo (użytkownik 2026-12-26).** W TYM SAMYM commicie co biblioteka: plik licencji i nagłówki autorów bez zmian, wiersz w wykazie licencji; przy Apache 2.0 / FDK-AAC oznaczyć zmienione pliki. Biblioteki bez spełnionej licencji nie commitować.
+- Przed dodaniem każdej biblioteki: przeczytać licencję w źródle i dopisać ją w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4.
+
+**Formaty z gier (SID, SPC, NSF, GBS, HES, SGC, KSS, AY, VGM, MOD, SAP) – na sam koniec.** Dekoder wymaga CAŁEGO pliku w RAM. Szacunek z tablic w źródłach (nie zmierzony): SID ~260 KB, SPC ~130–200 KB, pozostałe zwykle mniej. Krucho przy dużych MOD (> 1 MB) i VGM (do kilku MB); VGZ po rozpakowaniu jest większy niż plik – sprawdzić, jak robi to Rockbox.
+- **Plik nie mieści się w RAM → nie jest odtwarzany** (log i następny plik). Bez stałego limitu rozmiaru, bo ilość wolnego RAM będzie się zmieniać z nowymi funkcjami.
+- Metoda `audioFilesPlayer::allocateWholeFile(fileSize)`: (1) próba przydziału bloku na plik (`new (std::nothrow)`), (2) próba przydziału zapasu dla radia `RAM_RESERVE_FOR_RADIO` (`hwConfigFile.h`, na start 64 KB), (3) zapas zwolnić, zwrócić blok pliku. Nieudany krok 1 albo 2 → zwolnić wszystko, `nullptr`. Samo pytanie „ile wolne” nie wystarcza: pamięć może być pocięta, a inny task może ją zabrać między sprawdzeniem a przydziałem. Pamięć dekodera przydzielić wcześniej.
+- Zwolnienie: koniec utworu i `DestroyInit`. Stosy tasków są na osobnej stercie FreeRTOS (128 KB) – duży plik im nie zagraża.
+- Metodę dodać dopiero z pierwszym formatem z gier (bez martwego kodu).
+
+**Jedna wspólna obsługa „nie da się zagrać”** (za duży, uszkodzony, nieznany format): log i następny plik. Po jednym pełnym przejściu bez żadnego pliku do zagrania – stop i log, bez przeskakiwania w kółko. Licznik ze skanu nadal obejmuje pominięte pliki (skan patrzy na rozszerzenia).
 
 ### 9.6 Pamięć dekoderów – RAM wystarcza (także na WMA)
 - Stan (`Debug/Radio_main.elf`, 2026-12-21, przed zmianą sterty): RAM AXI 1024 KB – `.bss` ~76 KB (w tym sterta 64 KB; po zmianie na 128 KB ~140 KB) → wolne ~880 KB; RAM_CD 128 KB nieużywany; DTCM 128 KB, ITCM 64 KB; Flash ~184 KB / 2048 KB.
