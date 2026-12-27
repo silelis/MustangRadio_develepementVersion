@@ -81,6 +81,8 @@ Licencje sprawdzone w źródłach 2026-12-26, chyba że zaznaczono inaczej.
 | TTA | libtta (kopia w Rockboxie) | BSD |
 | MOD, XM, S3M, IT | libxmp | MIT |
 | SID | cRSID (kopia w Rockboxie) | WTFPL |
+| MIDI | Sonivox EAS (spoza Rockboxa) | Apache 2.0 – kod może być zamknięty; dołączyć licencję i `NOTICE`, oznaczyć zmienione pliki |
+| MIDI (zapasowo) | TinySoundFont + TinyMidiLoader (spoza Rockboxa) | MIT wg README; bank SF2 ma osobną licencję |
 
 **Tylko LGPL** (własny kod może być w `.o`, ale trzeba dać źródła biblioteki i pliki `.o` umożliwiające ponowne linkowanie): WMA, AC3, ATRAC3, Cook (RealAudio), Shorten, DSD – z FFmpeg; NSF, SPC, GBS, VGM, KSS, HES, AY, SAP – Game Music Emu.
 
