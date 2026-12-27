@@ -222,6 +222,43 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 
 Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni je odtwarzacz). Podgląd w debuggerze: `radioStruct.audioDevices.mp3Player.pStorage[0]` (USB) / `[1]` (SD).
 
+#### Karta testowa SD „MUSTANG” – pliki (2026-12-27)
+Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB), sprawdzone na PC: audio i moduły zdekodowane w całości przez ffmpeg, SID – 15 s w emulatorze, MIDI – tylko budowa pliku.
+
+| Katalog | Pliki | Uwagi |
+|---|---|---|
+| `Muzyka/` | `SoundHelix-Song-1.mp3`, `SoundHelix-Song-2.mp3` | pliki użytkownika |
+| `Muzyka — kopia/` | `SoundHelix-Song-3.mp3` | plik użytkownika; nazwa katalogu spoza ASCII |
+| `Formaty/MP3/` | `sample1.mp3`, `soundhelix4.mp3` | 44,1 kHz stereo |
+| `Formaty/MP2/` | `adts48.mp2`, `harry.mp2` | 48 / 44,1 kHz stereo |
+| `Formaty/MP1/` | `iso_layer1_32k.mp1`, `iso_layer1_48k.mp1` | tylko 0,6 s i 0,4 s |
+| `Formaty/WAV/` | `minuet_g.wav`, `sample15s.wav` | PCM 16 bit, 44,1 kHz stereo |
+| `Formaty/AIFF/` | `dragon.aif`, `luckynight_pcm16.aif` | `dragon`: mono 22,05 kHz, 3 s |
+| `Formaty/W64/` | `minuet_g.w64`, `pcm16.w64` | `pcm16`: mono 11,025 kHz, 1,7 s |
+| `Formaty/FLAC/` | `sample1.flac`, `sample2.flac` | 16 bit, 44,1 kHz stereo |
+| `Formaty/OGG/` | `sample1.ogg`, `sample2.ogg` | Vorbis, 44,1 kHz stereo |
+| `Formaty/AAC/` | `sample1.aac`, `sample2.aac` | ADTS, AAC-LC, 44,1 kHz stereo |
+| `Formaty/HE-AAC/` | `nero_heaac.mp4`, `sbr_48.mp4` | HE-AAC w MP4, 44,1 / 48 kHz |
+| `Formaty/M4A/` | `sample1.m4a`, `sample2.m4a` | AAC-LC, 44,1 kHz stereo |
+| `Formaty/MP4/` | `al04_44.mp4`, `faac.mp4` | AAC-LC, 44,1 kHz; `al04_44`: mono |
+| `Formaty/OPUS/` | `paper_lights.opus`, `sample1.opus` | 48 kHz stereo |
+| `Formaty/ALAC/` | `inside.m4a`, `luckynight.m4a` | ALAC w M4A, 16 bit, 44,1 kHz |
+| `Formaty/APE/` | `luckynight.ape`, `sh3.ape` | 44,1 kHz stereo |
+| `Formaty/WAVPACK/` | `luckynight.wv`, `minuet_g.wv` | 44,1 kHz stereo |
+| `Formaty/MPC/` | `glinka_sv8.mpc`, `inside_sv7.mpc` | Musepack SV8 / SV7 |
+| `Formaty/TTA/` | `inside.tta`, `luckynight.tta` | 16 bit, 44,1 kHz stereo |
+| `Formaty/SPEEX/` | `minuet_g.spx`, `talk109.spx` | mono 32 / 48 kHz; `talk109`: 27 min mowy |
+| `Formaty/MOD/` | `anarchymenu01.mod`, `ballerina.mod` | `ballerina`: 8 s |
+| `Formaty/XM/` | `chiptjat.xm`, `infinity.xm` | |
+| `Formaty/S3M/` | `autonomus.s3m`, `darkness.s3m` | |
+| `Formaty/IT/` | `bookworm.it`, `candee.it` | `bookworm`: 2,3 MB – większy niż cały RAM, test „za duży plik” (9.5) |
+| `Formaty/SID/` | `Alpha_Centauri.sid`, `Elvendance.sid` | PSID v2 |
+| `Formaty/MIDI/` | `bach_prelude1.mid`, `venture.mid` | typ 1; 3 i 9 ścieżek |
+| `Formaty/WMA/` | `sample1.wma`, `sample2.wma` | WMA Standard (v2), 44,1 kHz stereo |
+
+- **Oczekiwany wynik skanu dziś** (`mp3`, `aac`, `wav`): 9 plików w 5 katalogach – do potwierdzenia w logu radia.
+- Pliki tylko do testów: licencje utworów niesprawdzone → nie dodawać do repo ani do produktu.
+
 #### Led3 USB / SD – kolory (USB nietestowane)
 - Kolory (`device_ledsController.h`): brak nośnika → `COLOR_MEDIA_NOT_INSERTED` (czerwony ciągły); wykryty, montowanie / skan → `COLOR_MEDIA_SCANNING` (miga zielony/pomarańczowy); po skanie z plikami audio (`isAudioReady()`) → `COLOR_MEDIA_CONNECTED` (zielony ciągły); po skanie bez plików audio albo błąd FatFs → `COLOR_MEDIA_NO_AUDIO_FILE` (= `COLOR_MEDIA_NOT_CONNECTED`) (miga czerwony/zielony). Makro stanu ma jeden kolor (świeci ciągle) albo dwa (miga); wersję `setLed(ledsController::errorLed, COLOR_MEDIA_…)` wybiera kompilator – dlatego tylko `if / else`, nie `?:`. Miganie rozpoznaje ESP32 (`areEqual`), ramka zawsze niesie dwa kolory.
 - **Zgłaszanie:** `mediaScanTask` po KAŻDEJ zmianie stanu (tylko informuje); kolor wybiera `xxx_Led3Refresh()`.
