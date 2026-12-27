@@ -10,7 +10,7 @@
 #include <SileliS_code/menu_bindKeyboardToFunction.h>
 #include "comunicationStructures.h"
 #include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::btAudioState - stan BT
-#include <SileliS_code/device_fatfs.h>	//fatfsMedia::storageMedia, supportedAudioFiles - nośniki USB / SD
+#include <SileliS_code/device_audioFilesPlayer.h>	//audioFilesPlayer::audioFilesMedia - nośniki USB / SD, stan pinów I2S STM32, losowanie
 
 /*
  Radio FM (Frequency Modulation)
@@ -60,10 +60,6 @@ struct antenaPowerSupply{
 };
 
 
-struct audioFilesMedia{	//podgląd nośników USB / SD (tylko odczyt, np. menu / debugger); nazwa audioFilesPlayer - klasa odtwarzacza (KONTEKST_MP3.md 9.2 B)
-	const fatfsMedia::storageMedia *pStorage[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//dane nośników - ustawiane w konstruktorze fatfsMedia; indeks fatfsMedia::MEDIA_USB / MEDIA_SD
-};
-
 struct radioMegaStruct {
 	const _execute_t (*pExecutableButtonsArray)[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE] = nullptr;	//podgląd bindKeyboardToFunction::ExecutableButtonsArray (tylko odczyt, np. debugger) - ustawiany w konstruktorze radioMenu; bindowanie klawiszy tylko przez klasy menu
 
@@ -109,7 +105,7 @@ struct radioMegaStruct {
 			} antena;
 		} radioTuner;
 
-		audioFilesMedia mp3Player;
+		audioFilesPlayer::audioFilesMedia mp3Player;	//nośniki USB / SD, stan pinów I2S STM32, tryb losowy
 		esp32BtControl::btAudioState bluetooth;	//stan BT: parser (esp32BtControl::processReceivedData) + obiekt esp32BtControl (konstruktor, menu BT)
 	} audioDevices;
 

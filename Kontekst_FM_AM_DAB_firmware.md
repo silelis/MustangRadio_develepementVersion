@@ -10,6 +10,13 @@
 - Menu audio STM32 ma węzły **FM, DAB+, AM** (`menu_radioMenu_audio_fm/dab/am.cpp/.h`) – szkielety (logi `Init` / `ReturnInit` / `DestroyInit`), **bez sterownika tunera**.
 - Sprzęt: moduł **Si4689** (DAB/FM/AM) – przegląd schematów w `KONTEKST_SI468X_POPRAWKI_HW.md`.
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY Si4689 NIE GRA: sprawdzić, czy jego I2S jest fizycznie podłączone** (CLK / WS / SDO modułu Si468x → złącze I2S1 płytki TDA741x, rezystory szeregowe R7–R9 → DAC PCM5102; tor wspólny ze STM32 i ESP32 – `KONTEKST_MP3.md` sekcja 2).
+- **Parametry I2S na wspólnej szynie → DAC PCM5102 (użytkownik 2026-12-27) – Si4689 ustawić tak samo jak STM32** (ustawienia I2S1 STM32: krok I2S w `KONTEKST_MP3.md` 9.5; na STM32 sprawdzone na sprzęcie 2026-12-27 sinusem 1000 / 500 Hz):
+  - master (Si4689 sam nadaje BCK i WS), tylko nadawanie, bez MCLK;
+  - standard I2S Philips, stereo (L + R), 16 bitów danych w ramce 32-bitowej na kanał → BCK = 64 × fs = 3,072 MHz;
+  - 48 kHz, polaryzacja zegara Low.
+  - Właściwości Si468x (nazwy i adresy ze starego sterownika `testowe/old/STM32_HAL_si468x-driver-main`): `PROP_DIGITAL_IO_OUTPUT_SELECT` 0x0200 = 0x8000 (master), `PROP_DIGITAL_IO_OUTPUT_SAMPLE_RATE` 0x0201 = 48000 (0xBB80), `PROP_DIGITAL_IO_OUTPUT_FORMAT` 0x0202 – próbka 16 bitów, slot 32 bity, ramka I2S (wartość wyliczyć z AN649; w starym kodzie zakomentowane 0x1000 = tylko próbka 16 bitów).
+  - **Do sprawdzenia w AN649 / karcie katalogowej:** format 0x0202, czy 48 kHz działa dla DAB, FM i AM, włączenie wyjścia I2S (pin config), stan pinów I2S po resecie i przy wyłączonym wyjściu.
+  - Szyna wspólna: Si4689 nadaje dopiero, gdy ESP32 i STM32 mają piny I2S w high-Z; po wyjściu z FM / AM / DAB jego piny też muszą być w high-Z.
 - Stary sterownik Si468x istnieje tylko w projekcie testowym (`testowe/old/...`) – do przeniesienia / przepisania za interfejsem tunera (pkt 3).
 - Ładowanie obrazów Si4689 (~520 kB po I2C ~100 kHz → ~48 s) – uwaga w `KONTEKST_I2C.md` sekcja 5: `HOST_LOAD` porcjami, oddawanie mutexu szyny po porcji (szyna wspólna z ESP32 – łącze keep-alive nie może czekać ~48 s), rozważyć 400 kHz lub SPI flash.
 

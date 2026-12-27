@@ -10,10 +10,16 @@
 #include <SileliS_code/device_ledsController.h>
 #include <SileliS_code/menu_radioMenu.h>	//radioMenu (context) - bindowanie klawiszy w ReturnInit
 #include <SileliS_code/comunication_esp32i2cComunicationDriver.h>	//parserFunction::led3RefreshToRadioMenu() - led3 wg stanu po ReturnInit
+#include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::getAllStates() - stan pinów I2S ESP32
+#include <SileliS_code/comunication_i2cEngine.h>	//pi2cMaster->getTransmitQueue() - kolejka TX do ESP32
+#include <SileliS_code/device_audioFilesPlayer.h>	//audioFilesPlayer - odtwarzacz, I2S STM32
+#include <new>	//std::nothrow
 
 extern myPrintfTask *pPrintf;
 extern ledsController *pHmiLeds;	//obiekt sterowania diodami HMI (ESP32 przez I2C) - tworzony w tasksFunctions.cpp:203
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośnika (pStorage[]) dla led3
+extern i2cMaster *pi2cMaster;		//tasksFunctions.cpp - kolejka TX do ESP32
+static audioFilesPlayer *pAudioFilesPlayer = nullptr;	//odtwarzacz: istnieje od radioMenuAudioSd_Init do _DestroyInit
 
 //wersja testowa: tylko log, context (radioMenu*) nieużywany
 
@@ -21,6 +27,12 @@ extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośn
 void radioMenuAudioSd_Init(void *context) {
 	pPrintf->feedPrintf("SD Init");
 	//inicjuj urządzenie (w tym antena i active antena oraz i2s)
+	if (pAudioFilesPlayer == nullptr) {
+		pAudioFilesPlayer = new (std::nothrow) audioFilesPlayer(&radioStruct.audioDevices.mp3Player);
+		if (pAudioFilesPlayer == nullptr) {	//brak pamięci - radio działa dalej, bez odtwarzania
+			pPrintf->feedPrintf("SD Init: audioFilesPlayer - out of memory");
+		}
+	}
 
 	//odczyt aktualnego numeru węzła RadioMenu
 
@@ -38,6 +50,12 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 	radioMenu *menu = (radioMenu*) context;	//context: radioMenu* (myList::execCurrent*)
 	assert(menu);
 	pPrintf->feedPrintf("SD ReturnInit");
+	//pytanie o stan pinów I2S ESP32 (wspólna szyna I2S -> DAC): odpowiedź asynchronicznie w radioStruct.audioDevices.bluetooth.highZstateState;
+	//obiekt chwilowy - poza menu BT pEsp32BtControl nie istnieje. ReturnInit wykonuje się też po link UP, więc pytanie zgubione przy łączu DOWN jest ponawiane
+	esp32BtControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue()).getAllStates();
+	if (pAudioFilesPlayer != nullptr) {
+		pAudioFilesPlayer->i2sOn();	//start radia: łącze DOWN - odmowa; włączy ponowny ReturnInit po link UP
+	}
 	//bindowanie klawiatury
 	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
 			std::bind(radioMenuAudioSd_Led3Refresh, context));
@@ -60,11 +78,9 @@ void radioMenuAudioSd_DestroyInit(void *context) {
 	pPrintf->feedPrintf("SD DestroyInit");
 	//Włączenie audio mute na korektorze audio i wzmacniacz audio wyłaczyć
 
-	//zatrzymaj odtwarzanie
-
-	//i2s w stan wysokiej impedancji
-
-	//destroj urządzenia
+	//destruktor: stop DMA, piny I2S w high-Z; dopiero potem menu włącza następne źródło
+	delete pAudioFilesPlayer;	//delete nullptr - dozwolone
+	pAudioFilesPlayer = nullptr;
 }
 
 /********************************************************************
