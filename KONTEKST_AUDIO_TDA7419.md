@@ -9,7 +9,7 @@
 ## 1. STAN (2026-12-07)
 
 ### 1.1 Głośność (VOL) – tylko `assert`
-- STM32 `radioMenu::menuFunction_volIncrement()` / `menuFunction_volDecrement()` (`Core/Src/SileliS_code/menu_radioMenu.cpp` ~312 / ~319) – log `Dorobic zwiekszenie / zmniejszenie glosnosci` + `vTaskDelay(2000)` + **`assert(0)`**.
+- STM32 `radioMenu::menuFunction_volIncrement()` / `menuFunction_volDecrement()` (`Core/Src/SileliS_code/menu_radioMenu.cpp`) – log `Dorobic zwiekszenie / zmniejszenie glosnosci` + `vTaskDelay(2000)` + **`assert(0)`**.
 - Skutek: **każdy obrót enkodera VOL zatrzymuje task menu STM32** (reszta STM32 działa, łącze z ESP32 wraca, ale menu nie reaguje – np. brak ReturnInit po powrocie łącza). Zauważone w teście S4b3a 2026-12-07; naprawa: reset STM32.
 - **Decyzja użytkownika 2026-12-07: asserty zostają do napisania sterownika procesora audio** – zostaną zastąpione wywołaniem warstwy audio (pkt 3).
 - Przy testach innych wątków: nie kręcić VOL (albo liczyć się z resetem STM32).
@@ -39,7 +39,7 @@
 - Zakresy / kroki wskazówki i diod (ESP32) – z możliwości układu (np. zakres basów w dB → pozycja wskazówki).
 
 ### 3.3 I2C i obsługa błędów
-- Procesor audio = osobny `case` adresu w przyszłym `i2cMaster::i2cErrorHandler()` (plan „pełna obsługa błędów I2C”, `KONTEKST_I2C.md`) – adres z implementacji układu.
+- Procesor audio = nowy `case` adresu w `i2cMaster::i2cErrorHandler()` (`KONTEKST_I2C.md`, sekcja 3) – adres z implementacji układu.
 - Wspólna szyna I2C STM32 z ESP32 i tunerem – blokada szyny (`i2cMasterMutexTake/Give`).
 
 ### 3.4 Kolejność kroków (propozycja)

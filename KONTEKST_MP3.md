@@ -1,16 +1,16 @@
 # KONTEKST: Mustang Radio – odtwarzacz plików audio (MP3 / AAC / MP4 / WAV / WMA / FLAC …) – „jukebox”
 
-> Utworzony 2026-12-13, uporządkowany 2026-12-26 (opisy rzeczy wdrożonych – w kodzie i historii git). Stan: **wykrywanie, montowanie i skan SD działają (USB nietestowane); odtwarzacz i dekodery – do zrobienia**. Zacząć od 9.0.
+> Utworzony 2026-12-13, uporządkowany 2026-12-27 (rzeczy wdrożone – w kodzie i historii git). Stan: **karta SD (wykrywanie, montowanie, skan) i I2S STM32 z przełączaniem high-Z działają na sprzęcie; USB nietestowane; odczyt pliku i dekodery – do zrobienia**. Zacząć od 9.0, plan dekoderów w 9.5, testy końcowe w 9.9.
 > Zasady pracy jak w `KONTEKST_I2C.md`, sekcja 0 (małe kroki, diff → akceptacja → zmiana, test na sprzęcie).
 
 ## 1. Cel
 Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**, **SD**) i odtwarzanie przez wspólną szynę I2S → DAC → TDA741x. Formaty: **MP3, AAC (ADTS), MP4/M4A (AAC, ew. ALAC), WAV (PCM, ew. ADPCM), WMA, FLAC**, opcjonalnie OGG Vorbis / Opus. Funkcje odtwarzacza („jukebox”): przeglądanie katalogów, lista odtwarzania, następny / poprzedni, losowo / powtarzanie, wznowienie od miejsca zatrzymania (NVS), tagi (ID3, MP4) na wyświetlaczu.
 
-„jukebox” = funkcje odtwarzacza jak wyżej; wzór / źródło dekoderów: **Rockbox** (sekcja 8, licencja GPL).
+„jukebox” = funkcje odtwarzacza jak wyżej; Rockbox (sekcja 8, GPL) tylko jako wzór działania – jego kodu nie używamy (9.5).
 
 ## 2. Stan sprzętu / firmware
-- STM32H7A3 (Cortex-M7 280 MHz, FPU podwójnej precyzji, ~1,4 MB RAM). FatFs, SDMMC1 i USB Host MSC skonfigurowane (9.1); **brak SAI/I2S** – do dodania.
-- ESP32 (BT A2DP) już nadaje po **wspólnej szynie I2S → DAC**; przy innym źródle ESP32 musi trzymać piny I2S w high-Z (opis klasy `bt_audio_sink`, `bt_audio.h` – „HIGH-Z”; dawniej `KONTEKST_BLUETOOTH.md`, 1.0 / 1.2) – odtwarzacz plików musi się w to wpasować (przełączanie źródła I2S przez STM32).
+- STM32H7A3 (Cortex-M7 280 MHz, FPU podwójnej precyzji, ~1,4 MB RAM). FatFs, SDMMC1, USB Host MSC i I2S1 skonfigurowane.
+- **Wspólna szyna I2S → DAC** (STM32, ESP32, Si4689): naraz nadaje jedno źródło, reszta w high-Z. Obsługa w kodzie: STM32 `audioFilesPlayer::i2sOn()` / `i2sOff()`, ESP32 `bt_audio_sink` (`bt_audio.h` – „HIGH-Z”).
 - **Tor I2S (ze schematów, 2026-12-23):** STM32 **PA5 = CLK (BCK), PA4 = WS (LRCK), PA7 = SDO** (piny I2S1 / SPI1) → płytka TDA741x, złącze **I2S3** → rezystory szeregowe R18 (BCK), R16 (WCK), R17 (DIN) → DAC **GY-PCM5102** (bez osobnej linii MCLK). Na tym samym DAC: ESP32 przez złącze I2S2, Si468x przez I2S1 – dlatego naraz nadaje tylko jedno źródło, reszta w high-Z.
 
 ## 3. Gdzie dekodować
@@ -28,30 +28,16 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 | WMA | Rockbox `libwma` (WMA Standard) + `libwmapro` (WMA Pro, wg wiki Rockbox) – stałoprzecinkowe, z FFmpeg / FFmpeg `wmadec` | GPL / LGPL | WMA Lossless – brak potwierdzenia w Rockbox; pliki z DRM – nie da się żadnym otwartym dekoderem; najwięcej pracy przy przeniesieniu (nie: „nie da się”) |
 | OGG Vorbis / Opus (opcja) | stb_vorbis / Tremor; libopus | public domain / BSD; BSD | |
 
-**Licencje:** GPL (Rockbox, libmad, FAAD2) wymusza GPL dla całego firmware – istotne, jeśli urządzenie ma być sprzedawane / zamknięte. Do decyzji użytkownika.
+**Licencje – zdecydowane 2026-12-26:** bez GPL (Rockbox, libmad, FAAD2) i RPSL (Helix); wybrane biblioteki – 9.5 „Plan dekoderów”. Tabela wyżej to przegląd kandydatów.
 
 ## 5. Architektura (szkic)
 Nośnik (SDMMC / USB MSC Host) → FatFS (długie nazwy, UTF-8) → rozpoznanie formatu (rozszerzenie + nagłówek) → demuxer (MP4 / OGG / RIFF / ID3-skip) → dekoder → PCM (bufor kołowy w RAM) → ewentualna zmiana częstotliwości / głośności programowej → SAI/I2S z DMA (podwójny bufor, przerwanie połowy / końca) → DAC.
 - Osobny task dekodera (priorytet nad UI), task odczytu nośnika z buforem (nośnik bywa wolny / z przerwami), interfejs do menu (play / pauza / następny / poprzedni / przewijanie, czas, tagi).
 - Wspólny interfejs dekodera (np. klasa bazowa: `open`, `decode(frame)`, `seek`, `info`) – kolejne formaty jako klasy pochodne.
-- Przełączanie źródła I2S: STM32 nadaje tylko, gdy ESP32 jest w high-Z (protokół z łączem STM32 ↔ ESP32 – do zaprojektowania razem z wątkiem BT).
-- **WYMAGANIE BEZWZGLĘDNE – piny I2S/SAI STM32 w high-Z poza odtwarzaniem** (analogicznie do ESP32 / BT: `bt_audio_sink::i2sHighImpedanceEnabled()`, konstruktor → high-Z, `btAudioDeviceOn()` → zdjęcie high-Z, `btAudioDeviceOff()` → high-Z):
-  1. **Start STM32** – na samym początku firmware (jak najwcześniej po resecie, przed startem tasków) piny I2S/SAI ustawione w high-Z (wejście bez podciągania / analog), SAI nie inicjalizowane. Szyna I2S wolna dla ESP32.
-  2. **Początek odtwarzania** (init źródła USB / SD card) – dopiero wtedy zdjęcie high-Z: konfiguracja pinów w funkcję alternatywną SAI/I2S + init SAI + DMA; tylko gdy ESP32 jest w high-Z (`highZenabled`).
-  3. **Koniec odtwarzania** (destroy / deinit źródła USB / SD) – stop DMA, deinit SAI, piny I2S znów w high-Z.
-  - Każda ścieżka wyjścia (stop, zmiana źródła, błąd nośnika, wyjęcie karty / pendrive'a, power off) musi kończyć się high-Z.
+- **WYMAGANIE BEZWZGLĘDNE – high-Z na końcu każdej ścieżki wyjścia:** stop, zmiana źródła, błąd nośnika, wyjęcie karty / pendrive'a, power off. Mechanizm jest w kodzie (`i2sOff()`); podpiąć go do błędu odczytu i wyjęcia nośnika (9.9).
 
-## 6. Proponowana kolejność (małe kroki, każdy z testem)
-1. Ustalenia sprzętowe (sekcja 2) i wybór licencji (sekcja 4).
-2. SAI/I2S + DMA na STM32: odtworzenie tonu testowego (sinus) – sprawdzenie toru do DAC i przełączania źródła I2S z ESP32.
-3. SD (SDMMC) + FatFS → **WAV** (PCM) – pierwszy pełny tor plik → dźwięk.
-4. MP3 → AAC/ADTS → MP4/M4A → FLAC → WMA (na końcu, opcjonalnie).
-5. Funkcje „jukebox”: przeglądanie, listy, losowo / powtarzanie, wznowienie (NVS – `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`), tagi na wyświetlaczu.
-6. USB Host (MSC) jako drugi nośnik.
-
-## 7. Pytania otwarte
-- Licencja firmware (do użytku własnego czy sprzedaż) → wybór bibliotek (GPL vs permissive).
-- Priorytet formatów (czy WMA naprawdę potrzebne).
+## 6. Po dekoderach
+Funkcje „jukebox”: przeglądanie, listy, losowo / powtarzanie, wznowienie (NVS – `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`), tagi na wyświetlaczu; USB jako drugi nośnik. Kolejność dekoderów: 9.5.
 
 ## 8. TUTORIAL – dekodery Rockbox na STM32 (plik → bufor → dekoder → PCM → I2S)
 
@@ -177,9 +163,8 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 
 ### 8.6 Kolejność nauki / prób
 1. Na PC: sklonować Rockbox, zbudować **warble**, odtworzyć MP3 / WMA do pliku WAV – zrozumieć `codec_api`.
-2. STM32: SAI + DMA + sinus (bez dekodera).
-3. STM32: FatFS + WAV (klasa `audioDecoder` dla WAV).
-4. STM32: pierwszy kodek Rockbox (MP3 – `libmad` / `mpa.c`), potem WMA (`libwma`), AAC, FLAC.
+2. STM32: FatFS + WAV (klasa `audioDecoder` dla WAV).
+3. STM32: pierwszy kodek Rockbox (MP3 – `libmad` / `mpa.c`), potem WMA (`libwma`), AAC, FLAC.
 
 ### 8.7 Linkowanie kodeków Rockbox na STM32 (statycznie) – wyjaśnienie
 - **Rockbox na odtwarzaczu / warble na PC ładuje kodek W TRAKCIE DZIAŁANIA:** każdy kodek to osobny plik (`mpa.codec`, `wma.codec`…) z nagłówkiem `CODEC_HEADER` (magic `RCOD`, `entry_point` = `codec_start`, `run_proc` = `codec_run`, `api` = wskaźnik na `ci`). warble: `dlopen()` → `dlsym("__header")` → `*c_hdr->api = &ci` → `entry_point(CODEC_LOAD)` → `run_proc()` → `entry_point(CODEC_UNLOAD)`. Dzięki temu w pamięci jest naraz tylko jeden kodek.
@@ -194,24 +179,21 @@ WAV (pierwszy krok) – `decode()` to tylko `f_read()` próbek PCM po przeskocze
 
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
-> Kolejność: najpierw FatFs i nośniki, potem I2S/dekodery. Pliki: `device_fatfs.h/.cpp` (STM32).
+> Pliki: `device_fatfs.h/.cpp`, `device_audioFilesPlayer.h/.cpp` (STM32).
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### Stan i kolejność prac (decyzja użytkownika 2026-12-23)
-- **Karta SD:** detekcja, montowanie i skan działają na sprzęcie.
+- **Następny krok:** odczyt pliku z karty SD z sumą kontrolną porównaną z komputerem, potem MP3 (`minimp3`).
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
 - **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
-- **Kolejność playerów:** MP3 → WAV → FLAC → OGG → AAC / M4A → Opus, WMA na końcu lub wcale (zmiana 2026-12-26, plan w 9.5). Pierwszy krok: klasa `audioFilesPlayer` ustawia piny I2S STM32 w high-Z na samym początku startu STM32.
+- **Kolejność playerów:** MP3 → WAV → FLAC → OGG → AAC / M4A → Opus, WMA na końcu lub wcale (plan w 9.5).
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY ODTWARZACZ NIE GRA: sprawdzić, czy I2S STM32 jest fizycznie podłączone** (PA5 / PA4 / PA7 → złącze I2S3 płytki TDA741x, rezystory R16–R18; sekcja 2).
-- **I2S1 w CubeMX (decyzja użytkownika 2026-12-26, zastępuje ustalenie z 2026-12-23):** I2S1 włączone w CubeMX, ale **bez wywołania przy starcie**: Project Manager → Advanced Settings → `MX_I2S1_Init` → „Do Not Generate Function Call”. `MX_I2S1_Init()` woła dopiero `audioFilesPlayer`, gdy ESP32 potwierdzi high-Z; koniec grania: stop DMA → `HAL_I2S_DeInit()`.
-  - Daje to sterownik HAL I2S, piny, DMA i zegar w wygenerowanym kodzie, odporne na kolejne generowania.
-  - PA4 / PA5 / PA7: do czasu tego kroku `GPIO_Input` (stan obecny); potem po resecie i po DeInit tryb analogowy – też high-Z.
-  - Zmiana w CubeMX dopiero przy kroku I2S (użytkownik, instrukcja pole po polu). Po generowaniu NIE wgrywać przed sprawdzeniem, że w `main()` nie ma wywołania `MX_I2S1_Init()`.
+- **Po każdym generowaniu z CubeMX, przed wgraniem:** sprawdzić, że w `main()` nie ma wywołania `MX_I2S1_Init()` („Do Not Generate Function Call”) – woła je tylko `audioFilesPlayer::i2sOn()`.
 
 #### Testy HW do zrobienia z użytkownikiem (przypomnieć na początku sesji)
 1. **Karta SD** – detekcja działa. Zostało: wyjęcie W TRAKCIE skanu (nośnik z tysiącami plików), karta bez plików audio, zapas stosu tasków `mediaDetect` / `sdScan`.
-2. **Pendrive – ODŁOŻONE do etapu odtwarzania z USB** (brak przewodu): `USB: inserted` → `mounted` → `scanned`, wyjęcie → `no media`, ponowne włożenie kilka razy, wyjęcie w trakcie skanu, led3; nie działa → 9.7.
+2. **Pendrive – ODŁOŻONE do etapu odtwarzania z USB** (brak przewodu): `USB: inserted` → `mounted` → `scanned`, wyjęcie → `no media`, ponowne włożenie kilka razy, wyjęcie w trakcie skanu, oba nośniki naraz, zapas stosu `usbScan`, led3; nie działa → 9.7.
 3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu.
 4. **Fizyczne klawisze** VOL / EQU (krótkie, długie EQ).
 5. **SDIO bez zewnętrznych rezystorów podciągających – DOPIERO, gdy MP3 z karty SD już gra** (użytkownik 2026-12-25, przypomnieć wtedy): wylutować fizyczne rezystory podciągające z linii SDIO (R25–R29, R31 – 9.7) i sprawdzić, czy karta nadal działa: detekcja, montowanie, skan, odtwarzanie, wyjęcie / ponowne włożenie. Wewnętrzne podciąganie STM32 jest już włączone na CMD i D0–D3 (`sdmmc.c`, `GPIO_PULLUP`), CLK bez podciągania. Gdy nie działa – wlutować z powrotem na CMD / D0–D3.
@@ -256,20 +238,8 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 | `Formaty/MIDI/` | `bach_prelude1.mid`, `venture.mid` | typ 1; 3 i 9 ścieżek |
 | `Formaty/WMA/` | `sample1.wma`, `sample2.wma` | WMA Standard (v2), 44,1 kHz stereo |
 
-- **Oczekiwany wynik skanu dziś** (`mp3`, `aac`, `wav`): 9 plików w 5 katalogach – do potwierdzenia w logu radia.
+- **Wynik skanu dziś** (`mp3`, `aac`, `wav`): 9 plików w 5 katalogach – potwierdzone w logu radia 2026-12-27. Każde nowe rozszerzenie w `supportedAudioFiles` zwiększa te liczby.
 - Pliki tylko do testów: licencje utworów niesprawdzone → nie dodawać do repo ani do produktu.
-
-#### Led3 USB / SD – kolory (USB nietestowane)
-- Kolory (`device_ledsController.h`): brak nośnika → `COLOR_MEDIA_NOT_INSERTED` (czerwony ciągły); wykryty, montowanie / skan → `COLOR_MEDIA_SCANNING` (miga zielony/pomarańczowy); po skanie z plikami audio (`isAudioReady()`) → `COLOR_MEDIA_CONNECTED` (zielony ciągły); po skanie bez plików audio albo błąd FatFs → `COLOR_MEDIA_NO_AUDIO_FILE` (= `COLOR_MEDIA_NOT_CONNECTED`) (miga czerwony/zielony). Makro stanu ma jeden kolor (świeci ciągle) albo dwa (miga); wersję `setLed(ledsController::errorLed, COLOR_MEDIA_…)` wybiera kompilator – dlatego tylko `if / else`, nie `?:`. Miganie rozpoznaje ESP32 (`areEqual`), ramka zawsze niesie dwa kolory.
-- **Zgłaszanie:** `mediaScanTask` po KAŻDEJ zmianie stanu (tylko informuje); kolor wybiera `xxx_Led3Refresh()`.
-
-#### Taski nośników, montowanie i skan (SD działa, USB nietestowane)
-- **WYMAGA `_FS_LOCK` = 0** (ustawione; CubeMX: Middleware → FATFS → Set Defines) – inaczej `static_assert` w `device_fatfs.h` zatrzyma kompilację. Tablica otwartych plików FatFs jest wspólna dla USB i SD, bez ochrony między taskami.
-- **`mediaDetectTask`** (co 250 ms): tylko wykrywa – `detectChange()` zapisuje `mediaPresent` i `changeId` (+1 przy każdym włożeniu / wyjęciu), potem `xTaskNotifyGive()` do taska tego nośnika. Nie zapisuje stanu, nie loguje, nie zgłasza led3.
-- **`mediaScanTask`** – jeden kod, dwie stałe instancje `usbScan` / `sdScan` (`tskIDLE_PRIORITY`, 5*128 słów): śpi, po obudzeniu wykonuje `processNextStep()` aż do braku zmian. JEDYNE miejsce zapisu stanu; po każdej zmianie log + `led3RefreshToRadioMenu(USB / SD)`.
-- **Dane:** task pracuje na obiekcie `fatfsMedia`; `pStorage[]` wskazuje te same dane, tylko do odczytu.
-- **Skan** (`scanAudioFiles()`): tylko sumy – pliki audio i katalogi, w których bezpośrednio leżą; do 8 poziomów razem z głównym; pomija ukryte, systemowe, nazwy od kropki, ścieżki dłuższe niż bufor. `countFilesInDir()` i `getFilePath()` jeszcze NIE napisane.
-- **Test:** włożenie → logi `inserted` → `mounted` (etykieta) → `scanned` (liczby zgodne z nośnikiem); wyjęcie → `no media`; wielokrotne wyjmowanie W TRAKCIE skanu nie zawiesza radia; oba nośniki naraz; nośnik bez plików audio; zapas stosu `usbScan` / `sdScan`.
 
 #### Zasady menu / led3 potrzebne przy dalszych pracach
 - **Enum urządzeń** `radioDeviceEnumToName::radioDevice_t` (`uint16_t`; `menu_radioDeviceEnumToName.h/.cpp`): `NONE = 0`, SETUP 1–999, AUDIO od 1000, PERIPHERY od 2000, `RADIO_DEVICE_MAIN_MENU_ROOT = UINT16_MAX`. Nie rzutować na `uint8_t` (1005 → 237). Porównania po `enumVal`, NIGDY po adresie `pName`.
@@ -277,44 +247,21 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 - **Led3** – mechanizm niżej („Led3 – jak działa”). Najpierw ustalić stan → kolor, potem zgłaszać każdą zmianę stanu zmieniającą kolor.
 - Do decyzji: osobne kolory BT dla CONNECTING / DISCONNECTING / BT off (wymaga zgłaszania każdej zmiany w `device_audio_esp32bluetooth.cpp`). Funkcje led3 FM/DAB/AM/Aux/peryferia – puste.
 - **Dokumentacja (użytkownik):** pełna (`@brief` / PO CO / `@param` / `@return` / `@note`) w .c/.cpp, w .h krótkie komentarze; jedna funkcja zamiast pod-funkcji / szablonów.
-- **Obiekty nośników tworzyć PRZED `radioMenu`** w `initTaskFunctions()`, `mediaDetectTask` po nim.
 - **Build:** STM32 wymaga GNU++17 (ustawione w `.cproject`, CubeMX tej opcji nie ma) – przy błędzie `undefined reference to ...supportedAudioFiles::extension` sprawdzić to ustawienie.
 
-#### Led3 – jak działa (jeden klawisz wirtualny, funkcja właściwa aktywnemu urządzeniu)
-| Element | Kto wykonuje | Co robi | Kolor? |
-|---|---|---|---|
-| stan urządzenia (np. `pStorage[MEDIA_USB]->state`) | task wykrywający / parser | zapis stanu SWOJEGO urządzenia | nie |
-| `parserFunction::led3RefreshToRadioMenu(swój enum)` | ten sam task, PO zapisie stanu; także każdy `ReturnInit` | guard: enum ≠ bieżące urządzenie → `return`; inaczej klawisz do kolejki menu | nie |
-| `LED3REFRESH_VIRTUAL_KEYBOARD` | kolejka klawiszy menu | wiadomość „odśwież led3” (bez enuma i bez koloru) | nie |
-| `xxx_Led3Refresh()` AKTYWNEGO urządzenia | task menu (`executeButtonFunction()`) | czyta stan → `setLed(errorLed, ...)` → `sendDataToI2cTransmitQueueLeds()` | **TAK – jedyne miejsce** |
+#### Led3 – jak działa
+Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`comunication_esp32i2cComunicationDriver.cpp`); kolory: makra `COLOR_MEDIA_…` (`device_ledsController.h`).
+- W skrócie: task zapisuje stan SWOJEGO urządzenia i woła `led3RefreshToRadioMenu(swój enum)`; kolor ustawia TYLKO `xxx_Led3Refresh()` aktywnego urządzenia, w tasku menu.
+- Koloru nie przekazywać w kolejce: po przełączeniu urządzenia trafiłby na cudzą diodę. Mutexu w guardzie nie dodawać (groziłby zakleszczeniem: ReturnInit → led3Refresh).
+- Makro koloru ma jeden kolor (świeci ciągle) albo dwa (miga) → wybór przez `if / else`, nie `?:`.
+- Słaby punkt: przy pełnej kolejce menu zgłoszenie przepada (log), kolor zostaje stary do następnego zgłoszenia / `ReturnInit`.
 
-- **USB / SD:** `mediaDetectTask` wykrywa zmianę i budzi `mediaScanTask`; ten zapisuje stan (`processNextStep()`) → log → `led3RefreshToRadioMenu(USB / SD)`; żadnych kolorów. Resztę robi klawisz wirtualny.
-- Ten sam opis jest w kodzie: `led3RefreshToRadioMenu()` (`comunication_esp32i2cComunicationDriver.cpp`) i nad każdą `xxx_Led3Refresh()` (`menu_radioMenu_*.cpp`).
-- **Bindowanie:** klawisz jest jeden, wspólny; każde urządzenie w swoim `ReturnInit` podpina pod niego własną funkcję (`appendButtonArrayWithFunctionPointer`). Zmiana urządzenia: `buildExecutableButtonsArrayEmpty()` odpina starą, `ReturnInit` nowego podpina nową. Nie ma `switch` po urządzeniach.
-- **Enum tylko w guardzie** (czy zgłaszający jest aktywny); którą funkcję wykonać, wynika z bindowania.
-- **Przykład 1:** gra BT, wyjęta karta SD → stan SD = `NO_MEDIA`, guard SD ≠ BT → koniec; struktura diod bez zmian. Po przejściu na SD `ReturnInit` odświeży led3 z aktualnego stanu.
-- **Przykład 2:** zgłoszenie USB przeszło guard, a przed wykonaniem klawisza przełączono na BT → wykona się funkcja BT ze stanem BT (kolor poprawny). Dlatego koloru NIE przekazywać w kolejce – trafiłby na obce urządzenie.
-- **PO CO klawisz, a nie wywołanie wprost:** struktura diod (`ledsController`) jest wspólna i bez blokady – zmienia ją tylko task menu, po kolei z przełączaniem urządzeń; wysyłka diod może czekać do ~700 ms i blokowałaby parser / wykrywanie. Mutex w guardzie celowo pominięty (groziłby zakleszczeniem: ReturnInit → led3Refresh).
-- **ZASADY dla nowych urządzeń:** (1) task / parser zapisuje tylko stan swojego urządzenia; (2) potem `led3RefreshToRadioMenu(swój enum)`; (3) `setLed(errorLed, ...)` TYLKO w `xxx_Led3Refresh()`, zawsze przed wysłaniem. Złamanie (3) = kolor obcego urządzenia na diodzie bieżącego.
-- `sendDataToI2cTransmitQueueLeds()` zawsze wysyła ramkę – ograniczać po stronie nadawcy. Słaby punkt: pełna kolejka menu → zgłoszenie przepada (log), kolor stary do następnego zgłoszenia / `ReturnInit`.
-
-#### Zasady tasków nośników (obowiązują też przy odtwarzaczu)
-- **Po JEDNYM tasku na nośnik, stały** (już jest) – bez tworzenia / kasowania w pracy (fragmentacja sterty, brak pamięci przy ponownym `xTaskCreate`).
-- **Czeka w stanie Blocked** (`ulTaskNotifyTake(pdTRUE, portMAX_DELAY)` – 0% CPU, planista go nie uruchamia); budzi go `mediaDetectTask` (`xTaskNotifyGive`) przy włożeniu, wyjęciu i błędzie FatFs. Blocked ≠ Suspended: Blocked – task SAM staje w funkcji czekającej (kolejka, powiadomienie, semafor, `vTaskDelay`) w wybranym miejscu i budzi go zdarzenie (opcjonalnie timeout zamiast `portMAX_DELAY`); Suspended – `vTaskSuspend` (także z zewnątrz, w dowolnej linii), budzi tylko `vTaskResume`. Wzór w projekcie: task menu w `xQueueReceive(..., portMAX_DELAY)` (`manageRadioButtonsAndMenu`). Mechanizm zaakceptowany przez użytkownika.
-- **Odporny na wyjęcie nośnika w dowolnej chwili**: NIE `vTaskDelete` / `vTaskSuspend` taska skanu z zewnątrz w trakcie FatFs (zajęta blokada wolumenu `_FS_REENTRANT`, otwarty katalog → inne taski czekają w nieskończoność). Zamiast tego:
-  - przed każdym wpisem katalogu `isChangePending()` (`changeId` ≠ `handledChangeId`) – rozpoznaje też szybkie wyjęcie + włożenie; task sam zamyka katalog, odmontowuje i zaczyna od nowa;
-  - każdy błąd FatFs kończy skan;
-  - `lockIo()` / `unlockIo()` wokół KAŻDEGO pojedynczego wywołania FatFs. SD: mutex wspólny z wykrywaniem (CMD13) + `SD_TIMEOUT` 1 s. USB: na czas wywołania wstrzymany task USB Host – biblioteka ST po wyjęciu zwalnia dane MSC, których trwający odczyt nadal używa (HardFault / uszkodzona sterta).
-  - Ograniczenia: zawieszony pendrive blokuje `usbScan` do 10 s na sektor; przyszły odtwarzacz MUSI używać `lockIo()` / `unlockIo()`.
-- Przy wyjęciu sprząta sam `mediaScanTask` (`clearData()` w `processNextStep()`). `totalAudioFiles` + `SCANNED` ustawia tylko po nieprzerwanym skanie. Błędy FatFs przez `reportIoError()`.
-- Z odtwarzaczem: zatrzymanie grania przed odmontowaniem. Detekcja przerwaniem (tylko USB – callbacki USB Host; SD bez pinu detekcji) zamiast odpytywania – opcjonalnie, nie teraz.
-
-#### Detekcja karty SD bez pinu – co ważne dla kroku 2
-- Brak karty: próba `BSP_SD_Init()`; karta obecna: CMD13 (`BSP_SD_GetCardState()`), 2 kolejne braki odpowiedzi = wyjęta (`sdCardMedia::isMediaPresent()`). Karta uszkodzona / źle podłączona wygląda jak brak karty.
-- **Przed każdą próbą `BSP_SD_Init()` kasować `hsd1.ErrorCode`** (`sdCardMedia::isMediaPresent()`): HAL zeruje go w `HAL_SD_Init()` dopiero po sukcesie, a wcześniej `HAL_SD_ConfigWideBusOperation()` odrzuca kartę, gdy został stary błąd (po wyjęciu / nieudanej próbie).
-- **CMD13 nie może wejść w trakcie transferu z innego taska → wspólny mutex** (od montowania / skanu); `f_mount` woła ponownie `BSP_SD_Init()`. Wyjęcie podczas grania wykrywa błąd `f_read` (`reportIoError()`).
-- Montowanie przez `f_mount(..., 1)` – z `0` (stary projekt F4) jest odłożone i zwraca OK bez czytania nośnika. Propozycja wspólna dla USB i SD: montowanie po wykryciu, ponowna próba po błędzie, odmontowanie po wyjęciu.
-- Decyzja użytkownika: wykrywanie USB (`Appli_state == APPLICATION_READY`) i SD zostaje jak jest.
+#### Zasady dostępu do nośnika – obowiązują odtwarzacz
+- `lockIo()` / `unlockIo()` wokół KAŻDEGO pojedynczego wywołania FatFs (nie na cały plik); `lockIo()` = `false` → nośnika nie ma, FatFs nie wołać.
+- Tasku, który używa FatFs, NIE usuwać ani nie wstrzymywać z zewnątrz (zajęta blokada wolumenu → inne taski czekają bez końca). Task sam zauważa polecenie stop, zamyka plik i kończy.
+- Błąd `f_read` zgłosić przez `reportIoError()` → nośnik przechodzi w `ERROR` aż do wyjęcia. Dlatego **uszkodzonego pliku (błąd dekodera) tak NIE zgłaszać** – tylko log i następny plik.
+- Zatrzymanie grania PRZED odmontowaniem (`clearData()`).
+- Ograniczenie: zawieszony pendrive blokuje odczyt do 10 s na sektor, karta SD do 1 s (`SD_TIMEOUT`).
 
 #### Do rozwiązania później
 - **Start radia:** `menu_radioMenu.cpp:65` `switchToAudioDevice(6, true)` (SD) – wartość TYLKO testowa; docelowo ostatnie urządzenie audio z NVS jako enum (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` pkt 6) → odszukanie pozycji węzła o tym enumie po stronie `radioMenu` (`myList` bez zmian). Wyczyszczona pamięć 0xFFFF = `MAIN_MENU_ROOT` → odczyt walidować `isAudio()`.
@@ -322,28 +269,24 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 - **Zgłoszone, nieruszane:** literówka `menuFunction_swithPeripheryDeviceToAudioDevice`; stare komentarze `// = new myList(nodeName, execFunctionArraySize);` w `menu_myList.cpp:32, :48`; `device_StepperOptoPowerOFF.cpp` bez `<assert.h>`; komentarz „FM (indeks 1)” przy `menu_radioMenu.cpp:65` (6 = SD); `#warning` w `comunication_esp32i2cComunicationDriver`.
 
 ### 9.1 Stan CubeMX
-- FatFs (LFN 3, `_MAX_LFN 255`, exFAT, `_FS_REENTRANT 1`, `_FS_RPATH 0`, `_VOLUMES 2`, `_FS_LOCK 0`), SDMMC1 4-bit (`sd_diskio.c` – `BSP_SD_ReadBlocks_DMA`), karta SD bez pinu detekcji (PC5 wolny), USB Host HS MSC (`USBH_USE_OS 1`, `dma_enable = ENABLE`). VBUS gniazda USB – zasilanie na stałe z LDO zasilacza radia (brak sterowania pinem, `Drive_VBUS_HS` puste).
+- Ustawienia FatFs, SDMMC1, USB Host i I2S1: `Radio_main.ioc`. Karta SD bez pinu detekcji (PC5 wolny). VBUS gniazda USB – zasilanie na stałe z LDO zasilacza radia (brak sterowania pinem, `Drive_VBUS_HS` puste).
 - Stary kod F4 (github silelis/STM32-libs-and-drivers, `STM32F4_MP3-AAC-WAV_player_helixMP3_helixAAC_USB_and_sdCard`): bufor odczytu **liniowy** (`FillReadBuffer`: memmove resztki + `f_read`), bez RTOS. Przyczyna zawieszania przy wyjęciu nośnika: `uint32_t offset` z `MP3FindSyncWord` (-1 → ogromny skok `read_ptr`) + brak sprawdzania błędu `f_read`.
 
 ### 9.2 Architektura – dwie części
-**A. Nośnik – stała część (obiekty statyczne, tworzone przy starcie radia)**
-- Klasa bazowa `fatfsMedia` + `usbMedia` / `sdCardMedia`; struktury `storageMedia`, `resumePoint_t`, `supportedAudioFiles` – opis w `device_fatfs.h`.
-- **Metody do dodania:** `mount()` (`f_mount`, `f_getlabel` → label, serialNumber), `scanAudioDirs()` (iteracyjnie, `maxScanDepth`), `countFilesInDir()`, `getFilePath(dirIdx, fileIdx)`, `onRemoved()` (`f_mount(NULL)` + czyszczenie), flaga „wyjęty” czytana przez odtwarzacz.
-- **Skan** (metoda leniwa – kolejność `f_readdir`, bez sortowania): liczy `totalAudioDirs` i `totalAudioFiles`. `maxScanDepth` – nasza stała (FatFs nie ma ustawienia głębokości katalogów). Ścieżka dłuższa niż bufor → pomijana TĄ SAMĄ regułą przy liczeniu i przy szukaniu katalogu N (inaczej indeksy się rozjadą). Dostęp menu / odtwarzacza dopiero od `MEDIA_STATE_SCANNED`.
-- Użytkownik chce nawigacji po indeksie (katalog / plik). Do ustalenia przy tasku skanu: czy potrzebny globalny indeks pliku (0…totalAudioFiles-1, np. losowanie) – wymaga przejścia katalogów albo tablicy liczby plików na katalog (RAM). Ewentualna zmiana nazwy `count` → `extensionCount` – do decyzji użytkownika.
+**A. Nośnik – stała część (obiekty statyczne, tworzone przy starcie radia)** – opis w `device_fatfs.h/.cpp`.
+- **Do dodania:** `countFilesInDir()`, `getFilePath(dirIdx, fileIdx)`. Ścieżka dłuższa niż bufor, głębokość i pomijane katalogi – TA SAMA reguła co w `scanAudioFiles()`, inaczej indeksy się rozjadą. Dostęp dopiero od `MEDIA_STATE_SCANNED`.
+- Użytkownik chce nawigacji po indeksie (katalog / plik). Do ustalenia: czy potrzebny globalny indeks pliku (0…totalAudioFiles-1, np. losowanie) – wymaga przejścia katalogów albo tablicy liczby plików na katalog (RAM). Ewentualna zmiana nazwy `count` → `extensionCount` – do decyzji użytkownika.
 - **Punkt wznowienia – ustalenia użytkownika (NVS: `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` pkt 7, 8):**
   - **Włożenie** (także wykrycie przy starcie): `f_mount` → `f_getlabel` → od razu `resume = { serialNumber, reszta pusta }` (czeka na asynchroniczną odpowiedź) → prośba o punkt z NVS (kilka ramek) → ten sam numer seryjny: przepisanie `fileOffset` / `fileSize` / `filePath` → `f_stat` (plik istnieje, ten sam rozmiar) → `f_open` + granie od `fileOffset` bez czekania na skan; pełny skan w tle ustala liczniki i indeksy bieżącego pliku. Inny numer / plik → od pierwszego pliku po skanie.
-  - **Wyjęcie:** zapis `resume` do NVS (dane skopiowane do ramek kolejki I2C) → DOPIERO POTEM `clearData()`. Power off z włożonym nośnikiem – taki sam zapis. Wyjście z menu USB / SD (nośnik zostaje) – zapis w `xxx_DestroyInit`, bez kasowania w RAM.
+  - **Wyjęcie:** zapis `resume` do NVS (dane skopiowane do ramek kolejki I2C) → DOPIERO POTEM `clearData()`. Power off z włożonym nośnikiem – taki sam zapis. Wyjście z menu USB / SD (nośnik zostaje) – zapis w `xxx_DestroyInit`, bez kasowania w RAM. **Uwaga: wyjęcie W TRAKCIE grania / błąd odczytu – punkt zerowany (decyzja 2026-12-27, 9.9).**
   - Włożenie na chwilę innego nośnika KASUJE punkt poprzedniego – tak ma być.
   - Wznowienie od MIEJSCA w utworze: przy zapisie odtwarzacz wpisuje `filePath` (katalog + nazwa), `fileOffset` (`f_tell`), `fileSize`. MP3/AAC: ponowna synchronizacja ramki, WAV: wyrównanie do bloku. `label` tylko do logów, nie do NVS.
   - Bieżąca pozycja grania (dirIndex, fileIndex, totalFilesInDir, currentDirPath[256]) i tryby losowo / powtarzanie – w `audioFilesPlayer`, NIE w nośniku. Spójność pól `resume` – blokada, dodać z odtwarzaczem.
-- **`mediaDetectTask`** budzi stały `mediaScanTask`; montowanie, skan i czyszczenie po wyjęciu robi `mediaScanTask` (9.0).
 
 **B. Odtwarzacz – część dynamiczna (`audioFilesPlayer`)**
-- Tworzony w init `menu_radioMenu_audio_usb` / `menu_radioMenu_audio_sd`, niszczony przy wyjściu z menu; konstruktor dostaje `fatfsMedia&`.
-- Metody: `play`, `pause`, `stop`, `next`, `previous`, `fastForward`, `fastRewind`.
-- Konstruktor / destruktor = zdjęcie / przywrócenie high-Z pinów I2S (sekcja 5).
-- Bufor odczytu audio (liniowy jak w F4, AXI SRAM, wyrównanie 32 B), dwie połowy (schemat wyżej), wspólny dla dekoderów MP3 / AAC / WAV; `f_read` blokami po 512 B → DMA prosto do bufora; przed każdym odczytem sprawdzana flaga „wyjęty”. Ochrona Helixa: wynik `FindSyncWord` ze znakiem, limit iteracji bez postępu.
+- W menu SD klasa już powstaje w `Init` i znika w `DestroyInit`; to samo dodać w menu USB.
+- Metody do dodania: `play`, `pause`, `stop`, `next`, `previous`, `fastForward`, `fastRewind`.
+- Bufor odczytu audio (liniowy jak w F4, AXI SRAM, wyrównanie 32 B), dwie połowy (schemat niżej), wspólny dla dekoderów MP3 / AAC / WAV; `f_read` blokami po 512 B → DMA prosto do bufora; przed każdym odczytem sprawdzana flaga „wyjęty”. Ochrona Helixa: wynik `FindSyncWord` ze znakiem, limit iteracji bez postępu.
 - **SCHEMAT PRACY – taski i semafory (użytkownik 2026-12-26; wzór: stary kod F4).** Trzy etapy, tak samo dla każdego formatu:
 
 | Etap | Gdzie | Na co czeka |
@@ -357,7 +300,7 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
   - Ramka na granicy bufora: z połowy 1 do 2 dane są ciągłe; przy przejściu z końca na początek resztę skopiować tuż PRZED pierwszą połowę (miejsce na najdłuższą ramkę).
   - **DMA czy procesor:** plik → bufor = DMA (SDMMC / USB); bufor I2S → szyna = DMA kołowe; PCM → bufor I2S = procesor (`memcpy` / mono → stereo). To ostatnie to ~176 KB/s przy 44,1 kHz stereo – szacunkowo poniżej 1% CPU przy 280 MHz (nie zmierzone); DMA pamięć–pamięć nic by nie dało, a mono i tak wymaga procesora.
   - **Bufor PCM NIE w `RAM_DMA`:** DMA go nie dotyka, a dekoder intensywnie na nim pracuje – ma być z cache.
-  - **Wyjęcie nośnika w czasie odczytu:** błąd odczytu → danych z tej połowy nie używać, przerwać dekodowanie, wyzerować PCM i bufor I2S. `f_read` może wisieć do 30 s (`SD_TIMEOUT`, 9.3) → przerwanie I2S samo wpisuje zera, gdy następna połowa nie jest gotowa. Nagłe zero może pstryknąć → w miarę możliwości wyciszenie przez kilka ms.
+  - **Błąd odczytu / wyjęcie nośnika w czasie grania:** pełny przebieg w 9.9. Odczyt może czekać (karta SD do 1 s, pendrive do 10 s) → przerwanie I2S samo wpisuje zera, gdy następna połowa nie jest gotowa. Nagłe zero może pstryknąć → w miarę możliwości wyciszenie przez kilka ms.
   - **Błędy starego kodu F4 – nie przenosić:** `offset` bez znaku (`offset < 0` nigdy nie zadziała → zawieszenie); pominięty wynik `f_read`; czekanie na DMA bez limitu czasu; zawsze 2304 próbki – MP3 24 kHz i niższe dają mniej (brać `outputSamps`); WAV: nagłówek na sztywno 44 B, bez sprawdzania bitów na próbkę.
 - **Klawisze odtwarzacza (użytkownik 2026-12-26)** – układ jak w menu Bluetooth, bindowane w `ReturnInit`:
 
@@ -376,7 +319,6 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 - **Kolejność grania (użytkownik):** po kolei – piosenka po piosence w katalogu, potem następny katalog; albo losowo. Po ostatnim katalogu: od początku (PROPOZYCJA). Losowanie: sprzętowy RNG (`hrng`, już używany w `comunication_esp32Link.cpp`). PROPOZYCJE czekające na decyzję: losowanie bez powtórek, dopóki nie zagrają wszystkie; „poprzedni” wraca do faktycznie granego utworu.
 - **Komunikat o dekodowaniu (użytkownik; wzór ze starego kodu F4):** na początku pliku format, częstotliwość, bity, kanały (`Mp3Dec: 44100 Hz 16 Bit 2 Channel(s)`), potem co 100 ramek `Mp3Dec: frame %u, bitrate=%d` (przy MP3 44,1 kHz co ~2,6 s), na końcu informacja o zakończeniu. Wspólny dla wszystkich dekoderów, przez `pPrintf->feedPrintf()`. Pełna kolejka logów wstrzymuje wywołującego do 700 ms (`PRINTF_FEED_TIMEOUT_MS`) → w tasku dekodera groziłoby to przerwą w dźwięku; rozwiązać przy wdrażaniu.
 - **Plik mono → oba kanały I2S (użytkownik 2026-12-26):** I2S zawsze nadaje ramkę stereo (L + R), więc przy pliku mono każdą próbkę wpisać dwa razy (L = R). Bez tego dźwięk gra 2× za szybko i za wysoko albo tylko w jednym kanale. Robić to w tasku dekodera, najpóźniej przy kopiowaniu PCM → bufor I2S (jedno miejsce, wspólne dla wszystkich dekoderów): stereo – `memcpy`, mono – pętla powielająca. Liczbę kanałów brać z dekodera / nagłówka dla każdego pliku (Helix: `nChans`), nie na stałe. N próbek mono zajmuje w buforze I2S 2× więcej miejsca. Test: plik mono i stereo, oba kanały, właściwa wysokość dźwięku.
-- `radioMegaStruct.audioDevices.mp3Player` → wskaźniki podglądu: `fatfsMedia* media[2]`, `audioFilesPlayer* player` (nullptr poza menu).
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
@@ -387,10 +329,11 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
   - Przerwanie odczytu po wyjęciu karty: `HAL_SD_Abort` → `BSP_SD_AbortCallback` (sekcja `ErrorAbortCallbacks`) → `RW_ABORT_MSG` do `SDQueueID` – do sprawdzenia.
 
 ### 9.4 Kolejność kroków (każdy: diff → akceptacja → test)
-1. `countFilesInDir` / `getFilePath`.
-2. `audioFilesPlayer`: szkielet, tworzenie / usuwanie w menu SD, high-Z. Najpierw samo SD; gdy zagra – scalić pliki menu w `menu_radioMenu_audio_usb_sd.h/.cpp` (różnice: kolor led1, `pStorage[]`, enum, tekst logów).
-3. Bufor odczytu + odczyt pliku (suma kontrolna), potem dekodery.
-4. Pliki txt.
+1. Bufor odczytu + odczyt pliku (suma kontrolna), potem dekodery (9.5).
+2. `countFilesInDir` / `getFilePath`.
+3. Menu USB jak SD; gdy SD zagra – scalić pliki menu w `menu_radioMenu_audio_usb_sd.h/.cpp` (różnice: kolor led1, `pStorage[]`, enum, tekst logów).
+4. Testy obsługi nośnika dla każdego formatu (9.9).
+5. Pliki txt.
 
 ### 9.5 Formaty – życzenie użytkownika (2026-12-21): MP3, AAC, WAV + MP4/M4A, OGG, FLAC
 - **MP4 / M4A – to NIE tylko lekka zmiana w AAC:** MP4 to kontener. Audio AAC jest w środku jako surowe ramki (bez nagłówków ADTS), położenie ramek opisują tabele w atomie `moov` (`stsd` – parametry, `stsz` – rozmiary ramek, `stco`/`co64` – offsety bloków, `stts` – czas → przewijanie). `moov` bywa na KOŃCU pliku → potrzebny `f_lseek` i odczyt tabel (duże pliki – tabele czytać porcjami, nie całe do RAM).
@@ -424,41 +367,20 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 
 #### Plan dekoderów – tylko „swobodne” licencje (decyzja użytkownika 2026-12-26)
 **Bez Rockboxa (GPL) i Helixa (RPSL)** – część kodu ma być publikowana jako `.o`, a radio może być sprzedawane (freemium). Tabela formatów, licencje i analiza WMA: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`. Zastępuje to wcześniejsze wskazania na Helix / Rockbox w tym pliku (sekcje 4, 8, 9.2, 9.5, 9.6) – zostają jako materiał pomocniczy.
-1. Wspólne dla wszystkich dekoderów, po kolei: **struktura `audioFilesMedia` w klasie `audioFilesPlayer`** (przeniesienie + pola `stm32I2sPinsState`, `audioPlayRandom` – użytkownik: w pierwszej kolejności) → szkielet `audioFilesPlayer` + poprawki high-Z 1 i 2 → odczyt pliku (suma kontrolna porównana z komputerem) → I2S i **test falą sinusoidalną** (niżej).
+1. Wspólne dla wszystkich dekoderów: odczyt pliku (suma kontrolna porównana z komputerem). I2S, high-Z i klasa `audioFilesPlayer` – zrobione.
 2. Pierwszy plik: **MP3 – `minimp3`** (CC0). Do sprawdzenia: stos taska – dekoder trzyma duży bufor roboczy na stosie (rzędu 16 KB, zmierzyć).
 3. Potem: WAV (`dr_wav`) → FLAC (`dr_flac`) → OGG (`stb_vorbis` / Tremor) → AAC / M4A (FDK-AAC + `minimp4`; warunki licencji i patenty) → Opus. Reszta w miarę potrzeb.
 4. WMA na końcu: tylko LGPL (FFmpeg) albo wcale.
 
-**Test I2S falą sinusoidalną – przed dekoderami (pomysł użytkownika 2026-12-26).** STM32 sam oblicza próbki i wysyła je przez DMA na I2S: bez pliku, karty i dekodera. Gdy nie gra – winny jest I2S, zegar, połączenie albo DAC / TDA741x.
-- 48 kHz, 16 bit, stereo; **lewy 1000 Hz, prawy 500 Hz** (48 i 96 próbek na okres – bufor kołowy bez trzasku na styku). Różne tony wykrywają zamianę lub brak kanału. Amplituda ok. 25% – na start cicho.
-- Sprawdzić: oba kanały, wysokość tonu (zegar), brak trzasków (DMA), ew. oscyloskopem WS = 48 kHz i BCLK. Potem to samo dla 44,1 kHz (lewy 441 Hz, prawy 220,5 Hz: 100 i 200 próbek).
-- Warunki: ESP32 w high-Z (BT wyłączony), po teście piny I2S STM32 znów w high-Z.
-- Test nie obejmuje odczytu pliku ani dekodowania. Kod testowy usunąć po teście.
+**I2S i high-Z (sprawdzone na sprzęcie 2026-12-27: sinus 1000 / 500 Hz przy 48 kHz, przełączanie SD ↔ BT) – zostało do zrobienia:**
+- **44,1 kHz:** przełączanie PLL2 (niżej) i test sinusem: lewy 441 Hz, prawy 220,5 Hz (100 i 200 próbek na okres). Kod testowy usunąć po teście, nie commitować.
+- **Późne potwierdzenie high-Z:** `radioMenuAudioBluetooth_DestroyInit` po 3 s bez potwierdzenia idzie dalej, wtedy SD nie włącza I2S. Potwierdzenie, które przyjdzie później, ma je włączyć (dziś dopiero następny `ReturnInit`).
+- **Przed BT On** sprawdzić, że `stm32I2sPinsState == STM32_I2S_PINS_HIGH_Z` (dodatkowa ochrona).
+- **`i2sOff()`:** krótka cisza (zera) przed zatrzymaniem DMA, żeby nie było trzasku.
+- **Wywołać `i2sOff()` także po błędzie odczytu i wyjęciu nośnika** (9.9).
+- **Testy:** power off z włączonym I2S; reset samego STM32, gdy telefon naprawdę gra przez BT (2026-12-27 reset był przy włączonym BT, ale telefon był już rozłączony).
 
-**High-Z na wspólnej szynie I2S – zasady i poprawki przed włączeniem I2S (2026-12-26).** Zasada: **bez potwierdzenia high-Z z ESP32 STM32 nie włącza I2S.** `Init` SD / USB → I2S po potwierdzeniu; `DestroyInit`, błąd, wyjęcie nośnika, power off → stop DMA, I2S wyłączone, high-Z.
-- **ESP32 – bez zmian** (sprawdzone w kodzie): high-Z na początku `app_main`; `btAudioDeviceOff()` zatrzymuje I2S, ustawia high-Z i wysyła `highZenabled`; utrata łącza (`stm32Link::setDown`) i power off → high-Z.
-- **Do poprawienia w STM32:**
-  1. Fałszywe potwierdzenie po starcie: `highZenabled` = 0, a `radioStruct` jest wyzerowane → STM32 „widzi” high-Z, zanim ESP32 cokolwiek przyśle. Wartość początkowa `highZstateState` = `highZdisabled`.
-  2. O stan pinów pyta tylko menu BT (`getAllStates()`) → pytać też w `radioMenuAudioSd_ReturnInit` (wykonywane również po link UP).
-  3. `radioMenuAudioBluetooth_DestroyInit` po 3 s bez potwierdzenia idzie dalej → I2S włączać tylko przy `highZenabled`; późniejsze potwierdzenie uruchamia I2S z opóźnieniem.
-- Poprawki 1 i 2 razem ze szkieletem, poprawka 3 przy włączaniu I2S.
-- **`audioFilesMedia` → do klasy `audioFilesPlayer` + stan pinów I2S STM32 (decyzja użytkownika 2026-12-26):**
-  - Definicję struktury przenieść z `menu_radioMegaStruct.h` do klasy `audioFilesPlayer` (wzór: `esp32BtControl::btAudioState`). Sam obiekt zostaje w `radioStruct.audioDevices.mp3Player` – `pStorage[]` musi istnieć także poza menu USB / SD (wpisują go konstruktory nośników przy starcie, czyta led3), a klasa żyje tylko w menu.
-  - Nowe pole `stm32I2sPinsState` – stan pinów I2S **STM32**, własny enum w klasie `audioFilesPlayer` (życzenie użytkownika): `enum stm32I2sPinsState_t : uint8_t { STM32_I2S_PINS_HIGH_Z = 0, STM32_I2S_PINS_ACTIVE };`. Wartość początkowa `STM32_I2S_PINS_HIGH_Z` – zgodna z prawdą (piny po starcie są w high-Z).
-  - Zapisują go tylko `i2sOn()` (`STM32_I2S_PINS_ACTIVE` po `MX_I2S1_Init()`) i `i2sOff()` (`STM32_I2S_PINS_HIGH_Z` po `HAL_I2S_DeInit()`); zastępuje osobną flagę typu `i2sActive`. Pozostali tylko czytają (menu, debugger).
-  - Nie mylić z `radioStruct.audioDevices.bluetooth.highZstateState` (typ `i2sPinStates`) – to stan pinów **ESP32** (tam wartość początkowa `highZdisabled`, poprawka 1).
-  - Dodatkowa ochrona: przed BT On sprawdzić, że `stm32I2sPinsState == STM32_I2S_PINS_HIGH_Z`.
-  - Drugie nowe pole: `bool audioPlayRandom = false` (użytkownik) – `false` = po kolei, `true` = losowo. W `radioStruct`, więc przetrwa wyjście z menu; zapis do NVS później (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`).
-- **Włączanie / wyłączanie I2S – dwie metody `audioFilesPlayer`; pinów w klasie nie konfigurować ręcznie (robi to kod CubeMX):**
-  - `i2sOn()`: tylko przy `highZstateState == highZenabled` → `MX_I2S1_Init()` (piny → I2S).
-  - `i2sOff()`: krótka cisza (zera, bez trzasku) → `HAL_I2S_DMAStop()` → `HAL_I2S_DeInit()`; tylko po wcześniejszym `i2sOn()`. Wołać z destruktora (`DestroyInit`, power off), po błędzie i po wyjęciu nośnika.
-  - Kolejność sprawdzona w kodzie HAL (pakiet H7 1.12.1): `DMAStop` wyłącza żądania DMA → zatrzymuje DMA → wyłącza I2S; `DeInit` → `HAL_I2S_MspDeInit()` → `HAL_GPIO_DeInit()` = tryb analogowy bez podciągania = high-Z. `DMAStop` musi być pierwsze (inaczej DMA może jeszcze czytać bufor).
-  - `HAL_I2S_DeInit()` wołać ZAWSZE, także gdy `DMAStop` zwróci błąd – high-Z ważniejsze.
-  - **Do sprawdzenia:** `HAL_I2S_MspDeInit()` powstanie dopiero po włączeniu I2S1 w CubeMX (oczekiwany `HAL_GPIO_DeInit` dla PA4 / PA5 / PA7, jak przy SDMMC1); projekt używa pakietu 1.11.2 – porównać te funkcje.
-  - **Test:** po wyjściu z menu SD `GPIOA MODER` dla PA4 / PA5 / PA7 = `11` (analog). Do potwierdzenia nie włączać BT po graniu z SD.
-- **Test:** reset samego STM32, gdy telefon gra przez BT → w rejestrach GPIOA piny STM32 w high-Z do czasu potwierdzenia; przejścia SD ↔ BT.
-
-**Zegar I2S – PLL2 (policzone, niesprawdzone na sprzęcie).** Dziś SPI1 / I2S1 ma domyślnie PLL1Q 186,67 MHz → 48 kHz wyszłoby jako ~47,8 kHz, 44,1 kHz jako ~44,2 kHz. PLL2 jest wolny (karta SD – PLL1, USB – HSI48): wejście HSE 8 MHz, M = 1, P = 8.
+**Zegar I2S – PLL2** (HSE 8 MHz, M = 1, P = 8). W CubeMX ustawione 48 kHz, sprawdzone na sprzęcie (zmierzone 1000,06 Hz dla tonu 1000 Hz); 44,1 kHz tylko policzone.
 
 | Częstotliwości plików | N | FRACN | Zegar I2S1 |
 |---|---|---|---|
@@ -520,7 +442,7 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
   - rozmiar = największy używany dekoder (pomiar) + PCM; na start ok. 64 KB dla MP3 / AAC (szacunek), dla WMA zwiększyć później jedną stałą; naraz działa tylko jeden dekoder, więc wymagania się nie sumują;
   - podpięcie bibliotek: dr_flac – `drflac_allocation_callbacks`, stb_vorbis – `stb_vorbis_alloc`, libopus – `opus_decoder_get_size()` + init w naszej pamięci, minimp3 – struktura bez alokacji, Helix – wewnętrzny `malloc` (`SimpleBufferAlloc` – sprawdzić) przekierować na arenę.
   - Sterta: arena przez `new (std::nothrow)` → sterta newlib (od końca `.bss` do `_estack - _Min_Stack_Size`, `sysmem.c` – reszta RAM AXI, ~880 KB; chroniona `__malloc_lock` w `tasksFunctions.cpp`), NIE sterta FreeRTOS (`heap_4`, 128 KB – `pvPortMalloc`). Gdy przydział się nie uda → odtwarzacz nie startuje, zgłasza błąd (bez zawieszenia).
-  - **Cykl życia i brak wycieków:** `Init` – `new audioFilesPlayer(nośnik)` tylko gdy `pPlayer == nullptr`; `ReturnInit` – nie tworzy; `DestroyInit` – (1) zatrzymanie i usunięcie taska dekodera, (2) stop DMA SAI, (3) piny I2S high-Z, (4) `delete pPlayer; pPlayer = nullptr` (destruktor – jedno zwolnienie areny). Kolejność obowiązkowa: zwolnienie bufora przed stopem DMA / dekodera = odczyt zwolnionej pamięci. Między utworami tylko cofnięcie wskaźnika areny (bez free). Power off – `radioPowerOff` woła `DestroyInit` (sprawdzić w kroku 4 z 9.4). Wyjęcie nośnika w czasie gry – tylko stop, bufor zostaje do wyjścia z menu.
+  - **Cykl życia i brak wycieków:** `Init` – `new audioFilesPlayer(nośnik)` tylko gdy `pPlayer == nullptr`; `ReturnInit` – nie tworzy; `DestroyInit` – (1) zatrzymanie i usunięcie taska dekodera, (2) stop DMA SAI, (3) piny I2S high-Z, (4) `delete pPlayer; pPlayer = nullptr` (destruktor – jedno zwolnienie areny). Kolejność obowiązkowa: zwolnienie bufora przed stopem DMA / dekodera = odczyt zwolnionej pamięci. Między utworami tylko cofnięcie wskaźnika areny (bez free). Power off – `radioPowerOff` woła `DestroyInit` (jest w kodzie; test z włączonym I2S – 9.5). Wyjęcie nośnika w czasie gry – tylko stop, bufor zostaje do wyjścia z menu.
   - **Życzenie użytkownika 2026-12-26:** nic nie zostaje w pamięci poza menu USB / SD – klasa, arena (dekoder + PCM), taski dekodera i semafory powstają w `Init`, znikają w `DestroyInit`. Wyjątek: bufor pliku i bufor I2S stałe w `RAM_DMA` (region i tak wydzielony ze sterty, więc zwolnienie nic nie daje); `Init` je zeruje. Przed zwolnieniem pamięci poczekać, aż skończą się odczyt i dekoder. Test: wolna sterta przed i po wielu wejściach / wyjściach z menu.
   - To rozstrzyga też decyzję z 9.3: bufor audio w odtwarzaczu (nie w `fatfsMedia`).
 
@@ -542,7 +464,7 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 
 **Zasada:** DMA omija cache procesora, więc sam transfer nie przyspieszy. Zyskuje CPU: dekodowanie, kopiowanie, FatFs. Bez MPU (albo clean / invalidate) po włączeniu D-Cache CPU i DMA widzą różne dane. Dlatego: **bufory DMA w regionie MPU bez cache, cała reszta RAM z cache.**
 
-**Stan w kodzie (2026-12-26):** I-Cache i D-Cache wyłączone, MPU włączone (jeden region, `RAM_DMA`); DMA mają I2C1 (DMA1 Stream0 / 1), SDMMC1 (własne IDMA) i USB HS (własne DMA); I2S jeszcze nie ma. RAM AXI `0x24000000`, 1024 KB.
+**Stan w kodzie (2026-12-27):** I-Cache i D-Cache wyłączone, MPU włączone (jeden region, `RAM_DMA`); DMA mają I2C1 (DMA1 Stream0 / 1), I2S1 TX (DMA1 Stream2, kołowe; bufora jeszcze nie ma), SDMMC1 (własne IDMA) i USB HS (własne DMA). RAM AXI `0x24000000`, 1024 KB.
 
 | Tor | Bufor dziś | Docelowo (propozycja) |
 |---|---|---|
@@ -551,9 +473,9 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 | SD / USB – FatFs | sektor w obiektach `FATFS` / `FIL` (też cel DMA), `scratch` | te obiekty i `scratch` bez cache albo `ENABLE_SD_DMA_CACHE_MAINTENANCE` (tylko SD) |
 | USB HS | bufory klasy MSC z `USBH_malloc` = `malloc`, uchwyt `hUSB_Host` | pula bez cache; wariant awaryjny: `dma_enable = DISABLE` (CPU czyta FIFO) |
 | Dekoder → bufor I2S | brak | PCM dekodera z cache, bufor I2S bez cache; kopiuje CPU (`memcpy` / mono → stereo) |
-| I2S → szyna | brak | DMA kołowe (połowa / koniec) z bufora bez cache |
+| I2S → szyna | DMA skonfigurowane, brak bufora | DMA kołowe (połowa / koniec) z bufora bez cache |
 
-**Region MPU (jest w kodzie):** 64 KB na końcu RAM AXI, `0x240F0000`: Normal, non-cacheable (TEX 1, C 0, B 0), shareable, bez wykonywania kodu. Rozmiar regionu MPU = potęga 2, adres wyrównany do rozmiaru. W `STM32H7A3RITX_FLASH.ld`: `RAM` 960 KB + `RAM_DMA` 64 KB i sekcja `.dma_nocache` (NOLOAD).
+**Region MPU `RAM_DMA`** (64 KB, `0x240F0000`) jest w kodzie: `MPU_Config()`, `STM32H7A3RITX_FLASH.ld`. Rozmiar regionu MPU = potęga 2, adres wyrównany do rozmiaru.
 
 **Podział `RAM_DMA` (decyzja użytkownika 2026-12-25), razem ok. 54 KB z 64 KB:** odczyt pliku 32 KB, I2S 16 KB (2 połówki po 8 KB, ~93 ms przy 44,1 kHz), I2C 32 B, FatFs (`SDFatFS`, `USBHFatFS`, `FIL`, `scratch` SD / USB) ~3 KB, USB ~2 KB (szacunek). Zasada: tylko to, czego dotyka DMA – `pData` kolejek I2C i pamięć dekodera NIE. Bufor: makro `DMA_NOCACHE` (`hwConfigFile.h`). Brak miejsca = błąd linkera → region 128 KB od `0x240E0000` (`.ld` i CubeMX). Bufory audio dodać razem z `audioFilesPlayer`.
 
@@ -571,3 +493,29 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 4. Pomiar czasu dekodowania z cache i bez (licznik DWT CYCCNT).
 
 CubeMX: Cortex_M7 → CPU ICache / DCache oraz region MPU ustawia użytkownik.
+
+### 9.9 Testy obsługi nośnika dla KAŻDEGO formatu – po napisaniu dekoderów (użytkownik 2026-12-27)
+**Przebieg przy błędzie odczytu (także wyjęcie nośnika w czasie grania) – tak ma działać kod:**
+1. Funkcja czytająca sprawdza wynik `lockIo()` i `f_read()`. Przy błędzie **NIE przekazuje danych do dekodowania – nie ustawia flagi / semafora „połowa pełna”**; także wtedy, gdy część bajtów została odczytana.
+2. Bufor dekodowania (PCM) jest zerowany.
+3. Na I2S idą zera: zerowany jest też cały bufor I2S, żeby kołowe DMA nie powtarzało ostatniego fragmentu dźwięku.
+4. Odtwarzanie tego pliku jest zatrzymywane: dekoder zakończony, plik zamknięty, potem stop DMA i piny I2S w high-Z (`i2sOff()`).
+5. **Dane do wznowienia pliku od danego miejsca (`resume`: ścieżka, `fileOffset`, `fileSize`) są zerowane** – po ponownym włożeniu granie od początku, nie od starego miejsca.
+   - **Do potwierdzenia przez użytkownika:** wcześniejsza decyzja (2026-12-22, 9.2 A) to zapis punktu do NVS przed skasowaniem w RAM. Czy przy wyjęciu W TRAKCIE grania punkt w NVS też ma być skasowany?
+- Koniec pliku to nie błąd: `f_read` = `FR_OK` i mniej bajtów niż zamówiono → dane do końca zdekodować, potem następny plik.
+- Kolejność jak w 9.6: bufory zwalniać dopiero po zatrzymaniu odczytu, dekodera i DMA.
+
+**Testy – osobno dla każdego formatu** (pliki na karcie testowej: 9.0; najpierw SD, potem USB):
+
+| Test | Oczekiwany wynik |
+|---|---|
+| Wyjęcie nośnika w trakcie grania | od razu cisza, bez powtarzania fragmentu i głośnego trzasku; log błędu; `no media`; led3 „brak nośnika”; piny I2S w high-Z |
+| Ponowne włożenie | montowanie i skan od nowa, plik gra od początku |
+| Wyjęcie na początku pliku (nagłówek, tag ID3, tabele MP4), w środku i tuż przed końcem | jak wyżej, bez zawieszenia |
+| Wyjęcie podczas przewijania i podczas pauzy | jak wyżej |
+| Szybkie wyjęcie i włożenie, kilkanaście razy | radio działa, pamięć nie ubywa (wolna sterta przed i po) |
+| Wyjęcie, potem przejście na BT i z powrotem | BT gra, SD wraca po włożeniu karty |
+| Plik uszkodzony lub ucięty | log i następny plik; nośnik NIE przechodzi w `ERROR` |
+
+- Błąd `f_read` bez wyjmowania karty sprawdzić także wstrzyknięciem przez debugger (bez kodu testowego).
+- Dźwięk sprawdzać mikrofonem i słuchem, high-Z w rejestrze `GPIOA MODER` (PA4 / PA5 / PA7 = `11`).

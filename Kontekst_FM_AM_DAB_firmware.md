@@ -10,7 +10,7 @@
 - Menu audio STM32 ma węzły **FM, DAB+, AM** (`menu_radioMenu_audio_fm/dab/am.cpp/.h`) – szkielety (logi `Init` / `ReturnInit` / `DestroyInit`), **bez sterownika tunera**.
 - Sprzęt: moduł **Si4689** (DAB/FM/AM) – przegląd schematów w `KONTEKST_SI468X_POPRAWKI_HW.md`.
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY Si4689 NIE GRA: sprawdzić, czy jego I2S jest fizycznie podłączone** (CLK / WS / SDO modułu Si468x → złącze I2S1 płytki TDA741x, rezystory szeregowe R7–R9 → DAC PCM5102; tor wspólny ze STM32 i ESP32 – `KONTEKST_MP3.md` sekcja 2).
-- **Parametry I2S na wspólnej szynie → DAC PCM5102 (użytkownik 2026-12-27) – Si4689 ustawić tak samo jak STM32** (ustawienia I2S1 STM32: krok I2S w `KONTEKST_MP3.md` 9.5; na STM32 sprawdzone na sprzęcie 2026-12-27 sinusem 1000 / 500 Hz):
+- **Parametry I2S na wspólnej szynie → DAC PCM5102 (użytkownik 2026-12-27) – Si4689 ustawić tak samo jak STM32** (ustawienia I2S1 STM32: `Radio_main.ioc`, `Core/Src/i2s.c`; na STM32 sprawdzone na sprzęcie 2026-12-27 sinusem 1000 / 500 Hz):
   - master (Si4689 sam nadaje BCK i WS), tylko nadawanie, bez MCLK;
   - standard I2S Philips, stereo (L + R), 16 bitów danych w ramce 32-bitowej na kanał → BCK = 64 × fs = 3,072 MHz;
   - 48 kHz, polaryzacja zegara Low.
@@ -22,7 +22,7 @@
 
 ---
 
-- **led3 (dioda statusu) – AM / FM / DAB: „Active antena”, do zrobienia przy tym wątku** (przeniesione z zamkniętego kontekstu BT 2026-12-16): ciało `radioMenu<Urządzenie>_Led3Refresh()` jest puste – wzorzec jak w BT (`radioMenuAudioBluetooth_Led3Refresh`, `menu_radioMenu_audio_bluetooth.cpp`): funkcja liczy kolor ze stanu urządzenia (`setLed(ledsController::errorLed, COLOR_MEDIA_CONNECTED / COLOR_MEDIA_NOT_CONNECTED)` + `sendDataToI2cTransmitQueueLeds()`), wiązana w `ReturnInit` klawiszem wirtualnym `LED3REFRESH_VIRTUAL_KEYBOARD`; przy zmianie stanu wykrywający woła `parserFunction::led3RefreshToRadioMenu()` (nie wołać funkcji led3 bezpośrednio). led3 pokazuje stan TYLKO bieżącego urządzenia.
+- **led3 (dioda statusu) – AM / FM / DAB: „Active antena”, do zrobienia przy tym wątku** (przeniesione z zamkniętego kontekstu BT 2026-12-16): ciało `radioMenu<Urządzenie>_Led3Refresh()` jest puste – wzorzec jak w BT (`radioMenuAudioBluetooth_Led3Refresh`, `menu_radioMenu_audio_bluetooth.cpp`): funkcja liczy kolor ze stanu urządzenia, wiązana w `ReturnInit`.
   - **ZASADA:** task nadzoru anteny zapisuje tylko stan anteny i woła `parserFunction::led3RefreshToRadioMenu(enum FM / AM / DAB)`; kolor ustawia TYLKO `xxx_Led3Refresh()` aktywnego urządzenia (klawisz wirtualny, task menu). Pełny opis: `KONTEKST_MP3.md` 9.0 „Led3 – jak działa”.
 
 ## 2. WYMAGANIE (użytkownik 2026-12-07): wymienne tunery
@@ -44,7 +44,7 @@
 - Wskazówka (ESP32 – silnik) jako skala częstotliwości / listy stacji – mapowanie do ustalenia.
 
 ### 3.3 I2C i obsługa błędów
-- Tuner = osobny `case` adresu w przyszłym `i2cMaster::i2cErrorHandler()` (plan „pełna obsługa błędów I2C”, `KONTEKST_I2C.md`).
+- Tuner = nowy `case` adresu w `i2cMaster::i2cErrorHandler()` (`KONTEKST_I2C.md`, sekcja 3).
 - Długie transfery (obrazy Si468x) porcjami, z oddawaniem mutexu szyny – nie blokować łącza z ESP32 (keep-alive co 1 s, DOWN po 5 s, power off po 30 s w Release).
 
 ### 3.4 Kolejność kroków (propozycja)
