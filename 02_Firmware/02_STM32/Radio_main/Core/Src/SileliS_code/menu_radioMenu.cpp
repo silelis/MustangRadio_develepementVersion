@@ -341,6 +341,7 @@ void radioMenu::menuFunction_equButShortPressed(void) {
 				this->radioMainMenu->getCurrentNodeTag());
 		this->setCurrentDeviceMenu_periphery();
 		this->curretDevice->printCurrent();
+		this->buildExecutableButtonsArrayEmpty();	//klawisze audio odpięte - w korektorze nie sterują muzyką; przywraca je ReturnInit audio
 		this->peripheryDevices->execCurrentInit(this);	//wejście do peryferiów: Init bieżącego (pierwszego) peryferium; DestroyInit audio NIE jest wykonywany - urządzenie audio działa dalej w tle
 		this->peripheryMenu_TimeoutCounterReset();
 		vTaskResume(this->peripheryMenu_taskHandle);

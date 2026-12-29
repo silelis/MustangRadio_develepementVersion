@@ -1215,12 +1215,13 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 	this->pMedia->nowPlaying.playedSamples = 0;
 	this->fileData = fileData_t();	//nowy plik - bez miejsca z poprzedniego
 	if (this->startFileReading(pPath, 0, &fileSize) && this->skipId3Tag(pPath) && this->loadFileData(FILE_BUFFER_RESERVE)) {
+		const uint64_t audioStart = this->fileData.filePosition;	//za ID3; po resumeFile() filePosition jest już w środku utworu
 		this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::detectFormat(this->fileData.pData, this->fileData.size);
 		//Dekoder i pPcm: zwykły RAM, Z CACHE (po włączeniu D-Cache) - używa ich tylko procesor, DMA ich nie dotyka. Do bufora DMA próbki kopiuje writeStereoToI2s().
 		audioFilesPlayerDecoderSwitch *pDecoder = audioFilesPlayerDecoderSwitch::createDecoder(this->pMedia->nowPlaying.format);	//usuwany niżej - jedyne wyjście z tego bloku
 		int16_t *pPcm = (pDecoder != nullptr) ? new (std::nothrow) int16_t[pDecoder->getMaxPcmSamples()] : nullptr;
 		if (pPcm != nullptr) {
-			result = this->resumeFile(&fileSize) ? this->decodeFile(pDecoder, pPcm) : PLAY_FILE_FAILED;
+			result = this->resumeFile(&fileSize) ? this->decodeFile(pDecoder, pPcm, audioStart) : PLAY_FILE_FAILED;
 		} else if (this->pMedia->nowPlaying.format == audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN) {
 			pPrintf->feedPrintf("%s unknown format, file skipped: %s", TAG, pPath);
 		} else {
@@ -1344,18 +1345,22 @@ void audioFilesPlayer::saveResumePoint(void) {
  *
  * @param  [pDecoder] [audioFilesPlayerDecoderSwitch*] dekoder formatu pliku
  * @param  [pPcm] [int16_t*] bufor na jedną ramkę, getMaxPcmSamples()
+ * @param  [audioStart] [uint64_t] pierwszy bajt dźwięku (za ID3) - dalej
+ * 			w tył przewijanie nie cofa
  *
  * @return [playResult_t] jak playFile()
  *
- * @note   Ramka z inną częstotliwością niż pierwsza jest pomijana.
+ * @note   Zmiana częstotliwości w środku pliku: zegar I2S przestawia
+ * 			druga taka ramka z rzędu, w tym miejscu jest krótka cisza.
  *******************************************************************/
-audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDecoderSwitch *pDecoder, int16_t *pPcm) {
+audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDecoderSwitch *pDecoder, int16_t *pPcm, uint64_t audioStart) {
 	audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;	//podgląd w radioStruct
 	now.frameCount = 0;
 	now.underrunCount = 0;
 	uint32_t underrunsAtStart = 0;
 	uint64_t averageBytes = 0;		//bajty i próbki zagranych ramek (bez przeskoczonych) - średni bitrate do przewijania
 	uint64_t averageSamples = 0;
+	uint32_t newSampleRate = 0;		//inna częstotliwość w środku pliku, widziana w poprzedniej ramce; 0 = brak
 #ifdef AUDIO_DECODE_TIME_MEASURE
 	now.decodeLoad = 0;
 	now.decodeTimeMaxUs = 0;
@@ -1395,11 +1400,8 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 			this->workingVariables.command = COMMAND_NONE;	//od razu - jak w COMMAND_FFORWARD
 			const uint32_t stepSamples = FFORWARD_FREWIND_STEP_TIME_S * now.sampleRate;
 			const uint64_t stepBytes = averageBytes * stepSamples / averageSamples;
-			const bool isFileStart = (now.playedSamples <= stepSamples) || (this->fileData.filePosition <= stepBytes);
-			if (!this->seekFile(pDecoder, isFileStart ? 0 : (this->fileData.filePosition - stepBytes))) {
-				return PLAY_FILE_FAILED;
-			}
-			if (isFileStart && !this->skipId3Tag(now.filePath)) {	//okładka w ID3 to nie muzyka
+			const bool isFileStart = (now.playedSamples <= stepSamples) || (this->fileData.filePosition <= (audioStart + stepBytes));
+			if (!this->seekFile(pDecoder, isFileStart ? audioStart : (this->fileData.filePosition - stepBytes))) {	//nie przed audioStart: tam jest okładka z ID3
 				return PLAY_FILE_FAILED;
 			}
 			now.playedSamples = isFileStart ? 0 : (now.playedSamples - stepSamples);
@@ -1447,8 +1449,21 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 			pPrintf->feedPrintf("%s %s: %lu Hz 16 bit %u channel(s): %s", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(now.format).name, (unsigned long) frame.sampleRate, (unsigned) frame.channels, now.filePath);
 		}
 		if (frame.sampleRate != now.sampleRate) {
-			continue;
+			if (frame.sampleRate != newSampleRate) {	//pierwsza taka ramka: po skoku może być fałszywa - zegar dopiero po drugiej
+				newSampleRate = frame.sampleRate;
+				continue;
+			}
+			const uint32_t oldSampleRate = now.sampleRate;
+			if (!this->prepareI2s(frame.sampleRate)) {	//dogrywa stary dźwięk i przestawia zegar
+				return PLAY_FILE_FAILED;
+			}
+			now.playedSamples = (uint64_t) now.playedSamples * frame.sampleRate / oldSampleRate;	//ten sam czas utworu w nowych próbkach
+			averageBytes = 0;	//średni bitrate do przewijania liczony od nowa
+			averageSamples = 0;
+			underrunsAtStart = this->i2sBuffer.getUnderrunCount() - now.underrunCount;	//cisza przy zmianie to nie brak danych
+			pPrintf->feedPrintf("%s sample rate changed inside file: %lu -> %lu Hz", TAG, (unsigned long) oldSampleRate, (unsigned long) frame.sampleRate);
 		}
+		newSampleRate = 0;
 #ifdef AUDIO_DECODE_TIME_MEASURE
 		decodeCycles += frameCycles;
 		decodedSamples += frame.samples;

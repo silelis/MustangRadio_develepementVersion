@@ -462,7 +462,7 @@ Zostało z użytkownikiem: część E i F.
 | N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | **poprawione 2026-12-29**: `radioMenuAudioSd_ReturnInit()` wysyła BT OFF zamiast pytania o stan. Na radiu: BT włączony na siłę → SD milczy, po utracie łącza tylko w STM32 SD samo gra; w trakcie grania OFF nic nie przerywa |
 | N7 | Dwa znaczniki ID3 pod rząd, drugi z dużą okładką → plik pominięty | **poprawione 2026-12-29** (`skipId3Tag()` w pętli); na radiu znaczniki wstrzyknięte debuggerem (40 010 B i 110 B) ominięte co do bajtu, plik gra |
 | N9 | Karta wyjęta i włożona szybciej, niż skończył się zapas w `fileBuffer` (ok. 1 s, przy 64 kbit/s do 4 s) → odtwarzacz uznawał plik za zły i grał następny numer, może z innej karty | **poprawione 2026-12-29** (`fatfsMedia::isMediaChanged()` po każdym pliku); na radiu po takiej wymianie gra pierwszy plik |
-| N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | zostaje (użytkownik 2026-12-29) – `KONTEKST_ZNANE_BUGI.md` MP3-1 |
+| N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | **poprawione 2026-12-29** (`decodeFile()`: druga taka ramka z rzędu → `prepareI2s()`). Na radiu dane pliku podmienione debuggerem w trakcie grania: 44,1 → 48 i 48 → 44,1 kHz, potem FF, FR i pauza działają; przed poprawką granie stawało |
 
 **Trzeci przegląd (po poprawkach, 2026-12-29), wyścigi:** zakleszczeń ani drogi do nadawania STM32 i ESP32 naraz nie znaleziono. Poprawione i sprawdzone na radiu: wyjście z SD w trakcie skoku FF / FR, wznawiania albo cofania do poprzedniego katalogu nie gubi miejsca. Poprawione, bez wymuszania na radiu: wznowienie na samym końcu utworu gra od początku; po BT OFF SD pyta dodatkowo o stan pinów. SD-1 (karta traci styk tuż przed końcem inicjalizacji → `HAL_SD_Init()` czekał 50 min, klawisze nie działały): **poprawione** własną `BSP_SD_Init()` w `sd_diskio.c`. Wymuszone na radiu debuggerem: przed poprawką stoi w tej pętli i nie reaguje na klawisz, po niej karta wraca po ok. 2 s.
 
@@ -470,7 +470,12 @@ Zostało z użytkownikiem: część E i F.
 - L1: wznowienie w miejscu bez żadnej ramki (duży znacznik na końcu pliku) przy karcie z jednym dobrym plikiem zatrzymywało granie; teraz gra następny plik.
 - L2: wznowienie od bajtu 0 czytało całą okładkę ID3 jako dźwięk; teraz zwykły start pliku.
 - L3: BUT2 „od początku” i zaraz wyjście z SD: po powrocie grało od środka; teraz od początku.
-- Zostaje MP3-2 w `KONTEKST_ZNANE_BUGI.md`.
+- L4: FR cofał w okładkę ID3 i nie zerował licznika, gdy czas rozjechał się z miejscem w pliku (VBR po wielu FF). Teraz granicą jest początek dźwięku (`audioStart` z `playFile()`). Na radiu z rozjechanym licznikiem: przed poprawką 29 s na początku utworu, po niej 0 s.
+- L5: zostaje, `KONTEKST_ZNANE_BUGI.md` MP3-3.
+
+**Klawisze w korektorze (2026-12-29):** w pierwszej pozycji (Antena) BUT2 / BUT3 / BUT4 nadal sterowały SD i BT. Poprawione: `radioMenu::menuFunction_equButShortPressed()` odpina klawisze audio przy wejściu, `ReturnInit` audio przywraca je po powrocie. Na radiu: SD i BT (bez telefonu), powrót przez czas, długie EQU i VOL – dobrze.
+
+**Łącze STM32 ↔ ESP32 w trakcie grania (2026-12-29):** po 25 min jedna zła ramka (`RX frame length out of range: 255`) → link DOWN, po 1 s UP. Muzyka grała dalej bez przerwy. To zakłócenia SCL / SDA z `KONTEKST_I2C.md`, nie odtwarzacz.
 
 **Powtórka testów po poprawkach (2026-12-29; klawisze wkładane debuggerem do kolejki menu, karta „wyjmowana” zmianą RCA w RAM):** wszystkie klawisze SD (BUT2 / BUT3 / BUT4 krótko i długo, losowo, VOL przez 7 źródeł, EQU i powrót); 29 z 29 dobrych plików po kolei; FF do następnego pliku, FR do początku; po 10 skokach dane całe do końca pliku; 281 szybkich poleceń; złe pliki w obie strony; błąd `f_read` i DMA → high-Z; wyjęcie karty w graniu, pauzie, przewijaniu i losowo. Sterta stała 73928 B.
 - Gdy log z COM5 się urywa, a STM32 się resetuje: 2026-12-29 raz zniknął z Windowsa port COM5 (ST-LINK) i mniej więcej w tej samej chwili STM32 się zresetował. Podejrzenie: kabel / port USB albo zasilanie; **przyczyna niepotwierdzona**, bo flagi w `RCC_RSR` (0x58024530) nie były wcześniej kasowane. Przy powtórce: odczytać `RCC_RSR` przed kolejnym resetem.

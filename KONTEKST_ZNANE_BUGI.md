@@ -24,32 +24,14 @@
 
 ---
 
-## MP3-1: plik, w którym w środku zmienia się częstotliwość próbkowania
+## MP3-3: „poprzedni” przepada, gdy zaraz po nim wyjdzie się z SD
 
-- **Objaw:** gra tylko część pliku z częstotliwością pierwszej ramki; reszta jest pomijana, bez logu.
-- **Miejsce w kodzie (STM32, `STM/Src/SileliS_code/device_audioFilesPlayer.cpp`, klasa `audioFilesPlayer`):**
-  - `decodeFile()` – warunek `if (frame.sampleRate != now.sampleRate) { continue; }` zaraz po bloku `if (now.frameCount == 0)`. **Tu ramka jest wyrzucana.**
-  - `prepareI2s()` – ustawia zegar I2S i `nowPlaying.sampleRate`; wołana tylko przy pierwszej ramce i po skoku (`seekFile()`).
-- **Przebieg:** pierwsza ramka 44,1 kHz → `prepareI2s(44100)` → dalej ramki 48 kHz: dekodowane, ale każda pomijana przez `continue` → cisza (underruny) aż do ramek 44,1 kHz albo końca pliku.
-- **Przyczyna:** zegar I2S jest ustawiany raz, z pierwszej ramki pliku. Ramka z inną częstotliwością zagrana na starym zegarze miałaby złą wysokość dźwięku, dlatego jest pomijana.
-- **Dlaczego nie poprawione:** bardzo rzadkie pliki (np. sklejone z dwóch nagrań); decyzja użytkownika 2026-12-29.
-- **Jak naprawić:** w `decodeFile()` zamiast `continue` zawołać `prepareI2s(frame.sampleRate)` (przy `false` → `return PLAY_FILE_FAILED`) i potem zapisać tę ramkę normalnie. `prepareI2s()` przy innej częstotliwości sama dogrywa stary dźwięk, zatrzymuje DMA i przestawia zegar. Po niej poprawić `underrunsAtStart` tak jak po `seekFile()`. Uwaga: `playedSamples` / `sampleRate` (czas utworu, próg BUT2 w `changeFile()`) i średni bitrate liczą wtedy próbki dwóch częstotliwości – czas będzie niedokładny. Fałszywa ramka po skoku mogłaby przestawić zegar bez potrzeby: wymagać np. dwóch kolejnych ramek z nową częstotliwością.
-- **Jak sprawdzić:** skleić dwa pliki MP3 44,1 i 48 kHz (`copy /b a.mp3+b.mp3 c.mp3`), zagrać: obie części mają być słyszalne z właściwą wysokością, `end, frames` = suma ramek.
-
----
-
-## MP3-2: zły licznik czasu po wielu FF w pliku VBR z dużą okładką
-
-- **Objaw:** po wielu FF, a potem FR do początku licznik czasu pokazuje za dużo, a przy kolejnych FR może być krótka cisza. Utwór gra dalej od początku.
-- **Miejsce w kodzie (STM32, `STM/Src/SileliS_code/device_audioFilesPlayer.cpp`, klasa `audioFilesPlayer`):**
-  - `decodeFile()`, `case COMMAND_FREWIND` – warunek `isFileStart = (now.playedSamples <= stepSamples) || (fileData.filePosition <= stepBytes)`. **Tu jest błąd:** porównuje z bajtem 0, a nie z początkiem dźwięku za znacznikiem ID3.
-  - `decodeFile()`, `case COMMAND_FFORWARD` – `newPosition` ze średniego bitrate i `playedSamples + stepSamples`; w VBR te dwie wartości się rozjeżdżają.
-  - `playFile()` → `skipId3Tag()` – po nim `fileData.filePosition` jest początkiem dźwięku, ale nikt go nie zapamiętuje.
-- **Przebieg:** VBR, okładka np. 500 kB → kilka FF: licznik czasu wyprzedza miejsce w pliku → FR do początku: `playedSamples` wciąż duże i `filePosition` > `stepBytes`, więc `isFileStart` = false → skok do środka okładki → dekoder przeskakuje obrazek (krótka cisza) i gra od początku dźwięku, a licznik pokazuje np. 34 s.
-- **Przyczyna:** brak zapamiętanego początku dźwięku. Błąd starszy niż poprawki z 2026-12-29; znaleziony w próbie na PC, nie na radiu.
-- **Dlaczego nie poprawione:** mały skutek (zły czas, krótka cisza).
-- **Jak naprawić:** nowa zmienna z początkiem dźwięku: `const uint64_t audioStart = fileData.filePosition` w `playFile()` zaraz po `skipId3Tag()`, przed `resumeFile()` (po wznowieniu `filePosition` jest już w środku utworu), przekazana do `decodeFile()`. W `COMMAND_FREWIND`: `isFileStart` także gdy `filePosition <= audioStart + stepBytes`; wtedy `seekFile(pDecoder, audioStart)` zamiast `seekFile(0)` + `skipId3Tag()`, a `playedSamples = 0`. Nie trzymać w `fileData_t`: `startFileReading()` ją zeruje.
-- **Jak sprawdzić:** plik VBR z okładką ok. 500 kB (na karcie testowej nie ma: `skala_vbr.mp3` jest bez okładki, `skala_okladka.mp3` to CBR – dograć okładkę do kopii `skala_vbr.mp3`); 10 × FF, potem FR do początku: `playedSamples` ma wrócić do ok. 0.
+- **Objaw:** BUT2 na pierwszym pliku katalogu i w ułamku sekundy zmiana źródła → po powrocie na SD gra ten sam utwór od tego samego miejsca, a nie poprzedni. Nic się nie zawiesza, I2S jest zwalniane normalnie.
+- **Miejsce w kodzie (STM32, `STM/Src/SileliS_code/device_audioFilesPlayer.cpp`, klasa `audioFilesPlayer`):** `goToPreviousFile()`, warunek `if (stopRequest)` po `countFilesInDir()` – celowo przywraca `oldDirIdx`.
+- **Przebieg:** `changeFile()` → `goToPreviousFile()` zmniejsza `dirIdx` i liczy pliki poprzedniego katalogu → wyjście z menu: `stopTasks()` → `cancelSearch(true)` przerywa liczenie → liczba plików nieznana → powrót do starego `dirIdx`, zapis punktu wznowienia.
+- **Dlaczego nie poprawione:** decyzja użytkownika 2026-12-29; wystarczy nacisnąć BUT2 jeszcze raz. Bez warunku grałby zły plik (pierwszy zamiast ostatniego z poprzedniego katalogu).
+- **Jak naprawić:** zapamiętać w `resumePoint_t` (`device_fatfs_enums_structs.h`), że „poprzedni” czeka, i wykonać go w `audioDecodeTask()` po powrocie. Nie usuwać `cancelSearch()`: bez niego wyjście z SD czeka na koniec szukania.
+- **Jak wymusić:** gdb: `command = COMMAND_PREVIOUS_FILE`, breakpoint `fatfsMedia::countFilesInDir`, tam włożyć VOL do kolejki menu.
 
 ---
 
