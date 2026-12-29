@@ -40,7 +40,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
 - **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY ODTWARZACZ NIE GRA: sprawdzić, czy I2S STM32 jest fizycznie podłączone** (PA5 / PA4 / PA7 → złącze I2S3 płytki TDA741x, rezystory R16–R18; sekcja 2).
-- **Po każdym generowaniu z CubeMX, przed wgraniem:** sprawdzić, że w `main()` nie ma wywołania `MX_I2S1_Init()` („Do Not Generate Function Call”) – woła je tylko `audioFilesPlayer::i2sOn()`.
+- **Po każdym generowaniu z CubeMX, przed wgraniem:** sprawdzić, że w `main()` nie ma wywołania `MX_I2S1_Init()` („Do Not Generate Function Call”) – woła je tylko `audioFilesPlayer::i2sOn()`; w `FATFS/Target/ffconf.h` jest `_CODE_PAGE 852`.
 
 #### Odtwarzacz MP3 – postęp (2026-12-29; gra na radiu, wyniki testów w 9.10)
 - **W kodzie:** wybór i odczyt pliku, `CircularBuffer`, `minimp3`, zegar 44,1 / 48 kHz, DMA I2S z obsługą błędu, taski `fileReadTask` / `audioDecodeTask`, granie po kolei, obsługa wyjęcia karty, bufory DMA (także USB) w `RAM_DMA` (56 z 64 KB), opis formatów z dozwolonymi operacjami, kolory led3. Opis przebiegu: konstruktor `audioFilesPlayer`. Co gra teraz: `radioStruct.audioDevices.mp3Player.nowPlaying`.
@@ -433,7 +433,7 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 | Nr | Wynik |
 |---|---|
 | D1 | OK: 15 katalogów, 35 plików |
-| D2 | OK 34 z 35; `Zażółć gęślą jaźń.mp3` się nie otwiera (strona kodowa 850, 9.11 N3). CRC nie wykrywa błędu N1 (czyta od początku pliku) |
+| D2 | OK 34 z 35; `Zażółć gęślą jaźń.mp3` się nie otwierał (strona kodowa 850, poprawione – 9.11 N3). CRC nie wykrywa błędu N1 (czyta od początku pliku) |
 | D3, D4 | OK: 16 / 22,05 / 32 / 44,1 / 48 kHz i mono: 1000 Hz, ok. 20 s, także bez MCLK |
 | D5, D6 | OK: 500 i 1500 Hz; kolejność jak w skanie, naturalny koniec → następny, po ostatnim pierwszy |
 | D7 | OK: pauza 5 s i 5 min, pozycja stoi, gra dalej |
@@ -456,7 +456,7 @@ Zostało z użytkownikiem: część E i F.
 |---|---|---|
 | N1 | Po FF / FR i przy ID3 większym niż bufor plik jest czytany od adresu niepodzielnego przez 4; DMA karty gubi 2 bity adresu → dane przesunięte do końca pliku (na radiu `skala_okladka.mp3`: 2072 ramki zamiast 2299) | **poprawione 2026-12-29** (`startFileReading()` czyta od początku sektora); na radiu 2299 ramek, `skala.mp3` po 15 skokach do końca bez dziury |
 | N2 | Katalog z nazwą spoza strony kodowej FatFs („Święta”) → `f_opendir` daje błąd 5 / 6 i cała karta w `ERROR` | **poprawione 2026-12-29** (`walkAudioFiles()` pomija taki katalog); na radiu błąd wstrzyknięty debuggerem: 14 katalogów, 33 pliki, gra dalej; z prawdziwym katalogiem do sprawdzenia, gdy karta będzie w PC |
-| N3 | Pliki z polskimi nazwami: `ERROR 4`; `_CODE_PAGE` 850 → 852 (`ffconf.h` i CubeMX) | do poprawy |
+| N3 | Pliki z polskimi nazwami: `ERROR 4`; `_CODE_PAGE` 850 → 852 | **poprawione 2026-12-29** w `ffconf.h`; na radiu plik gra i ma pełną nazwę. **Użytkownik: ustawić w CubeMX FATFS → Code Page → Latin 2 (852)**, inaczej generowanie przywróci 850. Zostaje: polskie litery razem ze znakiem spoza 852 (np. długi myślnik) |
 | N4 | `SDMMC_DATATIMEOUT` w HAL = 0xFFFFFFFF: karta odpowiada, a dane nie przychodzą (źle włożona) → `mediaDetect` stoi z `ioMutex`; `SD_abortTransfer()` z pkt 1 tego nie usuwa | do poprawy |
 | N5 | Śmieci / FLAC / WAV / AAC jako `.mp3`: pominięte bez logu, a niektóre grają szumem | do poprawy |
 | N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | do poprawy |
