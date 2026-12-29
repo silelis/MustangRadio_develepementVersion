@@ -473,7 +473,7 @@ Zostało z użytkownikiem: część E i F.
    - Radio (klawisze wkładane debuggerem do kolejki menu): przejście przez 7 źródeł → ten sam plik i miejsce; wyjście w pauzie → gra od miejsca pauzy; „następny” po wznowieniu trafia dobrze; karta wymieniona, gdy gra inne źródło → pierwszy plik. Sterta po 3 obiegach bez zmian (73928 B).
    - Zostaje: zapis punktu do NVS przy power off (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` pkt 7); do `resumePoint_t` doszły `dirIdx`, `fileIdx`, `playedSamples` – po zmianie zawartości karty na PC numery trzeba będzie odszukać po ścieżce. Przepada najwyżej ok. 0,14 s dźwięku.
 3. **Wyjście z SD może trwać dłużej niż ok. 1 s** na karcie z tysiącami plików: `stopTasks()` czeka, aż `walkAudioFiles()` skończy szukanie, a pętla nie sprawdza polecenia stop.
-4. **`SD_read()` odpytuje kartę w pętli bez oddawania procesora** (do 1 s, task odczytu +2) → po wyjęciu karty stoją wtedy taski o niższym priorytecie. Poprawka: `osDelay(1)` w pętlach.
+4. **POPRAWIONE 2026-12-29 – `SD_read()` odpytywał kartę bez oddawania procesora** (do 1 s bez karty stało menu, klawisze czekały). Własna `BSP_SD_GetCardState()` (`sd_diskio.c`, USER CODE, zastępuje `__weak`) robi `osDelay(1)` przy zajętej karcie. Na radiu, odczyt bez karty przez 1000 ms: `mediaDetect` zadziałał 8 razy, przedtem 0.
 5. **POPRAWIONE 2026-12-29:** `audioDecode` powstaje tylko po udanym `fileRead` (inaczej `stopTasks()` mógł czekać bez końca). Kompiluje się; braku pamięci na radiu nie wymuszano.
 
 **Zbędne i zdublowane:**

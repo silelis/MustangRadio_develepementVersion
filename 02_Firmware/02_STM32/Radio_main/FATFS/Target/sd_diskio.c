@@ -660,6 +660,32 @@ void SD_abortTransfer(void)
     (void) osMessageQueueReset(SDQueueID);	//spóźniona wiadomość "odczyt gotowy" potwierdziłaby następny odczyt za wcześnie
   }
 }
+
+/********************************************************************
+ * @brief  Czy karta jest gotowa; zajęta - oddaje procesor na 1 ms
+ *
+ * PO CO: SD_read() i SD_CheckStatusWithTimeout() pytają kartę w pętli do
+ * SD_TIMEOUT. Po wyjęciu karty przez 1 s nie działały taski o niższym
+ * priorytecie, także menu (klawisze).
+ *
+ * KTO WOŁA: ten plik i sdCardMedia::isMediaPresent(). Zastępuje wersję
+ * __weak z bsp_driver_sd.c - pętle są poza USER CODE i CubeMX
+ * skasowałby zmianę w nich.
+ *
+ * @param  NONE
+ *
+ * @return [uint8_t] SD_TRANSFER_OK - gotowa; SD_TRANSFER_BUSY - zajęta
+ * 			albo nie odpowiada
+ *******************************************************************/
+uint8_t BSP_SD_GetCardState(void)
+{
+  if (HAL_SD_GetCardState(&hsd1) == HAL_SD_CARD_TRANSFER)
+  {
+    return SD_TRANSFER_OK;
+  }
+  osDelay(1);
+  return SD_TRANSFER_BUSY;
+}
 /* USER CODE END callbackSection */
 /**
   * @brief Tx Transfer completed callbacks
