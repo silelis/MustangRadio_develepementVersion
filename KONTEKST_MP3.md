@@ -483,3 +483,11 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 - Ręce: wyjęcie karty w trakcie grania, przewijania i pauzy – po jednym razie na format (9.9); fizyczne klawisze – raz na koniec.
 - Słuch, na końcu każdego kodeka: jeden prawdziwy utwór i mono; pstryknięcia przy zmianie formatu i przewijaniu.
 - Zmiany w CubeMX i ustawieniach projektu.
+
+**G. Próby na PC (punkt B) – stan 2026-12-29, komputer w pracy**
+Uruchomieni trzej agenci (tylko katalog tymczasowy, bez zmian w repo). Ich wyniki, programy testowe i pobrane biblioteki są TYLKO na tamtym komputerze. **Jeżeli tabela E nie ma wierszy WAV / FLAC / OGG / AAC, wyników nie zapisano – uruchomić próby od nowa w domu:**
+1. `dr_wav`, `dr_flac` (github.com/mackron/dr_libs): PCM 8 / 16 / 24 / 32 bit, float, ADPCM, A-law / µ-law; FLAC 16 / 24 bit, 44,1 / 48 / 96 kHz, duża okładka. Zaproponować najmniejsze rozszerzenie interfejsu dekodera dla bibliotek, które same proszą o dane, razem z przewijaniem po czasie.
+2. OGG Vorbis: `stb_vorbis` (github.com/nothings/stb) czy Tremor (gitlab.xiph.org/xiph/tremor) – porównać; Opus: `libopus` (github.com/xiph/opus), wersja stało- i zmiennoprzecinkowa. Odporność `stb_vorbis` na uszkodzone pliki.
+3. AAC / M4A: FDK-AAC (github.com/mstorsjo/fdk-aac) i `minimp4` (github.com/lieff/minimp4) albo własny parser atomów; `moov` na końcu pliku, ALAC ma być rozpoznany i pominięty, wielkość tabel MP4 dla pliku 1 h.
+
+Każda próba: wersja i commit, licencja przeczytana w źródle, porównanie próbek z `ffmpeg`, przewijanie ± 3 s, pliki ucięte / ze śmieciami / o złym rozszerzeniu, szczyt sterty, największy ciągły kawałek danych (bufor pliku 2 × 16 KB + 4 KB zapasu), stos (task ma 24 KB), rozmiar kodu dla Cortex-M7. Szybkości na STM32 z tego nie widać.
