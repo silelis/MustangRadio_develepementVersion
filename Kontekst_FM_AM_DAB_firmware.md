@@ -44,6 +44,7 @@
 - Wskazówka (ESP32 – silnik) jako skala częstotliwości / listy stacji – mapowanie do ustalenia.
 
 ### 3.3 I2C i obsługa błędów
+- **Si4689: rozważyć sekwencyjny odczyt i zapis I2C** (duże struktury, odpowiedzi zmiennej długości) – opis, wzór i pułapki: `KONTEKST_I2C.md` sekcja 5.
 - Tuner = nowy `case` adresu w `i2cMaster::i2cErrorHandler()` (`KONTEKST_I2C.md`, sekcja 3).
 - Długie transfery (obrazy Si468x) porcjami, z oddawaniem mutexu szyny – nie blokować łącza z ESP32 (keep-alive co 1 s, DOWN po 5 s, power off po 30 s w Release).
 
