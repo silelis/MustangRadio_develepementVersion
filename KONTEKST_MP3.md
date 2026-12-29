@@ -257,6 +257,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 | NSF, SPC, GBS, VGM, KSS, HES, AY, SAP | Game Music Emu | LGPL | do decyzji (cały plik w RAM) |
 | ADX, SMAF, VOX, SGC, VTX | nie znaleziono / nie szukano dokładnie | – | – |
 
+- **Wymagania każdej licencji (co wolno zamknąć w `.o`, co dołączyć): `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4a** – przeczytać przed dodaniem biblioteki i przed podziałem na `.cpp` / `.o`.
 - **Darmowy kod = obowiązek spełnienia jego licencji w kodzie, który trafia do repo (użytkownik 2026-12-26).** W TYM SAMYM commicie co biblioteka: plik licencji i nagłówki autorów bez zmian, wiersz w wykazie licencji; przy Apache 2.0 / FDK-AAC oznaczyć zmienione pliki. Biblioteki bez spełnionej licencji nie commitować.
 - Przed dodaniem każdej biblioteki: przeczytać licencję w źródle i dopisać ją w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4.
 

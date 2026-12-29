@@ -35,6 +35,12 @@
 - `.o` pasuje tylko do tego samego procesora, zgodnych opcji kompilatora i tych samych nagłówków – budować razem z publikowaną wersją. `.so` na STM32 nie działa. `.o` utrudnia podejrzenie kodu, nie uniemożliwia.
 - **Podział:** jawne – sterowniki, diody, łącze I2C, dekodery; zamknięte – sprawdzanie licencji i funkcje płatne. Najmocniejszy wariant: w publicznym repo w ogóle nie ma funkcji płatnych, pełny firmware dostaje klient.
 - Zasada już teraz: funkcje płatne pisać w osobnych plikach.
+- **OBOWIĄZKOWO przed każdą decyzją, co będzie `.cpp`, a co `.o` / `.a` (użytkownik 2026-12-29): zapoznać się z licencjami WSZYSTKICH bibliotek, których ten plik używa albo z którymi jest linkowany** – pkt 4a, a potem pełny tekst licencji w źródle biblioteki. Kolejność:
+  1. wypisać biblioteki dołączane przez plik (`#include`, także pośrednio) i kod z nich skopiowany;
+  2. dla każdej sprawdzić w pkt 4a: czy plik może być zamknięty, co dołączyć, co udostępnić;
+  3. GPL w pliku albo w całym programie → `.o` NIE wolno; brak licencji lub niejasna → nie publikować;
+  4. decyzję i powód wpisać do tabeli podziału (powstanie razem ze skryptem publikującym); skrypt sprawdza komplet licencji (pkt 3 automatu);
+  5. przed sprzedażą całość potwierdzić u prawnika.
 
 ## 3. Freemium → pełna wersja: podpis Ed25519
 - **Klucz prywatny** (32 B) tylko u użytkownika na komputerze – NIGDY w gicie, kopia w bezpiecznym miejscu. **Klucz publiczny** (32 B) w firmware, może być jawny.
@@ -57,10 +63,35 @@
 | FreeRTOS (STM32) | MIT | OK |
 | FatFs | własna, w stylu BSD | OK |
 | USB Host (ST) | SLA0044 | tylko na układach ST; pkt 5 zabrania obejmowania jej licencją open source → własnej licencji repo nie rozciągać na ten katalog; wyklucza też GPL w STM32 |
-| HAL / CMSIS | do sprawdzenia (pliki `LICENSE.txt` w `Drivers`) | |
+| HAL (STM32H7) | BSD-3 | `LICENSE.txt`: BSD-3, gdy nie ma pliku `Package_license`; w repo go nie znaleziono (szukane w `Drivers`, `Middlewares`) |
+| CMSIS, CMSIS-RTOS2 (`cmsis_os2`) | Apache 2.0 | |
 | stary odtwarzacz F4 w `02_Firmware/02_STM32/testowe/old` | zawiera Helix (RPSL) | nie kopiować do repo publicznego |
 
 - Plik `LICENSE` w repo jest pusty → formalnie nikt nie ma praw do kodu. Licencję własnego kodu wybrać przed utworzeniem repo publicznego.
+
+## 4a. Wymagania licencji – co wolno zamknąć w `.o` i co trzeba dołączyć
+Skrót do pracy, nie zastępuje tekstu licencji. Sprawdzone w tekstach 2026-12-29: FDK-AAC (`NOTICE`), LGPL 2.1 pkt 6, SLA0044, FatFs, FreeRTOS. Pozostałe wiersze to ogólnie znane warunki: tekst przeczytać przy dodawaniu biblioteki. „Nasz kod” = własne pliki, które używają biblioteki.
+
+| Licencja | Nasz kod w `.o` | Biblioteka w `.o` | Obowiązki przy przekazaniu programu (także samego firmware) |
+|---|---|---|---|
+| CC0, public domain, MIT-0, WTFPL | tak | tak | żadne; autora i tak wpisać do wykazu |
+| MIT | tak | tak | dołączyć informację o autorach i tekst licencji |
+| BSD-2 / BSD-3 | tak | tak | jak MIT, przy wersji binarnej w dokumentacji; BSD-3: nie reklamować się nazwą autorów |
+| FatFs | tak | tak | tekst licencji zostaje w źródłach; przy samej wersji binarnej brak obowiązku |
+| Apache 2.0 | tak | tak | tekst licencji, `NOTICE` (jeśli jest), oznaczone zmienione pliki, zachowane informacje o autorach; daje prawa do patentów autorów kodu |
+| SLA0044 (USB Host ST) | tak | tak | tylko na układach ST; NIE obejmować licencją open source (pkt 5 licencji) – w repo publicznym katalog zostaje na SLA0044; tekst licencji w źródłach |
+| FDK-AAC | tak | tak, ale źródła trzeba udostępnić | pełny tekst licencji w dokumentacji; bezpłatnie dać kompletne źródła dekodera ze zmianami; zmiany oznaczyć z datą i zmienić nazwę na „Third-Party Modified Version of the Fraunhofer FDK AAC Codec Library for Android”; nie pobierać opłat licencyjnych za sam dekoder; nie reklamować się nazwą Fraunhofer. **BEZ praw do patentów: licencja pozwala używać go tylko w zakresie objętym odpowiednimi licencjami patentowymi** → wyjaśnić przed sprzedażą |
+| LGPL 2.1 (WMA z FFmpeg, Game Music Emu) | tak, ale **te `.o` trzeba przekazać odbiorcy** | nie: źródła biblioteki ze zmianami są obowiązkowe | wyraźna informacja o użyciu, tekst licencji; wszystko, co potrzebne do ponownego linkowania ze zmienioną biblioteką (`.o` / `.a`, skrypt linkera, opcje); nasza licencja musi pozwalać na zmiany na własny użytek i analizę kodu do ich debugowania; nie blokować wgrania takiej wersji (RDP, podpis firmware) |
+| GPLv3 (`arduino-audio-tools`, ESP32) | **NIE** | **NIE** | źródła całego programu na GPLv3, sposób budowania; w sprzęcie dla konsumentów także możliwość wgrania własnej wersji |
+| RPSL (Helix), GPL w STM32 | – | – | nie używać (pkt 1) |
+| brak licencji / nieznana | **NIE** | **NIE** | nie publikować i nie przekazywać |
+
+**Wnioski dla podziału STM32:**
+- Przy obecnych bibliotekach STM32 własne pliki można zamknąć w `.o`. Obowiązkiem jest wykaz licencji.
+- FDK-AAC: klasa kodeka może być zamknięta, źródła samego FDK muszą być dostępne.
+- WMA na LGPL działa na CAŁY program STM32, nie tylko na kodek: trzeba przekazać pliki `.o` także części płatnych, żeby dało się go ponownie zlinkować. Dlatego wersja sprzedawana raczej bez WMA (kompilacja warunkowa: `KONTEKST_MP3.md` 9.0).
+- ESP32: nic nie może być w `.o`, także własny kod.
+- Biblioteki spoza tabeli (np. MPL, CC BY-SA, licencje producentów układów, obrazy firmware Si4689) – najpierw dopisać wiersz, potem decydować.
 
 ## 5. Dekodery – co z oferty Rockboxa jest gdzie indziej na swobodnej licencji
 Licencje sprawdzone w źródłach 2026-12-26, chyba że zaznaczono inaczej.
