@@ -862,22 +862,24 @@ bool audioFilesPlayer::seekFile(audioFilesPlayerDecoderSwitch *pDecoder, uint64_
  *******************************************************************/
 bool audioFilesPlayer::skipId3Tag(const char *pPath) {
 	static constexpr size_t ID3_HEADER_SIZE = 10;
-	if (!this->loadFileData(ID3_HEADER_SIZE)) {
-		return false;
+	while (this->loadFileData(ID3_HEADER_SIZE)) {	//pętla: niektóre programy dopisują drugi znacznik przed starym
+		const uint8_t *pHeader = this->fileData.pData;
+		if ((this->fileData.size < ID3_HEADER_SIZE) || (memcmp(pHeader, "ID3", 3) != 0)) {
+			return true;
+		}
+		//rozmiar: 4 bajty po 7 bitów, bez nagłówka; bit 0x10 flag - dodatkowe 10 bajtów na końcu
+		const size_t tagSize = ID3_HEADER_SIZE + (((size_t) (pHeader[6] & 0x7F) << 21) | ((size_t) (pHeader[7] & 0x7F) << 14) | ((size_t) (pHeader[8] & 0x7F) << 7)
+				| (size_t) (pHeader[9] & 0x7F)) + ((pHeader[5] & 0x10) ? ID3_HEADER_SIZE : 0);
+		if (tagSize <= this->fileData.size) {
+			this->consumeFileData(tagSize);
+			continue;
+		}
+		uint64_t fileSize = 0;
+		if (!this->startFileReading(pPath, this->fileData.filePosition + tagSize, &fileSize)) {
+			return false;
+		}
 	}
-	const uint8_t *pHeader = this->fileData.pData;
-	if ((this->fileData.size < ID3_HEADER_SIZE) || (memcmp(pHeader, "ID3", 3) != 0)) {
-		return true;
-	}
-	//rozmiar: 4 bajty po 7 bitów, bez nagłówka; bit 0x10 flag - dodatkowe 10 bajtów na końcu
-	const size_t tagSize = ID3_HEADER_SIZE + (((size_t) (pHeader[6] & 0x7F) << 21) | ((size_t) (pHeader[7] & 0x7F) << 14) | ((size_t) (pHeader[8] & 0x7F) << 7)
-			| (size_t) (pHeader[9] & 0x7F)) + ((pHeader[5] & 0x10) ? ID3_HEADER_SIZE : 0);
-	if (tagSize <= this->fileData.size) {
-		this->consumeFileData(tagSize);
-		return true;
-	}
-	uint64_t fileSize = 0;
-	return this->startFileReading(pPath, tagSize, &fileSize);
+	return false;
 }
 
 /********************************************************************
