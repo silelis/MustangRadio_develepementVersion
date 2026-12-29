@@ -1,7 +1,7 @@
 # KONTEKST: Mustang Radio – ZNANE BUGI
 
 > **Dla Claude:** lista znanych, świadomie niepoprawionych błędów (objaw, przyczyna, dlaczego nie poprawione, możliwe rozwiązanie). Zasady pracy: `KONTEKST_I2C.md`, sekcja 0. Przy poprawieniu błędu – przenieść wpis do historii gita (usunąć stąd).
-> Stan na **2026-12-16**.
+> Stan na **2026-12-29**.
 
 ---
 
@@ -12,3 +12,13 @@
 - **Przyczyna:** AVRC (standard) nie ma komendy toggle – przełącznik musi być po stronie radia. ESP32 decyduje wg własnego stanu: „pauza” ustawiają AVRC PAUSED / STOPPED, strumień SUSPEND, rozłączenie; „gra” – TYLKO start strumienia A2DP (STARTED). Po pauzie telefon wysyła strumień jeszcze 2–4 s, więc szybkie wznowienie nie daje nowego STARTED.
 - **Dlaczego nie z AVRC PLAYING:** telefon wysyła FAŁSZYWE PLAYING 0,6–0,9 s po każdej pauzie (muzyka stoi) – nieodróżnialne od prawdziwego wznowienia. Filtr czasowy (PLAYING > 1,2 s po PAUSED = prawdziwe) – zrobiony i **odrzucony przez użytkownika** (2026-12-16).
 - **Możliwe rozwiązanie:** sygnał „gra” z pozycji utworu (`onPlayPosCallback`, co 1 s – pozycja rośnie tylko przy graniu); najpierw sprawdzić, czy telefon wysyła pozycję także w pauzie.
+
+---
+
+## MP3-1: plik, w którym w środku zmienia się częstotliwość próbkowania
+
+- **Objaw:** gra tylko część pliku z częstotliwością pierwszej ramki; reszta jest pomijana, bez logu.
+- **Gdzie:** STM32 `audioFilesPlayer::decodeFile()` (`device_audioFilesPlayer.cpp`), warunek `frame.sampleRate != now.sampleRate`.
+- **Przyczyna:** zegar I2S jest ustawiany raz, z pierwszej ramki pliku.
+- **Dlaczego nie poprawione:** bardzo rzadkie pliki (np. sklejone z dwóch nagrań); decyzja użytkownika 2026-12-29.
+- **Możliwe rozwiązanie:** przy zmianie zawołać `prepareI2s()` z nową częstotliwością (krótka cisza w miejscu zmiany).

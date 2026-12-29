@@ -459,9 +459,9 @@ Zostało z użytkownikiem: część E i F.
 | N3 | Pliki z polskimi nazwami: `ERROR 4`; `_CODE_PAGE` 850 → 852 | **poprawione 2026-12-29** w `ffconf.h`; na radiu plik gra i ma pełną nazwę. **Użytkownik: ustawić w CubeMX FATFS → Code Page → Latin 2 (852)**, inaczej generowanie przywróci 850. Zostaje: polskie litery razem ze znakiem spoza 852 (np. długi myślnik) |
 | N4 | `SDMMC_DATATIMEOUT` w HAL = 0xFFFFFFFF: karta odpowiada, a dane nie przychodzą (źle włożona) → `mediaDetect` stoi z `ioMutex`; `SD_abortTransfer()` z pkt 1 tego nie usuwa | **poprawione 2026-12-29**: symbol `SDMMC_DATATIMEOUT=3000000U` w kompilatorze C (`.cproject`, Debug i Release). Na radiu: przed – `mediaDetect` stoi bez końca, po – wraca po ok. 8 s i gra. Zostaje: przy zegarze startowym 400 kHz limit trwa ok. 7,5 s i w tym czasie stoją taski o niższym priorytecie (menu); przy odczycie ok. 130 ms. Przed dodaniem ZAPISU na kartę sprawdzić, czy 130 ms wystarcza |
 | N5 | Śmieci / FLAC / WAV / AAC jako `.mp3`: pominięte bez logu, a niektóre grają szumem | do poprawy |
-| N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | do poprawy |
+| N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | **poprawione 2026-12-29**: `radioMenuAudioSd_ReturnInit()` wysyła BT OFF zamiast pytania o stan. Na radiu: BT włączony na siłę → SD milczy, po utracie łącza tylko w STM32 SD samo gra; w trakcie grania OFF nic nie przerywa |
 | N7 | Dwa znaczniki ID3 pod rząd, drugi z dużą okładką → plik pominięty | do poprawy |
-| N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | zostaje (rzadkie) |
+| N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | zostaje (użytkownik 2026-12-29) – `KONTEKST_ZNANE_BUGI.md` MP3-1 |
 
 **Pierwszy przegląd (dwóch agentów, tylko czytanie); drugi przegląd potwierdził punkty 1–5:**
 **Wycieki: nie znaleziono.** Sterta, taski, semafory, mutexy i pliki są zwalniane na każdej ścieżce, także przy błędach; po `delete` odtwarzacza żaden task ani przerwanie go nie używa. Do potwierdzenia pomiarem (9.10 D14).
@@ -473,7 +473,7 @@ Zostało z użytkownikiem: część E i F.
    - Skutek uboczny: dziś SD → BT → SD z TĄ SAMĄ kartą gra ostatni plik od początku tylko dzięki temu błędowi. Po poprawce, do czasu wznowienia, zagra pierwszy plik → najlepiej zrobić razem ze wznowieniem.
 3. **Wyjście z SD może trwać dłużej niż ok. 1 s** na karcie z tysiącami plików: `stopTasks()` czeka, aż `walkAudioFiles()` skończy szukanie, a pętla nie sprawdza polecenia stop.
 4. **`SD_read()` odpytuje kartę w pętli bez oddawania procesora** (do 1 s, task odczytu +2) → po wyjęciu karty stoją wtedy taski o niższym priorytecie. Poprawka: `osDelay(1)` w pętlach.
-5. **Mało prawdopodobne:** gdy nie powstanie `fileRead`, a powstanie `audioDecode`, `stopTasks()` może czekać bez końca. Tworzyć `audioDecode` tylko po udanym `fileRead`.
+5. **POPRAWIONE 2026-12-29:** `audioDecode` powstaje tylko po udanym `fileRead` (inaczej `stopTasks()` mógł czekać bez końca). Kompiluje się; braku pamięci na radiu nie wymuszano.
 
 **Zbędne i zdublowane:**
 - Parametr `pFileSize` w `startFileReading()` i lokalne `fileSize` (`seekFile()`, `skipId3Tag()`, `playFile()`) – ta sama wartość jest w `fileData.fileSize`.

@@ -97,7 +97,8 @@ audioFilesPlayer::audioFilesPlayer(audioFilesMedia *pMedia, fatfsMedia *pStorage
 	if (xTaskCreate([](void *pPlayer) { static_cast<audioFilesPlayer*>(pPlayer)->fileReadTask(); }, "fileRead", 5*128, this, tskIDLE_PRIORITY + 2, NULL) == pdPASS) {
 		this->workingVariables.createdTaskCount++;
 	}
-	if (xTaskCreate([](void *pPlayer) { static_cast<audioFilesPlayer*>(pPlayer)->audioDecodeTask(); }, "audioDecode", 48*128, this, tskIDLE_PRIORITY + 1, NULL) == pdPASS) {	//24 KB: minimp3 potrzebuje ok. 17,5 KB
+	if ((this->workingVariables.createdTaskCount > 0)	//bez fileRead audioDecode czekałby na dane bez końca
+			&& (xTaskCreate([](void *pPlayer) { static_cast<audioFilesPlayer*>(pPlayer)->audioDecodeTask(); }, "audioDecode", 48*128, this, tskIDLE_PRIORITY + 1, NULL) == pdPASS)) {	//24 KB: minimp3 potrzebuje ok. 17,5 KB
 		this->workingVariables.createdTaskCount++;
 	}
 }

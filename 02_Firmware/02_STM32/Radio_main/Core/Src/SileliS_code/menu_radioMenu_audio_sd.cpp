@@ -10,7 +10,7 @@
 #include <SileliS_code/device_ledsController.h>
 #include <SileliS_code/menu_radioMenu.h>	//radioMenu (context) - bindowanie klawiszy w ReturnInit
 #include <SileliS_code/comunication_esp32i2cComunicationDriver.h>	//parserFunction::led3RefreshToRadioMenu() - led3 wg stanu po ReturnInit
-#include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::getAllStates() - stan pinów I2S ESP32
+#include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::setDeviceOnOff() - ESP32 oddaje szynę I2S
 #include <SileliS_code/comunication_i2cEngine.h>	//pi2cMaster->getTransmitQueue() - kolejka TX do ESP32
 #include <SileliS_code/device_audioFilesPlayer.h>	//audioFilesPlayer - odtwarzacz, I2S STM32
 #include <new>	//std::nothrow
@@ -54,9 +54,9 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 	radioMenu *menu = (radioMenu*) context;	//context: radioMenu* (myList::execCurrent*)
 	assert(menu);
 	pPrintf->feedPrintf("SD ReturnInit");
-	//pytanie o stan pinów I2S ESP32 (wspólna szyna I2S -> DAC): odpowiedź asynchronicznie w radioStruct.audioDevices.bluetooth.highZstateState;
-	//obiekt chwilowy - poza menu BT pEsp32BtControl nie istnieje. ReturnInit wykonuje się też po link UP, więc pytanie zgubione przy łączu DOWN jest ponawiane
-	esp32BtControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue()).getAllStates();
+	//BT Off (wspólna szyna I2S -> DAC): zwykle już wyłączony, ale Off z wyjścia z menu BT mógł zginąć przy łączu DOWN. ESP32 zawsze odsyła stan pinów, asynchronicznie w radioStruct.audioDevices.bluetooth.highZstateState;
+	//obiekt chwilowy - poza menu BT pEsp32BtControl nie istnieje. ReturnInit wykonuje się też po link UP, więc komenda zgubiona przy łączu DOWN jest ponawiana
+	esp32BtControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue()).setDeviceOnOff(BT_AUDIO_DEVICE_OFF);
 	//I2S STM32 włącza sam odtwarzacz (audioDecodeTask), gdy ESP32 potwierdzi high-Z i karta ma pliki
 	if (pAudioFilesPlayer != nullptr) {
 		fatfsMedia::getDevice(fatfsMedia::MEDIA_SD)->wakePlayer();	//ReturnInit wykonuje się też po link UP - niech spróbuje od nowa
