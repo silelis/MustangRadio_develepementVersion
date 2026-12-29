@@ -35,7 +35,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 - **Kolejność dalej:**
   1. testy 9.10 i poprawki → I-Cache → D-Cache (włącza użytkownik w CubeMX);
   2. przegląd led3 i wznowienie SD → BT → SD (można pisać bez radia);
-  3. analiza wyścigów i wycieków pamięci: przegląd kodu 2026-12-29 (wyniki w 9.11, gdy coś znaleziono), pomiar wolnej sterty w 9.10;
+  3. analiza wyścigów i wycieków pamięci: przegląd kodu zrobiony 2026-12-29, wyniki i poprawki do zrobienia w 9.11; pomiar wolnej sterty w 9.10;
   4. wspólne menu SD / USB i granie z USB; dopiero potem następne kodeki.
 - **Menu USB (użytkownik 2026-12-29):** `menu_radioMenu_audio_usb.cpp` NIE rozwijać. Po dokończeniu `menu_radioMenu_audio_sd.cpp` zrobić jeden wspólny plik `menu_radioMenu_audio_sd_usb.h/.cpp`, z warunkowym wyborem danych zależnie od nośnika (kolor led1, `pStorage[]`, enum, tekst logów). Wejście do USB zeruje dziś `isPlayError` i `audioPlayRandom` w `radioMenuAudioUsb_Init()` – przejmie to konstruktor odtwarzacza.
 - **Formaty tylko w dekoderze (użytkownik 2026-12-29):** `audioFilesPlayer` nie zna formatów. Nowy kodek zmienia tylko `device_audioFilesPlayer_decoderSwitch.h/.cpp` (biblioteka, `extension[]`, `audioFormat_t`, `getFormatInfo()`, `detectFormat()`, `createDecoder()`) i dodaje własne `device_audioFilesPlayer_<kodek>.h/.cpp`. Klasa bazowa: `audioFilesPlayerDecoderSwitch`. Wyjątek: formaty nieczytane po kolei (M4A – tabele na końcu pliku, MOD / SID – cały plik w RAM) wymagają rozszerzenia wspólnego interfejsu.
@@ -182,7 +182,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `ENABLE_SCRATCH_BUFFER` (sekcja `enableScratchBuffer`) – IDMA SDMMC wymaga wyrównanych adresów, bufory FatFs nie muszą być wyrównane. USB ma to już w `usbh_diskio.c` (`scratch`).
-  - Przerwanie odczytu po wyjęciu karty: `HAL_SD_Abort` → `BSP_SD_AbortCallback` (sekcja `ErrorAbortCallbacks`) → `RW_ABORT_MSG` do `SDQueueID` – do sprawdzenia.
+  - Przerwanie odczytu po wyjęciu karty – 9.11 pkt 1.
 
 ### 9.5 Formaty – życzenie użytkownika (2026-12-21): MP3, AAC, WAV + MP4/M4A, OGG, FLAC
 - **MP4 / M4A – to NIE tylko lekka zmiana w AAC:** MP4 to kontener. Audio AAC jest w środku jako surowe ramki (bez nagłówków ADTS), położenie ramek opisują tabele w atomie `moov` (`stsd` – parametry, `stsz` – rozmiary ramek, `stco`/`co64` – offsety bloków, `stts` – czas → przewijanie). `moov` bywa na KOŃCU pliku → potrzebny `f_lseek` i odczyt tabel (duże pliki – tabele czytać porcjami, nie całe do RAM).
@@ -405,6 +405,8 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 **E. Z użytkownikiem (ręce)**
 - Fizyczne klawisze BUT2 / BUT3 / BUT4 krótko i długo (droga ESP32 → I2C → menu, powtarzanie co 750 ms), BUT1 i BUT5 nic nie robią.
 - Wyjmowanie karty wg tabeli 9.9, w tym w trakcie skanu, pauzy, przewijania i testu CRC32 (`TEST CRC32: ERROR`). Klawisz w trakcie CRC32 też daje `ERROR 0` – to nie błąd karty.
+- **Wyjęcie karty w trakcie testu CRC32 albo skanu i ponowne włożenie, 20 razy** (9.11 pkt 1). Gdy radio stanie: sprawdzić debuggerem, czy task `mediaDetect` stoi w `SD_SendSDStatus()` / `SD_FindSCR()`.
+- SD → BT → wymiana karty → SD: ma zagrać pierwszy plik nowej karty (9.11 pkt 2).
 - SD → BT → SD oraz power off w środku utworu: piny I2S w high-Z, bez śmieci na szynie.
 - Led3: brak karty, skan, bez plików audio, same uszkodzone, gotowa po kolei / losowo; dobrać odcień `COLOR_GREEN_DARK`.
 
@@ -413,3 +415,25 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 - Pstryknięcia: pauza, zmiana pliku, przewijanie, zmiana częstotliwości, wyjście z SD. Czy skok 3 s jest wygodny.
 
 **Po testach:** wyniki D1–D17 dopisać tutaj (data, wynik, liczby). Gdy sumy CRC32 zgadzają się na SD i na USB – usunąć cały kod testu (`TEST_FILE_CRC32`, `logFileCrc32()`), z Debug i Release. Pomiar dekodowania zostaje tylko w Debug, do sprawdzenia wszystkich kodeków.
+
+### 9.11 Przegląd kodu odtwarzacza (2026-12-29, dwóch agentów, tylko czytanie; NIC z tego nie jest poprawione)
+**Wycieki: nie znaleziono.** Sterta, taski, semafory, mutexy i pliki są zwalniane na każdej ścieżce, także przy błędach; po `delete` odtwarzacza żaden task ani przerwanie go nie używa. Do potwierdzenia pomiarem (9.10 D14).
+
+**Do poprawy – każda zmiana osobny diff i akceptacja:**
+1. **WAŻNE – niedokończony odczyt karty nie jest przerywany.** Potwierdzone w kodzie: `SD_read()` (`FATFS/Target/sd_diskio.c`) po 1 s zwraca błąd, ale nie zatrzymuje SDMMC ani jego DMA; limit czasu w HAL jest prawie nieskończony (`SDMMC_DATATIMEOUT`), a `HAL_SD_Init()` po ponownym włożeniu karty nie resetuje układu. Przypuszczenie (do testu na radiu): po wyjęciu karty w trakcie odczytu i włożeniu ponownie `mediaDetectTask` może stanąć z zajętym `ioMutex` i radio wygląda na zawieszone. Możliwa też spóźniona wiadomość w `SDQueueID`.
+   - Poprawka: po przekroczeniu czasu i przed `BSP_SD_Init()` w `sdCardMedia::isMediaPresent()` wyłączyć przerwania i DMA SDMMC, zresetować układ (stan HAL = `RESET`), opróżnić `SDQueueID`. Samo `HAL_SD_Abort()` nie wystarczy: bez karty czeka z tym samym limitem.
+2. **Błąd – zły plik po wymianie karty.** `nowPlaying.dirIdx` / `fileIdx` nie są zerowane w konstruktorze `audioFilesPlayer`. SD → BT → wymiana karty → SD: numer pliku ze starej karty na nowej karcie (ma być pierwszy plik). Poprawka: zerować w konstruktorze, przed utworzeniem tasków.
+   - Skutek uboczny: dziś SD → BT → SD z TĄ SAMĄ kartą gra ostatni plik od początku tylko dzięki temu błędowi. Po poprawce, do czasu wznowienia, zagra pierwszy plik → najlepiej zrobić razem ze wznowieniem.
+3. **Wyjście z SD może trwać dłużej niż ok. 1 s** na karcie z tysiącami plików: `stopTasks()` czeka, aż `walkAudioFiles()` skończy szukanie, a pętla nie sprawdza polecenia stop.
+4. **`SD_read()` odpytuje kartę w pętli bez oddawania procesora** (do 1 s, task odczytu +2) → po wyjęciu karty stoją wtedy taski o niższym priorytecie. Poprawka: `osDelay(1)` w pętlach.
+5. **Mało prawdopodobne:** gdy nie powstanie `fileRead`, a powstanie `audioDecode`, `stopTasks()` może czekać bez końca. Tworzyć `audioDecode` tylko po udanym `fileRead`.
+
+**Zbędne i zdublowane:**
+- Parametr `pFileSize` w `startFileReading()` i lokalne `fileSize` (`seekFile()`, `skipId3Tag()`, `playFile()`, `logFileCrc32()`) – ta sama wartość jest w `fileData.fileSize`.
+- Parametr `pPath` w `playFile()`, `skipId3Tag()`, `logFileCrc32()` – zawsze `nowPlaying.filePath`.
+- Nieużywane: `fatfsMedia::getState()`, `getLastIoError()`, `CircularBuffer::getHalfSize()`, stan `MEDIA_STATE_REMOVED` (warunki w SD i USB nigdy nie są prawdziwe; usunąć przy łączeniu menu SD / USB).
+- `countFilesInDir()`: wyniku `FRESULT` nikt nie sprawdza → zwracać od razu liczbę plików.
+- `stm32I2sPinsState` i `audioPlayRandom` bez `volatile`, a zapisuje i czyta je inny task (błędu dziś nie widać).
+- Powtórzony kod: `COMMAND_FFORWARD` / `COMMAND_FREWIND` w `decodeFile()` (łączyć dopiero po testach na radiu), zamiana nośnika na enum urządzenia przy zgłoszeniu led3 (`refreshLed3()`, `mediaScanTask`).
+
+Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może przepaść (`command` zerowane po wyborze pliku, żeby nie przeskoczyć o dwa).
