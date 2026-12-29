@@ -535,16 +535,19 @@ void audioFilesPlayer::fileReadTask(void) {
 void audioFilesPlayer::audioDecodeTask(void) {
 	uint16_t failedFiles = 0;	//ile plików z rzędu nie dało się zagrać
 	playerCommand_t fileCommand = COMMAND_NEXT_FILE;	//jak wybrano bieżący plik; osobno od workingVariables.command, żeby nie skasować naciśniętego klawisza
+	const auto startNewMedia = [&]() {	//karta wyjęta: następna gra od razu i od pierwszego pliku
+		this->pMedia->nowPlaying.dirIdx = 0;
+		this->pMedia->nowPlaying.fileIdx = 0;
+		failedFiles = 0;
+		fileCommand = COMMAND_NEXT_FILE;
+		this->setPlayError(false);
+		this->workingVariables.isPaused = false;
+		this->workingVariables.command = COMMAND_NONE;
+	};
 	while (!this->workingVariables.stopRequest) {
 		if (!this->isMediaReady()) {
 			this->i2sOff();	//karta wyjęta - szyna wolna; gdy już wolna, nic nie robi
-			this->pMedia->nowPlaying.dirIdx = 0;
-			this->pMedia->nowPlaying.fileIdx = 0;
-			failedFiles = 0;
-			fileCommand = COMMAND_NEXT_FILE;
-			this->setPlayError(false);
-			this->workingVariables.isPaused = false;	//nowa karta gra od razu
-			this->workingVariables.command = COMMAND_NONE;	//i od pierwszego pliku
+			startNewMedia();
 			this->pStorageDevice->waitForWake();
 			continue;
 		}
@@ -561,7 +564,12 @@ void audioFilesPlayer::audioDecodeTask(void) {
 			this->pStorageDevice->waitForWake();
 			continue;
 		}
-		switch (this->playFile(this->pMedia->nowPlaying.filePath)) {
+		const playResult_t playResult = this->playFile(this->pMedia->nowPlaying.filePath);
+		if (this->pStorageDevice->isMediaChanged()) {	//szybka wymiana: karta wróciła, zanim skończył się zapas danych w fileBuffer
+			startNewMedia();
+			continue;
+		}
+		switch (playResult) {
 		case PLAY_FILE_END:
 			failedFiles = 0;
 			fileCommand = (this->workingVariables.command == COMMAND_PREVIOUS_FILE) ? COMMAND_PREVIOUS_FILE : COMMAND_NEXT_FILE;	//zwykły koniec = następny

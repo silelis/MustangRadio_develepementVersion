@@ -69,6 +69,8 @@ public:
 																	//FR_OK i *pBytesRead < size = koniec pliku
 	FRESULT seekFile(uint64_t offset);
 	void closeFile(void);
+	bool isMediaChanged(void) const { return workingVariables.changeId != workingVariables.fileChangeId; }
+																	//true = od otwarcia ostatniego pliku nośnik wyjęto (mógł już wrócić inny)
 	void saveResumePoint(const resumePoint_t &point);				//skąd wznowić granie z tego nośnika; numer seryjny bez zmian
 
 protected:

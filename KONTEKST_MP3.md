@@ -461,6 +461,7 @@ Zostało z użytkownikiem: część E i F.
 | N5 | Śmieci / FLAC / WAV / AAC jako `.mp3`: pominięte bez logu, a niektóre grają szumem | **poprawione 2026-12-29**: `detectFormat()` odrzuca RIFF / fLaC / OggS / ftyp / ADTS, a plik bez ani jednej ramki ma log `no playable frame, file skipped`. Na radiu: `aac_jako`, `flac_jako`, `wav_jako`, śmieci, tekst i pusty pominięte z logiem, ucięty gra. Skutek uboczny: MP3 zapakowane w WAV (RIFF) też jest odrzucane |
 | N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | **poprawione 2026-12-29**: `radioMenuAudioSd_ReturnInit()` wysyła BT OFF zamiast pytania o stan. Na radiu: BT włączony na siłę → SD milczy, po utracie łącza tylko w STM32 SD samo gra; w trakcie grania OFF nic nie przerywa |
 | N7 | Dwa znaczniki ID3 pod rząd, drugi z dużą okładką → plik pominięty | **poprawione 2026-12-29** (`skipId3Tag()` w pętli); na radiu znaczniki wstrzyknięte debuggerem (40 010 B i 110 B) ominięte co do bajtu, plik gra |
+| N9 | Karta wyjęta i włożona szybciej, niż skończył się zapas w `fileBuffer` (ok. 1 s, przy 64 kbit/s do 4 s) → odtwarzacz uznawał plik za zły i grał następny numer, może z innej karty | **poprawione 2026-12-29** (`fatfsMedia::isMediaChanged()` po każdym pliku); na radiu po takiej wymianie gra pierwszy plik |
 | N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | zostaje (użytkownik 2026-12-29) – `KONTEKST_ZNANE_BUGI.md` MP3-1 |
 
 **Pierwszy przegląd (dwóch agentów, tylko czytanie); drugi przegląd potwierdził punkty 1–5:**
