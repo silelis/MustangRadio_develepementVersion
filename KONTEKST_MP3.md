@@ -23,6 +23,18 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
+#### PLAN DZIAŁAŃ W DOMU (użytkownik 2026-12-29) – od tego zacząć
+1. **Przed testami:** `git pull` na `praca_nad_usb`; decyzja użytkownika o diffie `SD_abortTransfer()` (9.11 pkt 1, na razie NIE ma go w kodzie); kompilacja Debug.
+2. **Karta SD w PC – raz, od razu dla MP3 i przyszłych kodeków:** kopia zawartości na dysk, sprawdzenie, co już jest w `Formaty/`, dogranie `Testy/` dla MP3 (9.10 B) i `Testy/<format>/` dla następnych kodeków (9.12 C), lista CRC32. Plików użytkownika nie kasować. Skan liczy dziś tylko `.mp3`, więc pliki innych formatów nie przeszkadzają. Zestawy specjalne (bez audio, same uszkodzone, tysiące plików) – później, osobno.
+3. **Użytkownik wkłada kartę do radia** i podłącza ST-LINK, COM, głośniki, mikrofon.
+4. **Równolegle, bez czekania na siebie:**
+   - Claude: testy radia D1–D17 (9.10);
+   - agenci, bez dotykania radia, portów i repo: próby kodeków na PC (9.12 G) oraz szukanie błędów i wycieków tylko w kodzie zmienionym od przeglądu 2026-12-29 (9.11 – całość była już sprawdzona).
+5. **Poprawki** z testów i od agentów zebrać razem: jedna poprawka = diff → akceptacja → kompilacja → powtórka testu, którego dotyczy. W trakcie serii testów kodu nie zmieniać, żeby wyniki dotyczyły jednej wersji.
+6. **Z użytkownikiem:** 9.10 E (klawisze, wyjmowanie karty), na końcu F (słuch).
+7. **Domknięcie MP3:** wznowienie SD → BT → SD razem z 9.11 pkt 2, przegląd led3, I-Cache / D-Cache, powtórka D2, D3, D13.
+8. **Dopiero potem kodeki** wg 9.12, jeden naraz, zaczynając od WAV.
+
 #### Stan i kolejność prac (decyzja użytkownika 2026-12-23)
 - **Klawisze SD: wszystkie w kodzie.** Następne: testy na sprzęcie wg 9.10 (w domu: debugger, porty COM, głośniki, mikrofon), przegląd led3, wznowienie SD → BT → SD.
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
