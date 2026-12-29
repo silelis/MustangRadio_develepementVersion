@@ -11,6 +11,7 @@
 #include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>
 #include <SileliS_code/device_audioFilesPlayer_mp3.h>
 #include <assert.h>
+#include <string.h>	//memcmp
 #include <new>		//std::nothrow
 
 /********************************************************************
@@ -18,6 +19,7 @@
  *
  * MP3: szuka początku ramki - 11 jedynek i niezerowe pole warstwy (zero
  * ma AAC). Zgodność następnych ramek sprawdza już sam dekoder.
+ * Inny znany format (po pierwszych bajtach) odrzuca od razu.
  *
  * PO CO: rozszerzenie nazwy może kłamać, dlatego decydują dane. Nowy
  * kodek = nowe rozpoznanie tutaj.
@@ -30,6 +32,10 @@
  * @return [audioFormat_t] format; AUDIO_FORMAT_UNKNOWN - nie do zagrania
  *******************************************************************/
 audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::detectFormat(const uint8_t *pData, size_t size) {
+	if ((size >= 8) && ((memcmp(pData, "RIFF", 4) == 0) || (memcmp(pData, "fLaC", 4) == 0) || (memcmp(pData, "OggS", 4) == 0) || (memcmp(&pData[4], "ftyp", 4) == 0)
+			|| ((pData[0] == 0xFF) && ((pData[1] & 0xF6) == 0xF0)))) {	//WAV, FLAC, OGG, MP4, AAC (ADTS): bajty podobne do ramki MP3 są w nich przypadkiem i grałyby szumem
+		return AUDIO_FORMAT_UNKNOWN;
+	}
 	for (size_t i = 0; (i + 1) < size; i++) {
 		if ((pData[i] == 0xFF) && ((pData[i + 1] & 0xE0) == 0xE0) && ((pData[i + 1] & 0x06) != 0)) {
 			return AUDIO_FORMAT_MP3;

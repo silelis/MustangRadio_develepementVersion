@@ -439,7 +439,7 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 | D7 | OK: pauza 5 s i 5 min, pozycja stoi, gra dalej |
 | D8, D9 | OK pozycja (także w pauzie, VBR, losowo); dźwięk po skoku był uszkodzony, poprawione – 9.11 N1 |
 | D10 | OK: 98 zmian, bez powtórki pod rząd, wszystkie 15 katalogów |
-| D11 | OK w obie strony, nośnik nie w `ERROR`; część plików pomijana bez logu (9.11 N5) |
+| D11 | OK w obie strony, nośnik nie w `ERROR`; część plików była pomijana bez logu, poprawione (9.11 N5) |
 | D12 | OK: 204 szybkie polecenia |
 | D13 | niewykonane (1 h na poprawionej wersji); dotąd 0 `underruns` |
 | D14 | sterta FreeRTOS 73928 / minimum 72408 B, stała; newlib nie rośnie; przejścia SD ↔ BT niesprawdzone |
@@ -458,7 +458,7 @@ Zostało z użytkownikiem: część E i F.
 | N2 | Katalog z nazwą spoza strony kodowej FatFs („Święta”) → `f_opendir` daje błąd 5 / 6 i cała karta w `ERROR` | **poprawione 2026-12-29** (`walkAudioFiles()` pomija taki katalog); na radiu błąd wstrzyknięty debuggerem: 14 katalogów, 33 pliki, gra dalej; z prawdziwym katalogiem do sprawdzenia, gdy karta będzie w PC |
 | N3 | Pliki z polskimi nazwami: `ERROR 4`; `_CODE_PAGE` 850 → 852 | **poprawione 2026-12-29** w `ffconf.h`; na radiu plik gra i ma pełną nazwę. **Użytkownik: ustawić w CubeMX FATFS → Code Page → Latin 2 (852)**, inaczej generowanie przywróci 850. Zostaje: polskie litery razem ze znakiem spoza 852 (np. długi myślnik) |
 | N4 | `SDMMC_DATATIMEOUT` w HAL = 0xFFFFFFFF: karta odpowiada, a dane nie przychodzą (źle włożona) → `mediaDetect` stoi z `ioMutex`; `SD_abortTransfer()` z pkt 1 tego nie usuwa | **poprawione 2026-12-29**: symbol `SDMMC_DATATIMEOUT=3000000U` w kompilatorze C (`.cproject`, Debug i Release). Na radiu: przed – `mediaDetect` stoi bez końca, po – wraca po ok. 8 s i gra. Zostaje: przy zegarze startowym 400 kHz limit trwa ok. 7,5 s i w tym czasie stoją taski o niższym priorytecie (menu); przy odczycie ok. 130 ms. Przed dodaniem ZAPISU na kartę sprawdzić, czy 130 ms wystarcza |
-| N5 | Śmieci / FLAC / WAV / AAC jako `.mp3`: pominięte bez logu, a niektóre grają szumem | do poprawy |
+| N5 | Śmieci / FLAC / WAV / AAC jako `.mp3`: pominięte bez logu, a niektóre grają szumem | **poprawione 2026-12-29**: `detectFormat()` odrzuca RIFF / fLaC / OggS / ftyp / ADTS, a plik bez ani jednej ramki ma log `no playable frame, file skipped`. Na radiu: `aac_jako`, `flac_jako`, `wav_jako`, śmieci, tekst i pusty pominięte z logiem, ucięty gra. Skutek uboczny: MP3 zapakowane w WAV (RIFF) też jest odrzucane |
 | N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | **poprawione 2026-12-29**: `radioMenuAudioSd_ReturnInit()` wysyła BT OFF zamiast pytania o stan. Na radiu: BT włączony na siłę → SD milczy, po utracie łącza tylko w STM32 SD samo gra; w trakcie grania OFF nic nie przerywa |
 | N7 | Dwa znaczniki ID3 pod rząd, drugi z dużą okładką → plik pominięty | do poprawy |
 | N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | zostaje (użytkownik 2026-12-29) – `KONTEKST_ZNANE_BUGI.md` MP3-1 |

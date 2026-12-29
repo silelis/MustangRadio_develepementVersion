@@ -1450,7 +1450,13 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	if (this->workingVariables.stopRequest) {
 		return PLAY_STOPPED;
 	}
-	if ((now.frameCount == 0) || !this->playI2sHalf(true)) {
+	if (now.frameCount == 0) {
+		if (this->workingVariables.fileReadResult == FR_OK) {	//błąd odczytu loguje playFile()
+			pPrintf->feedPrintf("%s no playable frame, file skipped: %s", TAG, now.filePath);
+		}
+		return PLAY_FILE_FAILED;
+	}
+	if (!this->playI2sHalf(true)) {
 		return PLAY_FILE_FAILED;
 	}
 	pPrintf->feedPrintf("%s %s: end, frames %lu, underruns %lu, free stack %u B", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(now.format).name, (unsigned long) now.frameCount, (unsigned long) now.underrunCount,
