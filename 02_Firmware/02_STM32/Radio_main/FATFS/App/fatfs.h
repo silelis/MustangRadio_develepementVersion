@@ -29,11 +29,6 @@
 #include "usbh_diskio.h" /* defines USBH_Driver as external */
 
 /* USER CODE BEGIN Includes */
-#include "hwConfigFile.h"	//DMA_NOCACHE
-//Systemy plików; BEZ CACHE: DMA karty SD / USB pisze sektory do bufora w tych obiektach - z cache FatFs mógłby czytać stary katalog albo tablicę FAT.
-//Te deklaracje przenoszą zmienne z fatfs.c, którego CubeMX nie pozwala edytować. Nie są zerowane przy starcie - przygotowuje je f_mount().
-DMA_NOCACHE extern FATFS SDFatFS;
-DMA_NOCACHE extern FATFS USBHFatFS;
 
 /* USER CODE END Includes */
 

@@ -12,12 +12,12 @@
 #include <string.h>
 #include <strings.h>	//strcasecmp
 
-extern "C" ApplicationTypeDef Appli_state;	//usb_host.c - stan hosta USB (ustawiany w USBH_UserProcess, task USB); brak deklaracji w usb_host.h
-extern SD_HandleTypeDef hsd1;	//sdmmc.c - uchwyt karty SD (kasowanie zapamiętanego błędu HAL)
-extern USBH_HandleTypeDef hUsbHostHS;	//usb_host.c - uchwyt hosta USB (task USB: pole thread)
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośnika (pStorage[])
 
 fatfsMedia *fatfsMedia::pDevices[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };
+//Systemy plików; BEZ CACHE: DMA karty SD / USB pisze sektory do bufora w FATFS - z cache FatFs mógłby czytać stary katalog albo tablicę FAT.
+//Zamiast SDFatFS / USBHFatFS z fatfs.c (CubeMX). Nie są zerowane przy starcie - przygotowuje je f_mount().
+DMA_NOCACHE static FATFS fileSystemMemory[fatfsMedia::MEDIA_COUNT];
 //Obiekty plików; BEZ CACHE: DMA pisze sektory do bufora w FIL - z cache f_read() mógłby oddać stary fragment pliku.
 //Osobno, bo reszta fatfsMedia jest w zwykłym RAM, z cache. Nie są zerowane przy starcie - przygotowuje je f_open(), a przed otwarciem chroni isFileOpen.
 DMA_NOCACHE static FIL audioFileMemory[fatfsMedia::MEDIA_COUNT];
@@ -30,7 +30,6 @@ DMA_NOCACHE static FIL audioFileMemory[fatfsMedia::MEDIA_COUNT];
  * 			radioStruct.audioDevices.mp3Player.pStorage[]
  * @param  [name] [const char*] nazwa do logów ("USB" / "SD"),
  * 			literał (wskaźnik zapamiętywany, nie kopia)
- * @param  [pFileSystem] [FATFS*] obiekt FatFs nośnika (fatfs.c)
  * @param  [pDrivePath] [const char*] ścieżka dysku (fatfs.c)
  *
  * @return NONE
@@ -39,8 +38,8 @@ DMA_NOCACHE static FIL audioFileMemory[fatfsMedia::MEDIA_COUNT];
  * 			radioStruct tylko odczyt. Obiekty static w initTaskFunctions()
  * 			- radioStruct (globalny) istnieje już przy wywołaniu.
  *******************************************************************/
-fatfsMedia::fatfsMedia(mediaSource_t source, const char *name, FATFS *pFileSystem, const char *pDrivePath) :
-		audioFile(audioFileMemory[source]), source(source), name(name), pFileSystem(pFileSystem), pDrivePath(pDrivePath) {
+fatfsMedia::fatfsMedia(mediaSource_t source, const char *name, const char *pDrivePath) :
+		audioFile(audioFileMemory[source]), source(source), name(name), pFileSystem(&fileSystemMemory[source]), pDrivePath(pDrivePath) {
 	ioMutex = xSemaphoreCreateMutex();
 	assert(ioMutex != nullptr);
 	walkMutex = xSemaphoreCreateMutex();
@@ -652,132 +651,3 @@ void fatfsMedia::clearData(void) {
  *
  * @note   Dowolny task (tylko odczyt).
  *******************************************************************/
-
-/********************************************************************
- * @brief  Konstruktor nośnika USB (pendrive, USB Host MSC)
- *
- * @param  NONE
- *
- * @return NONE
- *
- * @note   Obiekt static w initTaskFunctions() - jeden na radio.
- *******************************************************************/
-usbMedia::usbMedia(void) :
-		fatfsMedia(MEDIA_USB, "USB", &USBHFatFS, USBHPath) {
-}
-
-/********************************************************************
- * @brief  Obecność pendrive'a
- *
- * @param  NONE
- *
- * @return [bool]
- * @retval [true] Appli_state == APPLICATION_READY (pendrive
- * 			wyenumerowany, klasa MSC gotowa do montowania)
- * @retval [false] brak urządzenia albo enumeracja w toku
- *
- * @note   Appli_state ustawia USBH_UserProcess (usb_host.c, task USB);
- * 			tu tylko odczyt. Bez eliminacji drgań - stos USB sam
- * 			obsługuje podłączanie / odłączanie.
- *******************************************************************/
-bool usbMedia::isMediaPresent(void) {
-	return (Appli_state == APPLICATION_READY);
-}
-
-/********************************************************************
- * @brief  Zajęcie pendrive'a przed FatFs + wstrzymanie taska USB Host
- *
- * PO CO: po wyjęciu pendrive'a task USB zwalnia dane klasy MSC i zeruje
- * pActiveClass, a biblioteka ST używa ich bez sprawdzenia. Gdyby zrobił to
- * w trakcie odczytu - HardFault / uszkodzona sterta. Wstrzymany zrobi to
- * po unlockIo(). Odczyt go nie potrzebuje (działa na przerwaniach USB);
- * wyjęcie kończy odczyt błędem (is_connected = 0 z przerwania).
- *
- * @param  NONE
- *
- * @return [bool]
- * @retval [true] pendrive gotowy, zajęty - po FatFs unlockIo()
- * @retval [false] pendrive wyjęty / niegotowy
- *
- * @note   Wołać z taska o priorytecie niższym niż task USB
- * 			(USBH_PROCESS_PRIO) - wtedy zatrzymujemy go tylko, gdy czeka.
- *******************************************************************/
-bool usbMedia::lockIo(void) {
-	if ((Appli_state != APPLICATION_READY) || !fatfsMedia::lockIo()) {
-		return false;
-	}
-	vTaskSuspend((TaskHandle_t) hUsbHostHS.thread);
-	if ((hUsbHostHS.gState == HOST_CLASS) && (hUsbHostHS.pActiveClass != nullptr)
-			&& (hUsbHostHS.pActiveClass->pData != nullptr) && hUsbHostHS.device.is_connected) {
-		return true;
-	}
-	unlockIo();
-	return false;
-}
-
-/********************************************************************
- * @brief  Wznowienie taska USB Host i zwolnienie pendrive'a
- *
- * @param  NONE
- *
- * @return NONE
- *
- * @note   Z tego samego taska co lockIo().
- *******************************************************************/
-void usbMedia::unlockIo(void) {
-	vTaskResume((TaskHandle_t) hUsbHostHS.thread);
-	fatfsMedia::unlockIo();
-}
-
-/********************************************************************
- * @brief  Konstruktor nośnika SD (karta microSD, SDMMC1)
- *
- * @param  NONE
- *
- * @return NONE
- *
- * @note   Obiekt static w initTaskFunctions() - jeden na radio.
- *******************************************************************/
-sdCardMedia::sdCardMedia(void) :
-		fatfsMedia(MEDIA_SD, "SD", &SDFatFS, SDPath) {
-}
-
-/********************************************************************
- * @brief  Obecność karty SD - komendy SD (bez pinu detekcji)
- *
- * Stan zmienia się dopiero po debounceSamples kolejnych jednakowych
- * wynikach próby (MEDIA_DETECT_DEBOUNCE_MS / MEDIA_DETECT_PERIOD_MS).
- *
- * @param  NONE
- *
- * @return [bool]
- * @retval [true] karta włożona (stan ustalony)
- * @retval [false] brak karty (stan ustalony)
- *
- * @note   Brak karty: BSP_SD_Init(), karta obecna: CMD13. Ma stan
- * 			(stablePresent, changeCounter) - wołać tylko z mediaDetectTask.
- * 			Karta zajęta (ioMutex - trwa odczyt): bez próby, poprzedni
- * 			wynik; wyjęcie wykryje błąd odczytu i następna próba.
- *******************************************************************/
-bool sdCardMedia::isMediaPresent(void) {
-	bool rawPresent;
-	if (xSemaphoreTake(ioMutex, 0) != pdTRUE) {
-		return stablePresent;
-	}
-	if (stablePresent) {
-		rawPresent = (BSP_SD_GetCardState() == SD_TRANSFER_OK);	//CMD13: brak odpowiedzi = karta wyjęta
-	} else {
-		hsd1.ErrorCode = HAL_SD_ERROR_NONE;	//HAL nie kasuje błędu po nieudanej próbie / wyjęciu karty i HAL_SD_Init() odrzuca wtedy także sprawną kartę
-		rawPresent = (BSP_SD_Init() == MSD_OK);	//próba inicjalizacji: brak odpowiedzi = brak karty
-	}
-	xSemaphoreGive(ioMutex);
-	if (rawPresent != stablePresent) {
-		if (++changeCounter >= debounceSamples) {
-			stablePresent = rawPresent;
-			changeCounter = 0;
-		}
-	} else {
-		changeCounter = 0;
-	}
-	return stablePresent;
-}

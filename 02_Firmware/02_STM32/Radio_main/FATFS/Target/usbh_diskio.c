@@ -17,6 +17,9 @@
   */
 /* USER CODE END Header */
 /* USER CODE BEGIN firstSection */
+#include "ff_gen_drv.h"
+#include "hwConfigFile.h"	//DMA_NOCACHE
+DMA_NOCACHE static DWORD scratch[_MAX_SS / 4];	//BEZ CACHE: pisze go DMA USB; przenosi zmienną, którą CubeMX definiuje niżej
 /* can be used to modify / undefine following code or add new definitions */
 /* USER CODE END firstSection */
 

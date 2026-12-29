@@ -29,6 +29,7 @@
 /* USER CODE END Includes */
 
 /* USER CODE BEGIN PV */
+DMA_NOCACHE extern USBH_HandleTypeDef hUsbHostHS;	//BEZ CACHE: DMA USB pisze tu opis pendrive'a; przenosi zmienną, którą CubeMX definiuje niżej
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE END PV */
@@ -68,6 +69,7 @@ static void USBH_UserProcess(USBH_HandleTypeDef *phost, uint8_t id);
 void MX_USB_HOST_Init(void)
 {
   /* USER CODE BEGIN USB_HOST_Init_PreTreatment */
+	memset(&hUsbHostHS, 0, sizeof(hUsbHostHS));	//RAM_DMA nie jest zerowany przy starcie, a USBH_Init() nie zeruje całości
 
   /* USER CODE END USB_HOST_Init_PreTreatment */
 

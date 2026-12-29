@@ -3,7 +3,7 @@
  *
  * Obsługa systemu plików FatFs na STM32 - nośniki USB (pendrive, USB Host MSC)
  * i karta SD (SDMMC). Konfiguracja FatFs / USB Host / SDMMC z CubeMX:
- * FATFS/App/fatfs.h (SDPath, USBHPath, SDFatFS, USBHFatFS), USB_HOST/App/usb_host.h.
+ * FATFS/App/fatfs.h (SDPath, USBHPath), USB_HOST/App/usb_host.h.
  */
 #ifndef INC_SILELIS_CODE_DEVICE_FATFS_H_
 #define INC_SILELIS_CODE_DEVICE_FATFS_H_
@@ -62,7 +62,7 @@ public:
 		bool isAudioReady(void) const { return (state == MEDIA_STATE_SCANNED) && (audioFiles.totalAudioFiles > 0); }	//true = nośnik przeskanowany i ma co najmniej 1 plik audio (opis: device_fatfs.cpp)
 	};
 
-	fatfsMedia(mediaSource_t source, const char *name, FATFS *pFileSystem, const char *pDrivePath);	//wpisuje &data do radioStruct.audioDevices.mp3Player.pStorage[source]
+	fatfsMedia(mediaSource_t source, const char *name, const char *pDrivePath);	//wpisuje &data do radioStruct.audioDevices.mp3Player.pStorage[source]
 	virtual ~fatfsMedia() = default;
 	static fatfsMedia *getDevice(mediaSource_t source);	//obiekt nośnika USB / SD; nullptr = jeszcze nieutworzony
 	virtual bool isMediaPresent(void) = 0;	//true = nośnik obecny (wołać tylko z mediaDetectTask - SD ma stan eliminacji drgań)
@@ -123,28 +123,9 @@ private:
 	uint32_t fileChangeId = 0;		//changeId nośnika, z którego otwarto plik
 	const mediaSource_t source;
 	const char *const name;			//do logów: "USB" / "SD"
-	FATFS *const pFileSystem;		//SDFatFS / USBHFatFS (fatfs.c)
+	FATFS *const pFileSystem;		//system plików nośnika; leży w fileSystemMemory (device_fatfs.cpp) - bez cache
 	const char *const pDrivePath;	//SDPath / USBHPath (fatfs.c), np. "0:/"
 	storageMedia data;
-};
-
-class usbMedia : public fatfsMedia {
-public:
-	usbMedia(void);
-	bool isMediaPresent(void) override;	//Appli_state == APPLICATION_READY (pendrive wyenumerowany, klasa MSC gotowa)
-	bool lockIo(void) override;			//+ wstrzymanie taska USB Host (nie zwolni danych MSC w trakcie odczytu)
-	void unlockIo(void) override;
-};
-
-class sdCardMedia : public fatfsMedia {
-public:
-	sdCardMedia(void);
-	bool isMediaPresent(void) override;	//komendy SD (BSP_SD_Init / CMD13), bez pinu detekcji + eliminacja drgań
-private:
-	static const uint8_t debounceSamples = MEDIA_DETECT_DEBOUNCE_MS / MEDIA_DETECT_PERIOD_MS;	//tyle kolejnych jednakowych odczytów zmienia stan (500 / 250 = 2)
-	static_assert(debounceSamples >= 1, "MEDIA_DETECT_DEBOUNCE_MS musi byc >= MEDIA_DETECT_PERIOD_MS");
-	bool stablePresent = false;
-	uint8_t changeCounter = 0;
 };
 
 #endif /* INC_SILELIS_CODE_DEVICE_FATFS_H_ */

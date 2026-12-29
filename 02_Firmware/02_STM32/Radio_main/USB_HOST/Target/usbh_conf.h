@@ -35,6 +35,9 @@
 #include "stm32h7xx_hal.h"
 
 /* USER CODE BEGIN INCLUDE */
+#ifndef __cplusplus	//w C++ byłoby kółko: device_usb.h -> device_fatfs.h -> biblioteka USB -> ten plik
+#include "SileliS_code/device_usb.h"	//pamięć biblioteki USB bez cache
+#endif
 
 /* USER CODE END INCLUDE */
 

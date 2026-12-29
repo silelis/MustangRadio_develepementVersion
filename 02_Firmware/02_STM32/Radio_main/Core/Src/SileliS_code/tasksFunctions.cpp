@@ -6,6 +6,8 @@
  */
 
 //#include "tasksFunctions.h"
+#include <SileliS_code/device_sd.h>	//sdCardMedia
+#include <SileliS_code/device_usb.h>	//usbMedia
 #include <SileliS_code/device_ledsController.h>
 #include <SileliS_code/device_StepperOptoPowerOFF.h>
 #include <SileliS_code/menu_radioMegaStruct.h>
