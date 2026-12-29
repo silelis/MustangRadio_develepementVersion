@@ -77,6 +77,7 @@ protected:													//tylko dla fatfsMedia
 		uint16_t fileIdx;									//plik w katalogu (od 0)
 		char *pPath;										//wynik: ścieżka pliku
 		size_t pathSize;
+		uint16_t *pFilesInDir;								//wynik: ile plików ma katalog, gdy fileIdx w nim nie ma; nullptr = zbędne
 	};
 	struct workingVariables_t {
 		volatile bool mediaPresent = false;					//zapis tylko mediaDetectTask

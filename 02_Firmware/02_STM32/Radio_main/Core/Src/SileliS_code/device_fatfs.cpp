@@ -303,7 +303,7 @@ FRESULT fatfsMedia::scanAudioFiles(void) {
  *******************************************************************/
 FRESULT fatfsMedia::getFilePath(uint16_t dirIdx, uint16_t fileIdx, char *pPath, size_t pathSize) {
 	assert(pPath);
-	const audioFileSearch_t search = { dirIdx, fileIdx, pPath, pathSize };
+	const audioFileSearch_t search = { dirIdx, fileIdx, pPath, pathSize, nullptr };
 	xSemaphoreTake(semaphores.walkMutex, portMAX_DELAY);
 	const FRESULT result = walkAudioFiles(&search);
 	xSemaphoreGive(semaphores.walkMutex);
@@ -311,6 +311,36 @@ FRESULT fatfsMedia::getFilePath(uint16_t dirIdx, uint16_t fileIdx, char *pPath, 
 		reportIoError(result);	//FR_OK - nic nie robi
 	}
 	return result;
+}
+
+/********************************************************************
+ * @brief  Liczy pliki audio w jednym katalogu
+ *
+ * PO CO: cofanie z pierwszego pliku katalogu przechodzi do OSTATNIEGO
+ * pliku poprzedniego katalogu, a skan pamięta tylko sumy z całej karty.
+ *
+ * Szuka pliku o indeksie, którego nie ma; na końcu katalogu
+ * walkAudioFiles() wpisuje, ile ich było.
+ *
+ * @param  [dirIdx] [uint16_t] katalog z muzyką, 0 … totalAudioDirs-1
+ * @param  [pFilesInDir] [uint16_t*] wynik; 0 przy błędzie
+ *
+ * @return [FRESULT] FR_OK; FR_NO_FILE - nie ma takiego katalogu;
+ * 			FR_NOT_READY - nośnik wyjęty / nieprzeskanowany; błąd FatFs
+ *
+ * @note   Task odtwarzacza (czyta kartę - nie wołać z taska menu).
+ *******************************************************************/
+FRESULT fatfsMedia::countFilesInDir(uint16_t dirIdx, uint16_t *pFilesInDir) {
+	assert(pFilesInDir);
+	*pFilesInDir = 0;
+	const audioFileSearch_t search = { dirIdx, UINT16_MAX, nullptr, 0, pFilesInDir };
+	xSemaphoreTake(semaphores.walkMutex, portMAX_DELAY);
+	const FRESULT result = walkAudioFiles(&search);
+	xSemaphoreGive(semaphores.walkMutex);
+	if ((result != FR_NO_FILE) && (result != FR_NOT_READY)) {	//jak w getFilePath()
+		reportIoError(result);
+	}
+	return (*pFilesInDir > 0) ? FR_OK : result;
 }
 
 /********************************************************************
@@ -371,6 +401,9 @@ FRESULT fatfsMedia::walkAudioFiles(const audioFileSearch_t *pSearch) {
 		}
 		if (scan.scanFileInfo.fname[0] == '\0') {	//koniec katalogu - powrót do nadrzędnego
 			if ((pSearch != nullptr) && (filesInDir[level] > 0) && (dirIndex[level] == pSearch->dirIdx)) {
+				if (pSearch->pFilesInDir != nullptr) {
+					*pSearch->pFilesInDir = filesInDir[level];
+				}
 				return FR_NO_FILE;	//w tym katalogu jest mniej plików
 			}
 			if (level == 0) {

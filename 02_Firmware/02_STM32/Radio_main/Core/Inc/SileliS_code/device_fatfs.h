@@ -58,6 +58,8 @@ public:
 	void waitForWake(void);											//tylko task dekodera: śpi do wakePlayer()
 	FRESULT getFilePath(uint16_t dirIdx, uint16_t fileIdx, char *pPath, size_t pathSize);
 																	//pełna ścieżka pliku (katalog, plik - od 0); tylko po skanie
+	FRESULT countFilesInDir(uint16_t dirIdx, uint16_t *pFilesInDir);
+																	//ile plików audio ma katalog (od 0); tylko po skanie
 	//odczyt pliku - jeden plik naraz, wszystkie cztery metody tylko z jednego taska (task odczytu odtwarzacza)
 	FRESULT openFile(const char *pPath, uint64_t *pFileSize);		//poprzedni plik zamyka
 	FRESULT readFile(uint8_t *pBuffer, size_t size, size_t *pBytesRead);

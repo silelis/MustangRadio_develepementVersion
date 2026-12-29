@@ -14,6 +14,7 @@
 #include <assert.h>
 #include <string.h>	//memset
 #include <new>		//std::nothrow
+#include "rng.h"	//hrng - losowa kolejność plików
 
 extern myPrintfTask *pPrintf;
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp
@@ -400,6 +401,8 @@ bool audioFilesPlayer::startFileReading(const char *pPath, uint64_t offset, uint
 		this->pStorageDevice->closeFile();
 		return false;
 	}
+	this->fileData.filePosition = offset;
+	this->fileData.fileSize = *pFileSize;
 	this->workingVariables.isFileReading = true;
 	xSemaphoreGive(this->semaphores.fileReadStartSemaphore);
 	return true;
@@ -494,7 +497,8 @@ void audioFilesPlayer::fileReadTask(void) {
  *    stanu karty. Potem włącza I2S (i2sOn()).
  * 2. Wybiera plik (selectFile()), gra go do końca (playFile()) i
  *    przechodzi do następnego; po ostatnim zaczyna od pierwszego.
- * 3. Zły plik: log i następny. Gdy z rzędu zawiodą wszystkie pliki albo
+ * 3. Zły plik: log i następny (przy cofaniu - jeszcze wcześniejszy).
+ *    Gdy z rzędu zawiodą wszystkie pliki albo
  *    wystąpi błąd DMA, granie staje (I2S w high-Z) do wyjęcia karty lub
  *    wyjścia z menu.
  * 4. Wyjście z menu (stopRequest): zamyka plik i kończy się.
@@ -515,14 +519,17 @@ void audioFilesPlayer::fileReadTask(void) {
  *******************************************************************/
 void audioFilesPlayer::audioDecodeTask(void) {
 	uint16_t failedFiles = 0;	//ile plików z rzędu nie dało się zagrać
+	playerCommand_t fileCommand = COMMAND_NEXT_FILE;	//jak wybrano bieżący plik; osobno od workingVariables.command, żeby nie skasować naciśniętego klawisza
 	while (!this->workingVariables.stopRequest) {
 		if (!this->isMediaReady()) {
 			this->i2sOff();	//karta wyjęta - szyna wolna; gdy już wolna, nic nie robi
 			this->pMedia->nowPlaying.dirIdx = 0;
 			this->pMedia->nowPlaying.fileIdx = 0;
 			failedFiles = 0;
+			fileCommand = COMMAND_NEXT_FILE;
 			this->setPlayError(false);
 			this->workingVariables.isPaused = false;	//nowa karta gra od razu
+			this->workingVariables.command = COMMAND_NONE;	//i od pierwszego pliku
 			this->pStorageDevice->waitForWake();
 			continue;
 		}
@@ -542,11 +549,14 @@ void audioFilesPlayer::audioDecodeTask(void) {
 		switch (this->playFile(this->pMedia->nowPlaying.filePath)) {
 		case PLAY_FILE_END:
 			failedFiles = 0;
-			this->pMedia->nowPlaying.fileIdx++;
+			fileCommand = (this->workingVariables.command == COMMAND_PREVIOUS_FILE) ? COMMAND_PREVIOUS_FILE : COMMAND_NEXT_FILE;	//zwykły koniec = następny
+			this->changeFile(fileCommand);
 			break;
 		case PLAY_FILE_FAILED:
 			failedFiles++;
-			this->pMedia->nowPlaying.fileIdx++;
+			fileCommand = ((fileCommand == COMMAND_PREVIOUS_FILE) || (fileCommand == COMMAND_PREVIOUS_FILE_CURRENT_CORRUPTED)) ? COMMAND_PREVIOUS_FILE_CURRENT_CORRUPTED
+					: COMMAND_NEXT_FILE_CURRENT_CORRUPTED;
+			this->changeFile(fileCommand);
 			if (failedFiles >= this->pStorageDevice->getData().audioFiles.totalAudioFiles) {
 				pPrintf->feedPrintf("%s no playable files - stopped", TAG);
 				this->setPlayError(true);
@@ -559,6 +569,7 @@ void audioFilesPlayer::audioDecodeTask(void) {
 			}
 			break;
 		}
+		this->workingVariables.command = COMMAND_NONE;	//wykonane; także gdy plik skończył się sam tuż po naciśnięciu - bez przeskoku o dwa
 	}
 	this->stopFileReading();
 	xSemaphoreGive(this->semaphores.tasksEndedSemaphore);
@@ -640,6 +651,98 @@ FRESULT audioFilesPlayer::selectFile(void) {
 }
 
 /********************************************************************
+ * @brief  Zmienia wybrany plik (dirIdx, fileIdx) według polecenia
+ *
+ * PO CO: jedno miejsce dla klawiszy, zwykłego końca pliku i pomijania
+ * uszkodzonych. Uszkodzony plik nie zmienia kierunku: po BUT2 szuka
+ * dalej w tył, inaczej wróciłby ten sam utwór.
+ *
+ * LOSOWO (audioPlayRandom): losuje katalog z całego nośnika, potem plik
+ * w nim; tylko nie ten, który właśnie grał (chyba że jest jedyny).
+ *
+ * KTO WOŁA: audioDecodeTask, po każdym pliku.
+ *
+ * @param  [command] [playerCommand_t] każde oprócz COMMAND_NONE
+ *
+ * @return NONE
+ *
+ * @note   COMMAND_PREVIOUS_FILE po RESTART_FILE_AFTER_S grania: indeksy
+ * 			bez zmian, więc ten sam plik zagra od początku.
+ *******************************************************************/
+void audioFilesPlayer::changeFile(playerCommand_t command) {
+	audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;
+	if ((command == COMMAND_PREVIOUS_FILE) && (now.playedSamples > RESTART_FILE_AFTER_S * now.sampleRate)) {
+		return;	//ten sam plik od początku
+	}
+	if (this->pMedia->audioPlayRandom && ((command == COMMAND_NEXT_FILE) || (command == COMMAND_PREVIOUS_FILE))) {	//uszkodzony plik: niżej, po kolei - na pewno trafi na dobry
+		const uint16_t totalDirs = this->pStorageDevice->getData().audioFiles.totalAudioDirs;	//0 = karta właśnie wyjęta
+		uint32_t randomDir = 0;
+		uint32_t randomFile = 0;
+		if ((totalDirs > 0) && (HAL_RNG_GenerateRandomNumber(&hrng, &randomDir) == HAL_OK) && (HAL_RNG_GenerateRandomNumber(&hrng, &randomFile) == HAL_OK)) {
+			uint16_t dirIdx = randomDir % totalDirs;
+			uint16_t filesInDir = 0;
+			(void) this->pStorageDevice->countFilesInDir(dirIdx, &filesInDir);
+			if ((dirIdx == now.dirIdx) && (filesInDir == 1) && (totalDirs > 1)) {	//jest w nim tylko plik, który właśnie grał
+				dirIdx = (dirIdx + 1) % totalDirs;
+				(void) this->pStorageDevice->countFilesInDir(dirIdx, &filesInDir);
+			}
+			if (filesInDir > 0) {
+				uint16_t fileIdx = randomFile % filesInDir;
+				if ((dirIdx == now.dirIdx) && (filesInDir > 1)) {	//losowanie z pominięciem pliku, który właśnie grał
+					fileIdx = randomFile % (filesInDir - 1);
+					if (fileIdx >= now.fileIdx) {
+						fileIdx++;
+					}
+				}
+				now.dirIdx = dirIdx;
+				now.fileIdx = fileIdx;
+				return;
+			}
+		}
+	}	//błąd generatora albo karty: niżej, po kolei
+	switch (command) {
+	case COMMAND_PREVIOUS_FILE:
+	case COMMAND_PREVIOUS_FILE_CURRENT_CORRUPTED:
+		this->goToPreviousFile();
+		break;
+	case COMMAND_NEXT_FILE:
+	case COMMAND_NEXT_FILE_CURRENT_CORRUPTED:
+	default:
+		now.fileIdx++;	//koniec katalogu obsłuży selectFile()
+		break;
+	}
+}
+
+/********************************************************************
+ * @brief  Cofa wybór o jeden plik (dirIdx, fileIdx)
+ *
+ * PO CO: odwrotność kolejności z selectFile(). Z pierwszego pliku
+ * katalogu przechodzi do ostatniego pliku poprzedniego katalogu, a z
+ * pierwszego katalogu do ostatniego.
+ *
+ * KTO WOŁA: changeFile(). Ścieżkę wpisze potem selectFile().
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Czyta kartę (countFilesInDir()). Po błędzie wybiera pierwszy
+ * 			plik katalogu; błąd wykryje selectFile().
+ *******************************************************************/
+void audioFilesPlayer::goToPreviousFile(void) {
+	audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;
+	if (now.fileIdx > 0) {
+		now.fileIdx--;
+		return;
+	}
+	const uint16_t totalDirs = this->pStorageDevice->getData().audioFiles.totalAudioDirs;	//0 = karta właśnie wyjęta
+	now.dirIdx = (now.dirIdx > 0) ? (now.dirIdx - 1) : ((totalDirs > 0) ? (totalDirs - 1) : 0);
+	uint16_t filesInDir = 0;
+	(void) this->pStorageDevice->countFilesInDir(now.dirIdx, &filesInDir);
+	now.fileIdx = (filesInDir > 0) ? (filesInDir - 1) : 0;
+}
+
+/********************************************************************
  * @brief  Zapewnia dekoderowi co najmniej minSize CIĄGŁYCH bajtów pliku
  *
  * PO CO: ramka MP3 może zaczynać się w jednej połowie fileBuffer, a
@@ -695,10 +798,40 @@ void audioFilesPlayer::consumeFileData(size_t size) {
 	assert(size <= this->fileData.size);
 	this->fileData.pData += size;
 	this->fileData.size -= size;
+	this->fileData.filePosition += size;
 	if ((this->fileData.heldHalves == CircularBuffer::HALF_COUNT) && (this->fileData.pData >= &fileMemory[FILE_BUFFER_RESERVE + FILE_BUFFER_HALF_SIZE])) {
 		this->fileBuffer.release();
 		this->fileData.heldHalves--;
 	}
+}
+
+/********************************************************************
+ * @brief  Gra dalej ten sam plik od podanego miejsca
+ *
+ * PO CO: przewijanie. Otwiera plik od nowa w nowym miejscu, bo
+ * startFileReading() sam wyrzuca stare dane z fileBuffer i zatrzymuje
+ * fileReadTask. Miejsce nie musi być początkiem ramki: dekoder po
+ * reset() sam znajduje najbliższą.
+ *
+ * KTO WOŁA: decodeFile() (audioDecodeTask), po zagraniu choć jednej ramki.
+ *
+ * @param  [pDecoder] [audioFilesPlayerDecoderSwitch*] dekoder pliku
+ * @param  [filePosition] [uint64_t] bajt pliku, mniej niż jego rozmiar
+ *
+ * @return [bool]
+ * @retval [true] można dekodować dalej
+ * @retval [false] stop, błąd pliku albo I2S (log)
+ *
+ * @note   Dźwięk sprzed skoku dogrywa się do końca bufora (do 0,14 s).
+ * 			prepareI2s() dokłada połowę ciszy, żeby nie zgubić początku.
+ *******************************************************************/
+bool audioFilesPlayer::seekFile(audioFilesPlayerDecoderSwitch *pDecoder, uint64_t filePosition) {
+	uint64_t fileSize = 0;
+	if (!this->startFileReading(this->pMedia->nowPlaying.filePath, filePosition, &fileSize)) {
+		return false;
+	}
+	pDecoder->reset();
+	return this->prepareI2s(this->pMedia->nowPlaying.sampleRate);
 }
 
 /********************************************************************
@@ -736,9 +869,14 @@ bool audioFilesPlayer::skipId3Tag(const char *pPath) {
 /********************************************************************
  * @brief  Przygotowuje I2S do pliku o podanej częstotliwości
  *
- * PO CO: ta sama częstotliwość co poprzednio - DMA gra dalej, nic się
- * nie zmienia. Inna (albo pierwszy plik) - dogrywa poprzedni utwór do
- * końca, zatrzymuje DMA i przestawia zegar.
+ * PO CO: ta sama częstotliwość co poprzednio - DMA gra dalej, a przed
+ * utworem idzie jedna połowa ciszy. Inna (albo pierwszy plik) - dogrywa
+ * poprzedni utwór do końca, zatrzymuje DMA i przestawia zegar.
+ *
+ * PO CO połowa ciszy: między plikami DMA gra zera i może wejść w połowę,
+ * którą dekoder właśnie wypełnia - taka połowa przepada. Teraz przepaść
+ * może tylko cisza, a na pierwszą połowę z muzyką dekoder ma cały czas
+ * grania drugiej (46 ms przy 44,1 kHz).
  *
  * @param  [sampleRate] [uint32_t] z pierwszej ramki pliku [Hz]
  *
@@ -751,16 +889,19 @@ bool audioFilesPlayer::skipId3Tag(const char *pPath) {
  *******************************************************************/
 bool audioFilesPlayer::prepareI2s(uint32_t sampleRate) {
 	if (pI2sDmaBuffer != nullptr) {
-		if (sampleRate == this->pMedia->nowPlaying.sampleRate) {
-			return true;
-		}
-		for (uint8_t i = 0; i < CircularBuffer::HALF_COUNT; i++) {
+		const bool isSameRate = (sampleRate == this->pMedia->nowPlaying.sampleRate);
+		const uint8_t silentHalves = isSameRate ? 1 : CircularBuffer::HALF_COUNT;
+		(void) this->playI2sHalf(true);	//plik przerwany w trakcie zapisu połowy - najpierw ją oddać; po zwykłym końcu nic nie robi
+		for (uint8_t i = 0; i < silentHalves; i++) {
 			uint8_t *pHalf = this->waitForI2sFreeHalf();
 			if (pHalf == nullptr) {
 				return false;
 			}
 			memset(pHalf, 0, I2S_BUFFER_HALF_SIZE);
 			(void) this->i2sBuffer.commitWrite(I2S_BUFFER_HALF_SIZE, false);
+		}
+		if (isSameRate) {
+			return true;
 		}
 		this->i2sStopDma();
 	}
@@ -883,6 +1024,137 @@ void audioFilesPlayer::togglePause(void) {
 	pPrintf->feedPrintf("%s %s", TAG, this->workingVariables.isPaused ? "paused" : "resumed");
 }
 
+/********************************************************************
+ * @brief  Klawisz następny plik
+ *
+ * KTO WOŁA: funkcja klawisza BUT4 w menu (task menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Szczegóły: sendCommand().
+ *******************************************************************/
+void audioFilesPlayer::playNextFile(void) {
+	this->sendCommand(COMMAND_NEXT_FILE, "next file");
+}
+
+/********************************************************************
+ * @brief  Klawisz poprzedni plik
+ *
+ * Plik gra dłużej niż RESTART_FILE_AFTER_S - wraca na jego początek;
+ * krócej - poprzedni plik. Wybiera audioDecodeTask, gdy przerwie plik.
+ *
+ * KTO WOŁA: funkcja klawisza BUT2 w menu (task menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Szczegóły: sendCommand().
+ *******************************************************************/
+void audioFilesPlayer::playPreviousFile(void) {
+	this->sendCommand(COMMAND_PREVIOUS_FILE, "previous file");
+}
+
+/********************************************************************
+ * @brief  Klawisz przewijania w przód: jeden skok
+ *
+ * Skok o FFORWARD_FREWIND_STEP_TIME_S; między skokami słychać muzykę z
+ * nowego miejsca. Za końcem pliku gra następny i dalsze trzymanie
+ * klawisza przewija już ten następny.
+ *
+ * KTO WOŁA: funkcja klawisza BUT4 długo w menu (task menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Gdy nic nie gra albo format nie pozwala na przewijanie
+ * 			(getFormatInfo().canSeekForward) - tylko log.
+ *******************************************************************/
+void audioFilesPlayer::fastForward(void) {
+	if (!audioFilesPlayerDecoderSwitch::getFormatInfo(this->pMedia->nowPlaying.format).canSeekForward) {
+		pPrintf->feedPrintf("%s fast forward ignored - not possible now", TAG);
+		return;
+	}
+	this->sendCommand(COMMAND_FFORWARD, "fast forward");
+}
+
+/********************************************************************
+ * @brief  Klawisz przewijania w tył: jeden skok
+ *
+ * Skok o FFORWARD_FREWIND_STEP_TIME_S. Między skokami utwór gra dalej
+ * ok. 0,75 s, więc naprawdę cofa się o ok. 2,25 s. Na początku utworu
+ * zostaje na jego początku - do poprzedniego nie przechodzi.
+ *
+ * KTO WOŁA: funkcja klawisza BUT2 długo w menu (task menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Gdy nic nie gra albo format nie pozwala na przewijanie
+ * 			(getFormatInfo().canSeekBackward) - tylko log.
+ *******************************************************************/
+void audioFilesPlayer::fastRewind(void) {
+	if (!audioFilesPlayerDecoderSwitch::getFormatInfo(this->pMedia->nowPlaying.format).canSeekBackward) {
+		pPrintf->feedPrintf("%s fast rewind ignored - not possible now", TAG);
+		return;
+	}
+	this->sendCommand(COMMAND_FREWIND, "fast rewind");
+}
+
+/********************************************************************
+ * @brief  Klawisz trybu grania: losowo / po kolei
+ *
+ * Bieżący plik gra dalej; tryb działa od następnego. Po wyłączeniu
+ * losowania dalej po kolei od pliku, który właśnie gra.
+ *
+ * KTO WOŁA: funkcja klawisza BUT3 długo w menu (task menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Kolor led3 zależy od trybu, stąd refreshLed3(). Przy wejściu do urządzenia
+ * 			zawsze po kolei (konstruktor).
+ *******************************************************************/
+void audioFilesPlayer::toggleRandom(void) {
+	this->pMedia->audioPlayRandom = !this->pMedia->audioPlayRandom;
+	pPrintf->feedPrintf("%s play order: %s", TAG, this->pMedia->audioPlayRandom ? "random" : "in sequence");
+	this->refreshLed3();
+}
+
+/********************************************************************
+ * @brief  Zapisuje polecenie klawisza dla audioDecodeTask
+ *
+ * PO CO: klawisz obsługuje task menu, a gra audioDecodeTask. Funkcja
+ * tylko zapisuje polecenie; decodeFile() sprawdza je przed każdą ramką.
+ *
+ * KTO WOŁA: playNextFile(), playPreviousFile(), fastForward(),
+ * fastRewind() (task menu).
+ *
+ * @param  [command] [playerCommand_t] polecenie klawisza (bez
+ * 			..._CURRENT_CORRUPTED)
+ * @param  [pName] [const char*] nazwa do logu
+ *
+ * @return NONE
+ *
+ * @note   Kończy pauzę. Bez gotowej karty i po błędzie grania (piny I2S w
+ * 			high-Z) - tylko log. Kolejny klawisz, zanim dekoder wykona
+ * 			poprzedni, zastępuje go.
+ *******************************************************************/
+void audioFilesPlayer::sendCommand(playerCommand_t command, const char *pName) {
+	if (this->pMedia->stm32I2sPinsState != STM32_I2S_PINS_ACTIVE) {
+		pPrintf->feedPrintf("%s %s ignored - nothing is playing", TAG, pName);
+		return;
+	}
+	this->workingVariables.command = command;	//przed isPaused - inaczej na chwilę wróciłby stary utwór
+	this->workingVariables.isPaused = false;
+	pPrintf->feedPrintf("%s %s", TAG, pName);
+}
+
 #ifdef TEST_FILE_CRC32
 /********************************************************************
  * @brief  TEST CRC32 - USUNĄĆ po sprawdzeniu SD i USB: suma pliku
@@ -900,7 +1172,8 @@ void audioFilesPlayer::togglePause(void) {
  * @return NONE - log: CRC32 (jak zlib / 7-Zip), rozmiar, prędkość
  * 			odczytu razem z liczeniem
  *
- * @note   Wyjście z menu i wyjęcie karty przerywają liczenie.
+ * @note   Wyjście z menu, wyjęcie karty i klawisz zmiany pliku
+ * 			przerywają liczenie.
  *******************************************************************/
 void audioFilesPlayer::logFileCrc32(const char *pPath) {
 	static const uint32_t crcTable[16] = { 0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
@@ -912,7 +1185,7 @@ void audioFilesPlayer::logFileCrc32(const char *pPath) {
 	if (!this->startFileReading(pPath, 0, &fileSize)) {
 		return;	//błąd otwarcia jest już w logu
 	}
-	while (this->loadFileData(1) && (this->fileData.size > 0)) {	//rozmiar 0 = koniec pliku
+	while ((this->workingVariables.command == COMMAND_NONE) && this->loadFileData(1) && (this->fileData.size > 0)) {	//rozmiar 0 = koniec pliku
 		const size_t size = this->fileData.size;
 		for (size_t i = 0; i < size; i++) {
 			crc = crcTable[(crc ^ this->fileData.pData[i]) & 0x0F] ^ (crc >> 4);
@@ -945,13 +1218,15 @@ void audioFilesPlayer::logFileCrc32(const char *pPath) {
  * @param  [pPath] [const char*] pełna ścieżka pliku
  *
  * @return [playResult_t]
- * @retval [PLAY_FILE_END] zagrany do końca
+ * @retval [PLAY_FILE_END] zagrany do końca albo przerwany klawiszem
+ * 			(command)
  * @retval [PLAY_FILE_FAILED] nie do zagrania albo błąd odczytu (log)
  * @retval [PLAY_STOPPED] wyjście z menu albo błąd DMA I2S
  *******************************************************************/
 audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 	uint64_t fileSize = 0;
 	playResult_t result = PLAY_FILE_FAILED;
+	this->pMedia->nowPlaying.playedSamples = 0;
 #ifdef TEST_FILE_CRC32
 	this->logFileCrc32(pPath);	//TEST CRC32 - USUNĄĆ; plik zagra od początku niezależnie od wyniku
 #endif
@@ -994,6 +1269,15 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
  * I2S zera. DMA i zegar nie stają, więc wznowienie samo trafia w kolejną
  * połowę bufora. Cisza zapada po dograniu bufora, najwyżej ok. 0,14 s.
  *
+ * POLECENIA KLAWISZY (command): switch przed każdą ramką. Następny i
+ * poprzedni plik: zeruje dźwięk czekający w i2sMemory, żeby stary utwór
+ * ucichł od razu, i kończy plik; nowy wybiera audioDecodeTask. DMA i zegar
+ * nie stają.
+ *
+ * PRZEWIJANIE: czas skoku przelicza na bajty ze średniej z ramek
+ * naprawdę zagranych (averageBytes / averageSamples). Stały bitrate:
+ * dokładnie; zmienny (VBR): w przybliżeniu.
+ *
  * PODGLĄD: radioStruct.audioDevices.mp3Player.nowPlaying - co gra teraz.
  *
  * LOGI: na początku format, co 100 ramek postęp, na końcu liczba ramek,
@@ -1016,6 +1300,8 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	now.frameCount = 0;
 	now.underrunCount = 0;
 	uint32_t underrunsAtStart = 0;
+	uint64_t averageBytes = 0;		//bajty i próbki zagranych ramek (bez przeskoczonych) - średni bitrate do przewijania
+	uint64_t averageSamples = 0;
 #ifdef AUDIO_DECODE_TIME_MEASURE
 	now.decodeLoad = 0;
 	now.decodeTimeMaxUs = 0;
@@ -1026,6 +1312,50 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 #endif
 	while (this->loadFileData(pDecoder->getMinInputSize())) {
+		switch (this->workingVariables.command) {
+		case COMMAND_NEXT_FILE:
+		case COMMAND_PREVIOUS_FILE:
+			memset(i2sMemory, 0, sizeof(i2sMemory));	//stary utwór cichnie od razu
+			return PLAY_FILE_END;
+		case COMMAND_FFORWARD: {
+			if (averageSamples == 0) {
+				break;	//początek pliku: polecenie poczeka na pierwszą ramkę
+			}
+			this->workingVariables.command = COMMAND_NONE;	//od razu - skok trwa, w tym czasie może przyjść następny klawisz
+			const uint32_t stepSamples = FFORWARD_FREWIND_STEP_TIME_S * now.sampleRate;
+			const uint64_t newPosition = this->fileData.filePosition + averageBytes * stepSamples / averageSamples;
+			if (newPosition >= this->fileData.fileSize) {
+				return PLAY_FILE_END;	//za końcem - następny plik
+			}
+			if (!this->seekFile(pDecoder, newPosition)) {
+				return PLAY_FILE_FAILED;
+			}
+			now.playedSamples = now.playedSamples + stepSamples;
+			underrunsAtStart = this->i2sBuffer.getUnderrunCount() - now.underrunCount;	//cisza w trakcie skoku to nie brak danych
+			continue;
+		}
+		case COMMAND_FREWIND: {
+			if (averageSamples == 0) {
+				break;	//początek pliku: polecenie poczeka na pierwszą ramkę
+			}
+			this->workingVariables.command = COMMAND_NONE;	//od razu - jak w COMMAND_FFORWARD
+			const uint32_t stepSamples = FFORWARD_FREWIND_STEP_TIME_S * now.sampleRate;
+			const uint64_t stepBytes = averageBytes * stepSamples / averageSamples;
+			const bool isFileStart = (now.playedSamples <= stepSamples) || (this->fileData.filePosition <= stepBytes);
+			if (!this->seekFile(pDecoder, isFileStart ? 0 : (this->fileData.filePosition - stepBytes))) {
+				return PLAY_FILE_FAILED;
+			}
+			if (isFileStart && !this->skipId3Tag(now.filePath)) {	//okładka w ID3 to nie muzyka
+				return PLAY_FILE_FAILED;
+			}
+			now.playedSamples = isFileStart ? 0 : (now.playedSamples - stepSamples);
+			underrunsAtStart = this->i2sBuffer.getUnderrunCount() - now.underrunCount;	//cisza w trakcie skoku to nie brak danych
+			continue;
+		}
+		case COMMAND_NONE:
+		default:
+			break;
+		}
 		if (this->workingVariables.isPaused && (now.frameCount > 0)) {	//pauza: zera zamiast ramki, plik stoi w miejscu; frameCount == 0 - I2S jeszcze nieustawione
 			if (!this->isMediaReady()) {
 				return PLAY_FILE_FAILED;	//karta wyjęta w pauzie
@@ -1080,6 +1410,9 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 		if (!this->writeStereoToI2s(pPcm, frame.samples)) {
 			return PLAY_STOPPED;
 		}
+		now.playedSamples = now.playedSamples + frame.samples;
+		averageBytes += frame.bytesUsed;
+		averageSamples += frame.samples;
 		now.bitrate = frame.bitrate;
 		now.underrunCount = this->i2sBuffer.getUnderrunCount() - underrunsAtStart;
 		if ((now.frameCount++ % 100) == 0) {
@@ -1121,6 +1454,22 @@ void audioFilesPlayer::setPlayError(bool isError) {
 		return;
 	}
 	this->pMedia->isPlayError = isError;
+	this->refreshLed3();
+}
+
+/********************************************************************
+ * @brief  Zgłasza taskowi menu, że led3 trzeba przeliczyć
+ *
+ * PO CO: kolor wybiera xxx_Led3Refresh() bieżącego urządzenia, ale samo
+ * się nie wywoła - trzeba je powiadomić po każdej zmianie stanu.
+ *
+ * KTO WOŁA: setPlayError() (audioDecodeTask), toggleRandom() (task menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *******************************************************************/
+void audioFilesPlayer::refreshLed3(void) {
 	parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(
 			(this->pStorageDevice->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
 					: radioDeviceEnumToName::RADIO_DEVICE_SD));

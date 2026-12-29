@@ -65,6 +65,11 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
 			std::bind(radioMenuAudioSd_Led3Refresh, context));
 	menu->appendButtonArrayWithFunctionPointer( { BUT3_SHORT_PRESS }, std::bind(radioMenuAudioSd_TogglePause, context));	//pauza / graj dalej
+	menu->appendButtonArrayWithFunctionPointer( { BUT4_SHORT_PRESS }, std::bind(radioMenuAudioSd_NextFile, context));	//następny plik
+	menu->appendButtonArrayWithFunctionPointer( { BUT2_SHORT_PRESS }, std::bind(radioMenuAudioSd_PreviousFile, context));	//początek pliku / poprzedni plik
+	menu->appendButtonArrayWithFunctionPointer( { BUT4_LONG_PRESS }, std::bind(radioMenuAudioSd_FastForward, context));	//przewijanie w przód
+	menu->appendButtonArrayWithFunctionPointer( { BUT2_LONG_PRESS }, std::bind(radioMenuAudioSd_FastRewind, context));	//przewijanie w tył
+	menu->appendButtonArrayWithFunctionPointer( { BUT3_LONG_RELEASED }, std::bind(radioMenuAudioSd_ToggleRandom, context));	//losowo / po kolei
 
 	//ustawienie stepper motora
 
@@ -105,6 +110,103 @@ void radioMenuAudioSd_TogglePause(void *context) {
 	(void) context;
 	if (pAudioFilesPlayer != nullptr) {	//nullptr = nieudany Init
 		pAudioFilesPlayer->togglePause();
+	}
+}
+
+/********************************************************************
+ * @brief  Klawisz BUT4 krótko: następny plik
+ *
+ * Wiązana w radioMenuAudioSd_ReturnInit(), odpinana przy zmianie
+ * urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ *
+ * @return NONE
+ *******************************************************************/
+void radioMenuAudioSd_NextFile(void *context) {
+	(void) context;
+	if (pAudioFilesPlayer != nullptr) {	//nullptr = nieudany Init
+		pAudioFilesPlayer->playNextFile();
+	}
+}
+
+/********************************************************************
+ * @brief  Klawisz BUT2 krótko: początek pliku albo poprzedni plik
+ *
+ * Wiązana w radioMenuAudioSd_ReturnInit(), odpinana przy zmianie
+ * urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ *
+ * @return NONE
+ *******************************************************************/
+void radioMenuAudioSd_PreviousFile(void *context) {
+	(void) context;
+	if (pAudioFilesPlayer != nullptr) {	//nullptr = nieudany Init
+		pAudioFilesPlayer->playPreviousFile();
+	}
+}
+
+/********************************************************************
+ * @brief  Klawisz BUT4 długo: przewijanie w przód
+ *
+ * ESP32 powtarza klawisz co 750 ms, dopóki jest trzymany; każde
+ * powtórzenie to jeden skok. Puszczenie (BUT4_LONG_RELEASED) nic nie
+ * robi - muzyka gra dalej od nowego miejsca.
+ *
+ * Wiązana w radioMenuAudioSd_ReturnInit(), odpinana przy zmianie
+ * urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ *
+ * @return NONE
+ *******************************************************************/
+void radioMenuAudioSd_FastForward(void *context) {
+	(void) context;
+	if (pAudioFilesPlayer != nullptr) {	//nullptr = nieudany Init
+		pAudioFilesPlayer->fastForward();
+	}
+}
+
+/********************************************************************
+ * @brief  Klawisz BUT2 długo: przewijanie w tył
+ *
+ * Działa jak radioMenuAudioSd_FastForward(), tylko w drugą stronę: skok
+ * na każde powtórzenie klawisza (co 750 ms), najdalej na początek
+ * utworu. Puszczenie (BUT2_LONG_RELEASED) nic nie robi.
+ *
+ * Wiązana w radioMenuAudioSd_ReturnInit(), odpinana przy zmianie
+ * urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ *
+ * @return NONE
+ *******************************************************************/
+void radioMenuAudioSd_FastRewind(void *context) {
+	(void) context;
+	if (pAudioFilesPlayer != nullptr) {	//nullptr = nieudany Init
+		pAudioFilesPlayer->fastRewind();
+	}
+}
+
+/********************************************************************
+ * @brief  Klawisz BUT3 długo: losowo / po kolei
+ *
+ * Dopiero po puszczeniu (BUT3_LONG_RELEASED): trzymany klawisz ESP32
+ * powtarza co 750 ms i tryb zmieniałby się w kółko. Kolor led3
+ * odświeża toggleRandom().
+ *
+ * Wiązana w radioMenuAudioSd_ReturnInit(), odpinana przy zmianie
+ * urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ *
+ * @return NONE
+ *******************************************************************/
+void radioMenuAudioSd_ToggleRandom(void *context) {
+	(void) context;
+	if (pAudioFilesPlayer != nullptr) {	//nullptr = nieudany Init
+		pAudioFilesPlayer->toggleRandom();
 	}
 }
 
