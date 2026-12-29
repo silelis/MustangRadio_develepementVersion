@@ -686,6 +686,40 @@ uint8_t BSP_SD_GetCardState(void)
   osDelay(1);
   return SD_TRANSFER_BUSY;
 }
+
+/********************************************************************
+ * @brief  Inicjalizacja karty SD z krótkim czekaniem na gotowość
+ *
+ * PO CO: HAL_SD_Init() na końcu czeka na kartę SDMMC_DATATIMEOUT
+ * milisekund. Ta stała to limit danych w taktach (3000000), więc karta,
+ * która wtedy straciła styk, blokowała menu (klawisze) na 50 min.
+ *
+ * KTO WOŁA: sdCardMedia::isMediaPresent() i SD_initialize(). Zastępuje
+ * wersję __weak z bsp_driver_sd.c.
+ *
+ * @param  NONE
+ *
+ * @return [uint8_t] MSD_OK - karta gotowa; MSD_ERROR - brak karty, błąd
+ * 			albo brak gotowości przez SD_TIMEOUT
+ *
+ * @note   Kroki jak w HAL_SD_Init(), bez odczytu SD Status: służy tylko
+ * 			do wyboru zegara powyżej 25 MHz, a tu jest 23,3 MHz (ClockDiv 4).
+ *******************************************************************/
+uint8_t BSP_SD_Init(void)
+{
+  if (hsd1.State == HAL_SD_STATE_RESET)
+  {
+    hsd1.Lock = HAL_UNLOCKED;
+    HAL_SD_MspInit(&hsd1);
+  }
+  hsd1.State = HAL_SD_STATE_PROGRAMMING;
+  if ((HAL_SD_InitCard(&hsd1) != HAL_OK) || (HAL_SD_ConfigWideBusOperation(&hsd1, hsd1.Init.BusWide) != HAL_OK))
+  {
+    return MSD_ERROR;
+  }
+  hsd1.Context = SD_CONTEXT_NONE;
+  return (SD_CheckStatusWithTimeout(SD_TIMEOUT) == 0) ? MSD_OK : MSD_ERROR;
+}
 /* USER CODE END callbackSection */
 /**
   * @brief Tx Transfer completed callbacks
