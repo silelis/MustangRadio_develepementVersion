@@ -17,8 +17,6 @@
 #ifdef DEBUG
 #define AUDIO_DECODE_TIME_MEASURE										//pomiar czasu dekodowania (log na końcu pliku); zakomentować po sprawdzeniu
 																		//wszystkich kodeków
-#define TEST_FILE_CRC32													//test odczytu: log sumy kontrolnej pliku przed jego graniem. USUNĄĆ razem z
-																		//kodem po sprawdzeniu SD i USB
 #endif
 
 //Enumy i struktury klasy audioFilesPlayer - osobno, żeby deklaracja klasy była krótka. audioFilesPlayer po nich dziedziczy, więc są

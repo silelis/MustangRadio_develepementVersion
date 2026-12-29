@@ -63,9 +63,6 @@ private:
 	void changeFile(playerCommand_t command);				//który plik następny: klawisz, koniec pliku albo uszkodzony
 	void goToPreviousFile(void);							//cofa dirIdx / fileIdx o jeden plik
 	playResult_t playFile(const char *pPath);				//cały plik: otwarcie, granie, zamknięcie
-#ifdef TEST_FILE_CRC32
-	void logFileCrc32(const char *pPath);					//TEST CRC32 - USUNĄĆ po sprawdzeniu SD i USB
-#endif
 	playResult_t decodeFile(audioFilesPlayerDecoderSwitch *pDecoder, int16_t *pPcm);
 															//pętla: ramka -> I2S
 	bool loadFileData(size_t minSize);						//co najmniej minSize ciągłych bajtów w fileData
