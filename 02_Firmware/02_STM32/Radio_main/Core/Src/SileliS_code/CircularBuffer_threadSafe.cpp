@@ -31,8 +31,8 @@ CircularBuffer::CircularBuffer(uint8_t *pMemory, size_t halfSize) :
 	assert(pMemory);
 	assert(halfSize > 0);
 	for (uint8_t i = 0; i < HALF_COUNT; i++) {
-		freeSemaphore[i] = xSemaphoreCreateBinaryStatic(&freeSemaphoreMemory[i]);
-		fullSemaphore[i] = xSemaphoreCreateBinaryStatic(&fullSemaphoreMemory[i]);
+		halves[i].freeSemaphore = xSemaphoreCreateBinaryStatic(&halves[i].freeSemaphoreMemory);
+		halves[i].fullSemaphore = xSemaphoreCreateBinaryStatic(&halves[i].fullSemaphoreMemory);
 	}
 	reset();
 }
@@ -44,8 +44,8 @@ CircularBuffer::CircularBuffer(uint8_t *pMemory, size_t halfSize) :
  *******************************************************************/
 CircularBuffer::~CircularBuffer() {
 	for (uint8_t i = 0; i < HALF_COUNT; i++) {
-		vSemaphoreDelete(freeSemaphore[i]);
-		vSemaphoreDelete(fullSemaphore[i]);
+		vSemaphoreDelete(halves[i].freeSemaphore);
+		vSemaphoreDelete(halves[i].fullSemaphore);
 	}
 }
 
@@ -58,18 +58,18 @@ CircularBuffer::~CircularBuffer() {
 void CircularBuffer::reset(void) {
 	memset(pMemory, 0, HALF_COUNT * halfSize);
 	for (uint8_t i = 0; i < HALF_COUNT; i++) {
-		full[i] = false;
-		skipped[i] = false;
-		validBytes[i] = 0;
-		last[i] = false;
-		xSemaphoreTake(fullSemaphore[i], 0);
-		xSemaphoreGive(freeSemaphore[i]);	//już wolna - wynik pdFALSE bez znaczenia
+		halves[i].full = false;
+		halves[i].skipped = false;
+		halves[i].validBytes = 0;
+		halves[i].last = false;
+		xSemaphoreTake(halves[i].fullSemaphore, 0);
+		xSemaphoreGive(halves[i].freeSemaphore);	//już wolna - wynik pdFALSE bez znaczenia
 	}
-	writeHalf = 0;
-	readHalf = 0;
-	releaseHalf = 0;
-	underrunCount = 0;
-	aborted = false;
+	workingVariables.writeHalf = 0;
+	workingVariables.readHalf = 0;
+	workingVariables.releaseHalf = 0;
+	workingVariables.underrunCount = 0;
+	workingVariables.aborted = false;
 }
 
 /********************************************************************
@@ -82,11 +82,11 @@ void CircularBuffer::reset(void) {
  * 			nie wołać commitWrite(), tylko abort().
  *******************************************************************/
 uint8_t *CircularBuffer::waitForFree(void) {
-	if (aborted) {
+	if (workingVariables.aborted) {
 		return nullptr;
 	}
-	xSemaphoreTake(freeSemaphore[writeHalf], portMAX_DELAY);
-	return aborted ? nullptr : &pMemory[writeHalf * halfSize];
+	xSemaphoreTake(halves[workingVariables.writeHalf].freeSemaphore, portMAX_DELAY);
+	return workingVariables.aborted ? nullptr : &pMemory[workingVariables.writeHalf * halfSize];
 }
 
 /********************************************************************
@@ -105,17 +105,17 @@ uint8_t *CircularBuffer::waitForFree(void) {
  *******************************************************************/
 bool CircularBuffer::commitWrite(size_t validBytes, bool isLast) {
 	assert(validBytes <= halfSize);
-	const uint8_t half = writeHalf;
-	writeHalf = (writeHalf + 1) % HALF_COUNT;
-	this->validBytes[half] = validBytes;
-	last[half] = isLast;
+	const uint8_t half = workingVariables.writeHalf;
+	workingVariables.writeHalf = (workingVariables.writeHalf + 1) % HALF_COUNT;
+	halves[half].validBytes = validBytes;
+	halves[half].last = isLast;
 	taskENTER_CRITICAL();
-	const bool inTime = !skipped[half];
-	skipped[half] = false;
-	full[half] = inTime;
+	const bool inTime = !halves[half].skipped;
+	halves[half].skipped = false;
+	halves[half].full = inTime;
 	taskEXIT_CRITICAL();
 	if (inTime) {
-		xSemaphoreGive(fullSemaphore[half]);
+		xSemaphoreGive(halves[half].fullSemaphore);
 	}
 	return inTime;
 }
@@ -134,17 +134,17 @@ bool CircularBuffer::commitWrite(size_t validBytes, bool isLast) {
 uint8_t *CircularBuffer::waitForFull(size_t *pValidBytes, bool *pIsLast) {
 	assert(pValidBytes);
 	assert(pIsLast);
-	if (aborted) {
+	if (workingVariables.aborted) {
 		return nullptr;
 	}
-	const uint8_t half = readHalf;
-	xSemaphoreTake(fullSemaphore[half], portMAX_DELAY);
-	if (aborted) {
+	const uint8_t half = workingVariables.readHalf;
+	xSemaphoreTake(halves[half].fullSemaphore, portMAX_DELAY);
+	if (workingVariables.aborted) {
 		return nullptr;
 	}
-	readHalf = (readHalf + 1) % HALF_COUNT;
-	*pValidBytes = validBytes[half];
-	*pIsLast = last[half];
+	workingVariables.readHalf = (workingVariables.readHalf + 1) % HALF_COUNT;
+	*pValidBytes = halves[half].validBytes;
+	*pIsLast = halves[half].last;
 	return &pMemory[half * halfSize];
 }
 
@@ -155,10 +155,10 @@ uint8_t *CircularBuffer::waitForFull(size_t *pValidBytes, bool *pIsLast) {
  * 			bajt połowy.
  *******************************************************************/
 void CircularBuffer::release(void) {
-	const uint8_t half = releaseHalf;
-	releaseHalf = (releaseHalf + 1) % HALF_COUNT;
-	full[half] = false;
-	xSemaphoreGive(freeSemaphore[half]);
+	const uint8_t half = workingVariables.releaseHalf;
+	workingVariables.releaseHalf = (workingVariables.releaseHalf + 1) % HALF_COUNT;
+	halves[half].full = false;
+	xSemaphoreGive(halves[half].freeSemaphore);
 }
 
 /********************************************************************
@@ -180,16 +180,16 @@ void CircularBuffer::release(void) {
  *******************************************************************/
 bool CircularBuffer::switchHalfFromISR(uint8_t finishedHalf, BaseType_t *pTaskWoken) {
 	const uint8_t nextHalf = (finishedHalf + 1) % HALF_COUNT;
-	full[finishedHalf] = false;
-	xSemaphoreGiveFromISR(freeSemaphore[finishedHalf], pTaskWoken);
-	if (full[nextHalf]) {
+	halves[finishedHalf].full = false;
+	xSemaphoreGiveFromISR(halves[finishedHalf].freeSemaphore, pTaskWoken);
+	if (halves[nextHalf].full) {
 		return true;
 	}
-	if (xSemaphoreTakeFromISR(freeSemaphore[nextHalf], pTaskWoken) != pdTRUE) {
-		skipped[nextHalf] = true;	//zapisujący właśnie ją wypełnia - commitWrite() zwróci false
+	if (xSemaphoreTakeFromISR(halves[nextHalf].freeSemaphore, pTaskWoken) != pdTRUE) {
+		halves[nextHalf].skipped = true;	//zapisujący właśnie ją wypełnia - commitWrite() zwróci false
 	}
 	memset(&pMemory[nextHalf * halfSize], 0, halfSize);
-	underrunCount = underrunCount + 1;
+	workingVariables.underrunCount = workingVariables.underrunCount + 1;
 	return false;
 }
 
@@ -200,10 +200,10 @@ bool CircularBuffer::switchHalfFromISR(uint8_t finishedHalf, BaseType_t *pTaskWo
  * 			do reset().
  *******************************************************************/
 void CircularBuffer::abort(void) {
-	aborted = true;
+	workingVariables.aborted = true;
 	for (uint8_t i = 0; i < HALF_COUNT; i++) {
-		xSemaphoreGive(freeSemaphore[i]);
-		xSemaphoreGive(fullSemaphore[i]);
+		xSemaphoreGive(halves[i].freeSemaphore);
+		xSemaphoreGive(halves[i].fullSemaphore);
 	}
 }
 
@@ -221,9 +221,9 @@ void CircularBuffer::abort(void) {
  * 			configMAX_SYSCALL_INTERRUPT_PRIORITY.
  *******************************************************************/
 void CircularBuffer::abortFromISR(BaseType_t *pTaskWoken) {
-	aborted = true;
+	workingVariables.aborted = true;
 	for (uint8_t i = 0; i < HALF_COUNT; i++) {
-		xSemaphoreGiveFromISR(freeSemaphore[i], pTaskWoken);
-		xSemaphoreGiveFromISR(fullSemaphore[i], pTaskWoken);
+		xSemaphoreGiveFromISR(halves[i].freeSemaphore, pTaskWoken);
+		xSemaphoreGiveFromISR(halves[i].fullSemaphore, pTaskWoken);
 	}
 }

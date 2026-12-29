@@ -89,15 +89,15 @@ audioFilesPlayer::audioFilesPlayer(audioFilesMedia *pMedia, fatfsMedia *pStorage
 	this->pStorageDevice = pStorageDevice;
 	this->pMedia->isPlayError = false;
 	this->pMedia->audioPlayRandom = false;	//każde wejście do SD / USB zaczyna po kolei; losowość z SD nie przechodzi na USB
-	this->fileReadStartSemaphore = xSemaphoreCreateBinaryStatic(&this->fileReadStartSemaphoreMemory);
-	this->fileReadDoneSemaphore = xSemaphoreCreateBinaryStatic(&this->fileReadDoneSemaphoreMemory);
-	this->tasksEndedSemaphore = xSemaphoreCreateCountingStatic(TASK_COUNT, 0, &this->tasksEndedSemaphoreMemory);
+	this->semaphores.fileReadStartSemaphore = xSemaphoreCreateBinaryStatic(&this->semaphores.fileReadStartSemaphoreMemory);
+	this->semaphores.fileReadDoneSemaphore = xSemaphoreCreateBinaryStatic(&this->semaphores.fileReadDoneSemaphoreMemory);
+	this->semaphores.tasksEndedSemaphore = xSemaphoreCreateCountingStatic(TASK_COUNT, 0, &this->semaphores.tasksEndedSemaphoreMemory);
 	//taski na końcu - od razu używają pól obiektu
 	if (xTaskCreate([](void *pPlayer) { static_cast<audioFilesPlayer*>(pPlayer)->fileReadTask(); }, "fileRead", 5*128, this, tskIDLE_PRIORITY + 2, NULL) == pdPASS) {
-		this->createdTaskCount++;
+		this->workingVariables.createdTaskCount++;
 	}
 	if (xTaskCreate([](void *pPlayer) { static_cast<audioFilesPlayer*>(pPlayer)->audioDecodeTask(); }, "audioDecode", 48*128, this, tskIDLE_PRIORITY + 1, NULL) == pdPASS) {	//24 KB: minimp3 potrzebuje ok. 17,5 KB
-		this->createdTaskCount++;
+		this->workingVariables.createdTaskCount++;
 	}
 }
 
@@ -112,9 +112,9 @@ audioFilesPlayer::audioFilesPlayer(audioFilesMedia *pMedia, fatfsMedia *pStorage
 audioFilesPlayer::~audioFilesPlayer() {
 	this->stopTasks();
 	this->i2sOff();
-	vSemaphoreDelete(this->fileReadStartSemaphore);
-	vSemaphoreDelete(this->fileReadDoneSemaphore);
-	vSemaphoreDelete(this->tasksEndedSemaphore);
+	vSemaphoreDelete(this->semaphores.fileReadStartSemaphore);
+	vSemaphoreDelete(this->semaphores.fileReadDoneSemaphore);
+	vSemaphoreDelete(this->semaphores.tasksEndedSemaphore);
 }
 
 /********************************************************************
@@ -353,7 +353,7 @@ extern "C" void HAL_I2S_ErrorCallback(I2S_HandleTypeDef *hi2s) {
  *******************************************************************/
 uint8_t *audioFilesPlayer::waitForI2sFreeHalf(void) {
 	uint8_t *pHalf = this->i2sBuffer.waitForFree();
-	if ((pHalf == nullptr) && !this->stopRequest) {
+	if ((pHalf == nullptr) && !this->workingVariables.stopRequest) {
 		pPrintf->feedPrintf("%s I2S DMA ERROR 0x%lX - playing stopped", TAG, (unsigned long) HAL_I2S_GetError(&hi2s1));
 		this->i2sStopDma();
 	}
@@ -387,8 +387,8 @@ bool audioFilesPlayer::startFileReading(const char *pPath, uint64_t offset, uint
 	this->fileBuffer.reset();
 	this->fileData = fileData_t();
 	this->fileData.pData = &fileMemory[FILE_BUFFER_RESERVE];
-	this->fileReadResult = FR_OK;
-	if (this->stopRequest) {
+	this->workingVariables.fileReadResult = FR_OK;
+	if (this->workingVariables.stopRequest) {
 		return false;
 	}
 	FRESULT result = this->pStorageDevice->openFile(pPath, pFileSize);
@@ -400,8 +400,8 @@ bool audioFilesPlayer::startFileReading(const char *pPath, uint64_t offset, uint
 		this->pStorageDevice->closeFile();
 		return false;
 	}
-	this->isFileReading = true;
-	xSemaphoreGive(this->fileReadStartSemaphore);
+	this->workingVariables.isFileReading = true;
+	xSemaphoreGive(this->semaphores.fileReadStartSemaphore);
 	return true;
 }
 
@@ -421,13 +421,13 @@ bool audioFilesPlayer::startFileReading(const char *pPath, uint64_t offset, uint
  * @note   Gdy żaden plik nie jest czytany, nic nie robi.
  *******************************************************************/
 void audioFilesPlayer::stopFileReading(void) {
-	if (!this->isFileReading) {
+	if (!this->workingVariables.isFileReading) {
 		return;
 	}
 	this->fileBuffer.abort();
-	xSemaphoreTake(this->fileReadDoneSemaphore, portMAX_DELAY);
+	xSemaphoreTake(this->semaphores.fileReadDoneSemaphore, portMAX_DELAY);
 	this->pStorageDevice->closeFile();
-	this->isFileReading = false;
+	this->workingVariables.isFileReading = false;
 }
 
 /********************************************************************
@@ -456,8 +456,8 @@ void audioFilesPlayer::stopFileReading(void) {
  *******************************************************************/
 void audioFilesPlayer::fileReadTask(void) {
 	while (1) {
-		xSemaphoreTake(this->fileReadStartSemaphore, portMAX_DELAY);
-		if (this->stopRequest) {
+		xSemaphoreTake(this->semaphores.fileReadStartSemaphore, portMAX_DELAY);
+		if (this->workingVariables.stopRequest) {
 			break;
 		}
 		bool isLast = false;
@@ -467,18 +467,18 @@ void audioFilesPlayer::fileReadTask(void) {
 				break;	//stopFileReading() albo stopTasks()
 			}
 			size_t bytesRead = 0;
-			this->fileReadResult = this->pStorageDevice->readFile(pHalf, FILE_BUFFER_HALF_SIZE, &bytesRead);
-			if (this->fileReadResult != FR_OK) {
+			this->workingVariables.fileReadResult = this->pStorageDevice->readFile(pHalf, FILE_BUFFER_HALF_SIZE, &bytesRead);
+			if (this->workingVariables.fileReadResult != FR_OK) {
 				this->fileBuffer.abort();
 				break;
 			}
 			isLast = (bytesRead < FILE_BUFFER_HALF_SIZE);
 			(void) this->fileBuffer.commitWrite(bytesRead, isLast);	//false możliwe tylko, gdy bufor czyta DMA
 		}
-		xSemaphoreGive(this->fileReadDoneSemaphore);
+		xSemaphoreGive(this->semaphores.fileReadDoneSemaphore);
 	}
-	xSemaphoreGive(this->fileReadDoneSemaphore);	//stop zaraz po startFileReading() - dekoder czeka w stopFileReading()
-	xSemaphoreGive(this->tasksEndedSemaphore);
+	xSemaphoreGive(this->semaphores.fileReadDoneSemaphore);	//stop zaraz po startFileReading() - dekoder czeka w stopFileReading()
+	xSemaphoreGive(this->semaphores.tasksEndedSemaphore);
 	vTaskDelete(NULL);
 }
 
@@ -515,13 +515,14 @@ void audioFilesPlayer::fileReadTask(void) {
  *******************************************************************/
 void audioFilesPlayer::audioDecodeTask(void) {
 	uint16_t failedFiles = 0;	//ile plików z rzędu nie dało się zagrać
-	while (!this->stopRequest) {
+	while (!this->workingVariables.stopRequest) {
 		if (!this->isMediaReady()) {
 			this->i2sOff();	//karta wyjęta - szyna wolna; gdy już wolna, nic nie robi
 			this->pMedia->nowPlaying.dirIdx = 0;
 			this->pMedia->nowPlaying.fileIdx = 0;
 			failedFiles = 0;
 			this->setPlayError(false);
+			this->workingVariables.isPaused = false;	//nowa karta gra od razu
 			this->pStorageDevice->waitForWake();
 			continue;
 		}
@@ -553,14 +554,14 @@ void audioFilesPlayer::audioDecodeTask(void) {
 			break;
 		case PLAY_STOPPED:
 		default:
-			if (!this->stopRequest) {	//wyjście z menu to nie błąd
+			if (!this->workingVariables.stopRequest) {	//wyjście z menu to nie błąd
 				this->setPlayError(true);
 			}
 			break;
 		}
 	}
 	this->stopFileReading();
-	xSemaphoreGive(this->tasksEndedSemaphore);
+	xSemaphoreGive(this->semaphores.tasksEndedSemaphore);
 	vTaskDelete(NULL);
 }
 
@@ -586,13 +587,13 @@ void audioFilesPlayer::audioDecodeTask(void) {
  * 			zera; zatrzymuje je i2sOff().
  *******************************************************************/
 void audioFilesPlayer::stopTasks(void) {
-	this->stopRequest = true;
+	this->workingVariables.stopRequest = true;
 	this->fileBuffer.abort();
 	this->i2sBuffer.abort();
-	xSemaphoreGive(this->fileReadStartSemaphore);
+	xSemaphoreGive(this->semaphores.fileReadStartSemaphore);
 	this->pStorageDevice->wakePlayer();
-	for (uint8_t i = 0; i < this->createdTaskCount; i++) {
-		xSemaphoreTake(this->tasksEndedSemaphore, portMAX_DELAY);
+	for (uint8_t i = 0; i < this->workingVariables.createdTaskCount; i++) {
+		xSemaphoreTake(this->semaphores.tasksEndedSemaphore, portMAX_DELAY);
 	}
 }
 
@@ -764,9 +765,9 @@ bool audioFilesPlayer::prepareI2s(uint32_t sampleRate) {
 		this->i2sStopDma();
 	}
 	this->i2sBuffer.reset();
-	this->pI2sHalf = nullptr;
-	this->i2sReadyHalves = 0;
-	if (this->stopRequest || !this->i2sSetSampleRate(sampleRate)) {	//stopRequest PO reset() - jak w startFileReading()
+	this->i2sWrite.pI2sHalf = nullptr;
+	this->i2sWrite.i2sReadyHalves = 0;
+	if (this->workingVariables.stopRequest || !this->i2sSetSampleRate(sampleRate)) {	//stopRequest PO reset() - jak w startFileReading()
 		return false;
 	}
 	this->pMedia->nowPlaying.sampleRate = sampleRate;
@@ -812,20 +813,20 @@ bool audioFilesPlayer::writeStereoToI2s(const int16_t *pPcm, size_t samples) {
 	static constexpr size_t HALF_SAMPLES = I2S_BUFFER_HALF_SIZE / sizeof(int16_t);
 	size_t left = 2 * samples;	//L i R osobno
 	while (left > 0) {
-		if (this->pI2sHalf == nullptr) {
-			this->pI2sHalf = reinterpret_cast<int16_t*>(this->waitForI2sFreeHalf());
-			this->i2sHalfUsed = 0;
-			if (this->pI2sHalf == nullptr) {
+		if (this->i2sWrite.pI2sHalf == nullptr) {
+			this->i2sWrite.pI2sHalf = reinterpret_cast<int16_t*>(this->waitForI2sFreeHalf());
+			this->i2sWrite.i2sHalfUsed = 0;
+			if (this->i2sWrite.pI2sHalf == nullptr) {
 				return false;
 			}
 		}
-		const size_t space = HALF_SAMPLES - this->i2sHalfUsed;
+		const size_t space = HALF_SAMPLES - this->i2sWrite.i2sHalfUsed;
 		const size_t count = (left < space) ? left : space;
-		memcpy(&this->pI2sHalf[this->i2sHalfUsed], pPcm, count * sizeof(int16_t));
-		this->i2sHalfUsed += count;
+		memcpy(&this->i2sWrite.pI2sHalf[this->i2sWrite.i2sHalfUsed], pPcm, count * sizeof(int16_t));
+		this->i2sWrite.i2sHalfUsed += count;
 		pPcm += count;
 		left -= count;
-		if ((this->i2sHalfUsed == HALF_SAMPLES) && !this->playI2sHalf(false)) {
+		if ((this->i2sWrite.i2sHalfUsed == HALF_SAMPLES) && !this->playI2sHalf(false)) {
 			return false;
 		}
 	}
@@ -846,16 +847,40 @@ bool audioFilesPlayer::writeStereoToI2s(const int16_t *pPcm, size_t samples) {
  * @retval [false] DMA nie wystartowało
  *******************************************************************/
 bool audioFilesPlayer::playI2sHalf(bool isFileEnd) {
-	if (this->pI2sHalf != nullptr) {
-		memset(&this->pI2sHalf[this->i2sHalfUsed], 0, I2S_BUFFER_HALF_SIZE - this->i2sHalfUsed * sizeof(int16_t));
+	if (this->i2sWrite.pI2sHalf != nullptr) {
+		memset(&this->i2sWrite.pI2sHalf[this->i2sWrite.i2sHalfUsed], 0, I2S_BUFFER_HALF_SIZE - this->i2sWrite.i2sHalfUsed * sizeof(int16_t));
 		(void) this->i2sBuffer.commitWrite(I2S_BUFFER_HALF_SIZE, false);	//false = za późno, DMA zagrało ciszę - liczy to getUnderrunCount()
-		this->pI2sHalf = nullptr;
-		this->i2sReadyHalves++;
+		this->i2sWrite.pI2sHalf = nullptr;
+		this->i2sWrite.i2sReadyHalves++;
 	}
-	if ((pI2sDmaBuffer == nullptr) && ((this->i2sReadyHalves >= CircularBuffer::HALF_COUNT) || (isFileEnd && (this->i2sReadyHalves > 0)))) {
+	if ((pI2sDmaBuffer == nullptr) && ((this->i2sWrite.i2sReadyHalves >= CircularBuffer::HALF_COUNT) || (isFileEnd && (this->i2sWrite.i2sReadyHalves > 0)))) {
 		return this->i2sStartDma();
 	}
 	return true;
+}
+
+/********************************************************************
+ * @brief  Klawisz pauza / graj dalej
+ *
+ * PO CO: klawisz obsługuje task menu, a gra audioDecodeTask. Funkcja
+ * tylko przestawia isPaused; dekoder sprawdza je przed każdą ramką.
+ *
+ * KTO WOŁA: funkcja klawisza BUT3 w menu (task menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Gdy nic nie gra albo format nie pozwala na pauzę
+ * 			(getFormatInfo().canPause) - tylko log.
+ *******************************************************************/
+void audioFilesPlayer::togglePause(void) {
+	if (!this->workingVariables.isPaused && !audioFilesPlayerDecoderSwitch::getFormatInfo(this->pMedia->nowPlaying.format).canPause) {
+		pPrintf->feedPrintf("%s pause ignored - nothing to pause", TAG);
+		return;
+	}
+	this->workingVariables.isPaused = !this->workingVariables.isPaused;
+	pPrintf->feedPrintf("%s %s", TAG, this->workingVariables.isPaused ? "paused" : "resumed");
 }
 
 #ifdef TEST_FILE_CRC32
@@ -900,7 +925,7 @@ void audioFilesPlayer::logFileCrc32(const char *pPath) {
 	if (totalRead == fileSize) {
 		pPrintf->feedPrintf("TEST CRC32: %08lX, %lu B, %lu kB/s, %s", (unsigned long) ~crc, (unsigned long) fileSize, (unsigned long) (fileSize / timeMs), pPath);
 	} else {
-		pPrintf->feedPrintf("TEST CRC32: ERROR %d, read %lu of %lu B, %s", (int) this->fileReadResult, (unsigned long) totalRead, (unsigned long) fileSize, pPath);
+		pPrintf->feedPrintf("TEST CRC32: ERROR %d, read %lu of %lu B, %s", (int) this->workingVariables.fileReadResult, (unsigned long) totalRead, (unsigned long) fileSize, pPath);
 	}
 	this->stopFileReading();
 }
@@ -945,13 +970,13 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 		delete[] pPcm;
 		delete pDecoder;
 	}
-	if (this->fileReadResult != FR_OK) {
-		pPrintf->feedPrintf("%s file read ERROR %d: %s", TAG, (int) this->fileReadResult, pPath);
+	if (this->workingVariables.fileReadResult != FR_OK) {
+		pPrintf->feedPrintf("%s file read ERROR %d: %s", TAG, (int) this->workingVariables.fileReadResult, pPath);
 		result = PLAY_FILE_FAILED;
 	}
 	this->stopFileReading();
 	this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN;	//nic nie gra
-	return this->stopRequest ? PLAY_STOPPED : result;
+	return this->workingVariables.stopRequest ? PLAY_STOPPED : result;
 }
 
 /********************************************************************
@@ -964,6 +989,10 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
  * próbki do I2S (writeStereoToI2s()). Pierwsza ramka ustawia częstotliwość.
  *
  * FORMAT: pętla go nie zna - nowy kodek nic tu nie zmienia.
+ *
+ * PAUZA (isPaused): pętla krąży dalej, ale zamiast czytać plik wpisuje do
+ * I2S zera. DMA i zegar nie stają, więc wznowienie samo trafia w kolejną
+ * połowę bufora. Cisza zapada po dograniu bufora, najwyżej ok. 0,14 s.
  *
  * PODGLĄD: radioStruct.audioDevices.mp3Player.nowPlaying - co gra teraz.
  *
@@ -997,6 +1026,16 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 #endif
 	while (this->loadFileData(pDecoder->getMinInputSize())) {
+		if (this->workingVariables.isPaused && (now.frameCount > 0)) {	//pauza: zera zamiast ramki, plik stoi w miejscu; frameCount == 0 - I2S jeszcze nieustawione
+			if (!this->isMediaReady()) {
+				return PLAY_FILE_FAILED;	//karta wyjęta w pauzie
+			}
+			memset(pPcm, 0, pDecoder->getMaxPcmSamples() * sizeof(int16_t));
+			if (!this->writeStereoToI2s(pPcm, pDecoder->getMaxPcmSamples() / 2)) {	//śpi, aż DMA zagra połowę - jak przy graniu
+				return PLAY_STOPPED;
+			}
+			continue;
+		}
 		audioFilesPlayerDecoderSwitch::frame_t frame = { };
 #ifdef AUDIO_DECODE_TIME_MEASURE
 		const uint32_t decodeStart = DWT->CYCCNT;
@@ -1047,7 +1086,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 			pPrintf->feedPrintf("%s %s: frame %lu, bitrate %u kbit/s", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(now.format).name, (unsigned long) now.frameCount, (unsigned) frame.bitrate);
 		}
 	}
-	if (this->stopRequest) {
+	if (this->workingVariables.stopRequest) {
 		return PLAY_STOPPED;
 	}
 	if ((now.frameCount == 0) || !this->playI2sHalf(true)) {

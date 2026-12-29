@@ -16,7 +16,7 @@
 
 struct _execute_t {
 	keyboardUnion buttonSequence;			//kod klawisza wywołujący funkcję
-	std::function<void()> functionPointer;//wskaźnik do funkcji jaka ma być wywołana
+	std::function<void()> functionPointer;	//wskaźnik do funkcji jaka ma być wywołana
 
 };
 
@@ -40,7 +40,8 @@ public:
 
 protected:
 //	_execute_t *pExecutableButtonsArray;
-	static _execute_t ExecutableButtonsArray[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE];	//klawisze fizyczne + wirtualne (opis w menu_bindKeyboardToFunction_buttonDefinitions.h)
+	static _execute_t ExecutableButtonsArray[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE];
+											//klawisze fizyczne + wirtualne (opis w menu_bindKeyboardToFunction_buttonDefinitions.h)
 //	static uint8_t ExecutableButtonsArrayRadioMenuArea;
 	static bool radioMenuButtonsAssignedInMainMenu;
 

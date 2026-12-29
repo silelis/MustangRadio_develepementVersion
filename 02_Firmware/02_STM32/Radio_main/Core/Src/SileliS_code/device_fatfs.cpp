@@ -39,13 +39,13 @@ DMA_NOCACHE static FIL audioFileMemory[fatfsMedia::MEDIA_COUNT];
  * 			- radioStruct (globalny) istnieje już przy wywołaniu.
  *******************************************************************/
 fatfsMedia::fatfsMedia(mediaSource_t source, const char *name, const char *pDrivePath) :
-		audioFile(audioFileMemory[source]), source(source), name(name), pFileSystem(&fileSystemMemory[source]), pDrivePath(pDrivePath) {
-	ioMutex = xSemaphoreCreateMutex();
-	assert(ioMutex != nullptr);
-	walkMutex = xSemaphoreCreateMutex();
-	assert(walkMutex != nullptr);
-	playerWakeSemaphore = xSemaphoreCreateBinary();
-	assert(playerWakeSemaphore != nullptr);
+		config{ source, name, pDrivePath, &fileSystemMemory[source], &audioFileMemory[source] } {
+	semaphores.ioMutex = xSemaphoreCreateMutex();
+	assert(semaphores.ioMutex != nullptr);
+	semaphores.walkMutex = xSemaphoreCreateMutex();
+	assert(semaphores.walkMutex != nullptr);
+	semaphores.playerWakeSemaphore = xSemaphoreCreateBinary();
+	assert(semaphores.playerWakeSemaphore != nullptr);
 	radioStruct.audioDevices.mp3Player.pStorage[source] = &data;	//podgląd w radioStruct (tylko odczyt) - jak radioMenu / pExecutableButtonsArray
 	pDevices[source] = this;
 }
@@ -84,9 +84,9 @@ fatfsMedia *fatfsMedia::getDevice(mediaSource_t source) {
  *******************************************************************/
 bool fatfsMedia::detectChange(void) {
 	const bool present = isMediaPresent();
-	if (present != mediaPresent) {
-		mediaPresent = present;
-		changeId = changeId + 1;
+	if (present != workingVariables.mediaPresent) {
+		workingVariables.mediaPresent = present;
+		workingVariables.changeId = workingVariables.changeId + 1;
 		return true;
 	}
 	return present && (data.lastIoError != FR_OK) && (data.state != MEDIA_STATE_ERROR);
@@ -117,8 +117,8 @@ bool fatfsMedia::processNextStep(void) {
 	}
 	switch (data.state) {
 	case MEDIA_STATE_NO_MEDIA:
-		handledChangeId = changeId;	//przed odczytem mediaPresent - późniejsza zmiana zostanie zauważona
-		if (!mediaPresent) {
+		workingVariables.handledChangeId = workingVariables.changeId;	//przed odczytem mediaPresent - późniejsza zmiana zostanie zauważona
+		if (!workingVariables.mediaPresent) {
 			return false;
 		}
 		data.state = MEDIA_STATE_INSERTED;
@@ -173,7 +173,7 @@ bool fatfsMedia::processNextStep(void) {
  * 			tylko raz więcej sprawdzi stan. Zdarzenie nie ginie.
  *******************************************************************/
 void fatfsMedia::wakePlayer(void) {
-	xSemaphoreGive(playerWakeSemaphore);
+	xSemaphoreGive(semaphores.playerWakeSemaphore);
 }
 
 /********************************************************************
@@ -186,7 +186,7 @@ void fatfsMedia::wakePlayer(void) {
  * @note   Tylko audioDecodeTask.
  *******************************************************************/
 void fatfsMedia::waitForWake(void) {
-	xSemaphoreTake(playerWakeSemaphore, portMAX_DELAY);
+	xSemaphoreTake(semaphores.playerWakeSemaphore, portMAX_DELAY);
 }
 
 /********************************************************************
@@ -204,7 +204,7 @@ void fatfsMedia::waitForWake(void) {
  * @note   Zajmować na JEDNO wywołanie FatFs, nie na cały skan.
  *******************************************************************/
 bool fatfsMedia::lockIo(void) {
-	return xSemaphoreTake(ioMutex, portMAX_DELAY) == pdTRUE;
+	return xSemaphoreTake(semaphores.ioMutex, portMAX_DELAY) == pdTRUE;
 }
 
 /********************************************************************
@@ -217,7 +217,7 @@ bool fatfsMedia::lockIo(void) {
  * @note   Z tego samego taska co lockIo().
  *******************************************************************/
 void fatfsMedia::unlockIo(void) {
-	xSemaphoreGive(ioMutex);
+	xSemaphoreGive(semaphores.ioMutex);
 }
 
 /********************************************************************
@@ -235,9 +235,9 @@ FRESULT fatfsMedia::mount(void) {
 	if (!lockIo()) {
 		return FR_NOT_READY;
 	}
-	FRESULT result = f_mount(pFileSystem, pDrivePath, 1);	//1 = od razu czyta nośnik (0 zwraca OK bez sprawdzenia)
+	FRESULT result = f_mount(config.pFileSystem, config.pDrivePath, 1);	//1 = od razu czyta nośnik (0 zwraca OK bez sprawdzenia)
 	if (result == FR_OK) {
-		result = f_getlabel(pDrivePath, data.label, &volumeSerial);
+		result = f_getlabel(config.pDrivePath, data.label, &volumeSerial);
 	}
 	unlockIo();
 	if (result == FR_OK) {
@@ -281,9 +281,9 @@ bool fatfsMedia::isAudioFile(const char *fileName) {
  * @note   Prywatna - woła processNextStep().
  *******************************************************************/
 FRESULT fatfsMedia::scanAudioFiles(void) {
-	xSemaphoreTake(walkMutex, portMAX_DELAY);
+	xSemaphoreTake(semaphores.walkMutex, portMAX_DELAY);
 	const FRESULT result = walkAudioFiles(nullptr);
-	xSemaphoreGive(walkMutex);
+	xSemaphoreGive(semaphores.walkMutex);
 	return result;
 }
 
@@ -304,9 +304,9 @@ FRESULT fatfsMedia::scanAudioFiles(void) {
 FRESULT fatfsMedia::getFilePath(uint16_t dirIdx, uint16_t fileIdx, char *pPath, size_t pathSize) {
 	assert(pPath);
 	const audioFileSearch_t search = { dirIdx, fileIdx, pPath, pathSize };
-	xSemaphoreTake(walkMutex, portMAX_DELAY);
+	xSemaphoreTake(semaphores.walkMutex, portMAX_DELAY);
 	const FRESULT result = walkAudioFiles(&search);
-	xSemaphoreGive(walkMutex);
+	xSemaphoreGive(semaphores.walkMutex);
 	if ((result != FR_NO_FILE) && (result != FR_NOT_READY)) {	//po wyjęciu nośnika nie zgłaszać - błąd trafiłby na nośnik włożony później
 		reportIoError(result);	//FR_OK - nic nie robi
 	}
@@ -337,7 +337,7 @@ FRESULT fatfsMedia::getFilePath(uint16_t dirIdx, uint16_t fileIdx, char *pPath, 
  * 			nie trzeba zamykać (_FS_LOCK = 0 - f_closedir nic nie zwalnia).
  *******************************************************************/
 FRESULT fatfsMedia::walkAudioFiles(const audioFileSearch_t *pSearch) {
-	const uint32_t startChangeId = handledChangeId;	//przed odczytem stanu - późniejsza zmiana nośnika zostanie zauważona
+	const uint32_t startChangeId = workingVariables.handledChangeId;	//przed odczytem stanu - późniejsza zmiana nośnika zostanie zauważona
 	uint16_t filesInDir[maxScanDepth] = { };
 	uint16_t dirIndex[maxScanDepth] = { };	//ważny, gdy filesInDir > 0
 	uint16_t totalDirs = 0;
@@ -351,25 +351,25 @@ FRESULT fatfsMedia::walkAudioFiles(const audioFileSearch_t *pSearch) {
 	} else if (data.state != MEDIA_STATE_SCANNED) {
 		return FR_NOT_READY;
 	}
-	strncpy(scanPath, pDrivePath, sizeof(scanPath) - 1);
-	scanPath[sizeof(scanPath) - 1] = '\0';
-	scanPathLength[0] = strlen(scanPath);
-	if ((changeId != startChangeId) || !lockIo()) {
+	strncpy(scan.scanPath, config.pDrivePath, sizeof(scan.scanPath) - 1);
+	scan.scanPath[sizeof(scan.scanPath) - 1] = '\0';
+	scan.scanPathLength[0] = strlen(scan.scanPath);
+	if ((workingVariables.changeId != startChangeId) || !lockIo()) {
 		return FR_NOT_READY;
 	}
-	result = f_opendir(&scanDirs[0], scanPath);
+	result = f_opendir(&scan.scanDirs[0], scan.scanPath);
 	unlockIo();
 
 	while (result == FR_OK) {
-		if ((changeId != startChangeId) || !lockIo()) {
+		if ((workingVariables.changeId != startChangeId) || !lockIo()) {
 			return FR_NOT_READY;
 		}
-		result = f_readdir(&scanDirs[level], &scanFileInfo);
+		result = f_readdir(&scan.scanDirs[level], &scan.scanFileInfo);
 		unlockIo();
 		if (result != FR_OK) {
 			break;
 		}
-		if (scanFileInfo.fname[0] == '\0') {	//koniec katalogu - powrót do nadrzędnego
+		if (scan.scanFileInfo.fname[0] == '\0') {	//koniec katalogu - powrót do nadrzędnego
 			if ((pSearch != nullptr) && (filesInDir[level] > 0) && (dirIndex[level] == pSearch->dirIdx)) {
 				return FR_NO_FILE;	//w tym katalogu jest mniej plików
 			}
@@ -377,41 +377,41 @@ FRESULT fatfsMedia::walkAudioFiles(const audioFileSearch_t *pSearch) {
 				return (pSearch == nullptr) ? FR_OK : FR_NO_FILE;
 			}
 			level--;
-			scanPath[scanPathLength[level]] = '\0';
+			scan.scanPath[scan.scanPathLength[level]] = '\0';
 			continue;
 		}
-		if ((scanFileInfo.fattrib & (AM_HID | AM_SYS)) || (scanFileInfo.fname[0] == '.')) {
+		if ((scan.scanFileInfo.fattrib & (AM_HID | AM_SYS)) || (scan.scanFileInfo.fname[0] == '.')) {
 			continue;
 		}
-		const size_t parentLength = scanPathLength[level];
-		const bool needSeparator = (scanPath[parentLength - 1] != '/');
-		const size_t nameLength = strlen(scanFileInfo.fname);
-		if (parentLength + (needSeparator ? 1 : 0) + nameLength >= sizeof(scanPath)) {
+		const size_t parentLength = scan.scanPathLength[level];
+		const bool needSeparator = (scan.scanPath[parentLength - 1] != '/');
+		const size_t nameLength = strlen(scan.scanFileInfo.fname);
+		if (parentLength + (needSeparator ? 1 : 0) + nameLength >= sizeof(scan.scanPath)) {
 			continue;	//ścieżka za długa
 		}
-		if (scanFileInfo.fattrib & AM_DIR) {
+		if (scan.scanFileInfo.fattrib & AM_DIR) {
 			if (level + 1 >= maxScanDepth) {
 				continue;
 			}
 			size_t length = parentLength;
 			if (needSeparator) {
-				scanPath[length++] = '/';
+				scan.scanPath[length++] = '/';
 			}
-			memcpy(&scanPath[length], scanFileInfo.fname, nameLength + 1);
+			memcpy(&scan.scanPath[length], scan.scanFileInfo.fname, nameLength + 1);
 			level++;
-			scanPathLength[level] = length + nameLength;
+			scan.scanPathLength[level] = length + nameLength;
 			filesInDir[level] = 0;
 			if (!lockIo()) {
 				return FR_NOT_READY;
 			}
-			result = f_opendir(&scanDirs[level], scanPath);
+			result = f_opendir(&scan.scanDirs[level], scan.scanPath);
 			unlockIo();
-		} else if (isAudioFile(scanFileInfo.fname) && (totalFiles < UINT16_MAX)) {
+		} else if (isAudioFile(scan.scanFileInfo.fname) && (totalFiles < UINT16_MAX)) {
 			if (filesInDir[level] == 0) {
 				dirIndex[level] = totalDirs++;
 			}
 			if ((pSearch != nullptr) && (dirIndex[level] == pSearch->dirIdx) && (filesInDir[level] == pSearch->fileIdx)) {
-				const int length = snprintf(pSearch->pPath, pSearch->pathSize, "%s%s%s", scanPath, needSeparator ? "/" : "", scanFileInfo.fname);
+				const int length = snprintf(pSearch->pPath, pSearch->pathSize, "%s%s%s", scan.scanPath, needSeparator ? "/" : "", scan.scanFileInfo.fname);
 				return ((length > 0) && ((size_t) length < pSearch->pathSize)) ? FR_OK : FR_INVALID_NAME;
 			}
 			filesInDir[level]++;
@@ -441,15 +441,15 @@ FRESULT fatfsMedia::openFile(const char *pPath, uint64_t *pFileSize) {
 	assert(pPath);
 	assert(pFileSize);
 	closeFile();
-	fileChangeId = handledChangeId;	//przed odczytem stanu - późniejsza zmiana nośnika zostanie zauważona
+	workingVariables.fileChangeId = workingVariables.handledChangeId;	//przed odczytem stanu - późniejsza zmiana nośnika zostanie zauważona
 	if ((data.state != MEDIA_STATE_SCANNED) || !lockFile()) {
 		return FR_NOT_READY;
 	}
-	const FRESULT result = f_open(&audioFile, pPath, FA_READ);
+	const FRESULT result = f_open(config.pAudioFile, pPath, FA_READ);
 	unlockIo();
 	if (result == FR_OK) {
-		isFileOpen = true;
-		*pFileSize = f_size(&audioFile);
+		workingVariables.isFileOpen = true;
+		*pFileSize = f_size(config.pAudioFile);
 	}
 	return checkFileResult(result);
 }
@@ -477,13 +477,13 @@ FRESULT fatfsMedia::readFile(uint8_t *pBuffer, size_t size, size_t *pBytesRead) 
 	assert(pBytesRead);
 	UINT bytesRead = 0;
 	*pBytesRead = 0;
-	if (!isFileOpen) {
+	if (!workingVariables.isFileOpen) {
 		return FR_INVALID_OBJECT;
 	}
 	if (!lockFile()) {
 		return FR_NOT_READY;
 	}
-	const FRESULT result = f_read(&audioFile, pBuffer, size, &bytesRead);
+	const FRESULT result = f_read(config.pAudioFile, pBuffer, size, &bytesRead);
 	unlockIo();
 	if (result == FR_OK) {
 		*pBytesRead = bytesRead;
@@ -503,13 +503,13 @@ FRESULT fatfsMedia::readFile(uint8_t *pBuffer, size_t size, size_t *pBytesRead) 
  * 			dekoder.
  *******************************************************************/
 FRESULT fatfsMedia::seekFile(uint64_t offset) {
-	if (!isFileOpen) {
+	if (!workingVariables.isFileOpen) {
 		return FR_INVALID_OBJECT;
 	}
 	if (!lockFile()) {
 		return FR_NOT_READY;
 	}
-	const FRESULT result = f_lseek(&audioFile, offset);
+	const FRESULT result = f_lseek(config.pAudioFile, offset);
 	unlockIo();
 	return checkFileResult(result);
 }
@@ -522,11 +522,11 @@ FRESULT fatfsMedia::seekFile(uint64_t offset) {
  * 			plik tylko do odczytu, nic nie jest zapisywane.
  *******************************************************************/
 void fatfsMedia::closeFile(void) {
-	if (isFileOpen && lockFile()) {
-		(void) f_close(&audioFile);
+	if (workingVariables.isFileOpen && lockFile()) {
+		(void) f_close(config.pAudioFile);
 		unlockIo();
 	}
-	isFileOpen = false;
+	workingVariables.isFileOpen = false;
 }
 
 /********************************************************************
@@ -542,7 +542,7 @@ void fatfsMedia::closeFile(void) {
  * @note   Prywatna.
  *******************************************************************/
 bool fatfsMedia::lockFile(void) {
-	return (changeId == fileChangeId) && lockIo();
+	return (workingVariables.changeId == workingVariables.fileChangeId) && lockIo();
 }
 
 /********************************************************************
@@ -559,7 +559,7 @@ bool fatfsMedia::lockFile(void) {
  * @note   Prywatna. Wołać po unlockIo().
  *******************************************************************/
 FRESULT fatfsMedia::checkFileResult(FRESULT result) {
-	if (changeId != fileChangeId) {
+	if (workingVariables.changeId != workingVariables.fileChangeId) {
 		return FR_NOT_READY;
 	}
 	if ((result != FR_NO_FILE) && (result != FR_NO_PATH) && (result != FR_INVALID_NAME)) {
@@ -626,9 +626,9 @@ const char *fatfsMedia::getStateName(void) const {
  * 			clearData() woła tylko wyjęcie nośnika.
  *******************************************************************/
 void fatfsMedia::clearData(void) {
-	xSemaphoreTake(ioMutex, portMAX_DELAY);	//wprost, nie lockIo(): nośnika już nie ma; f_mount(NULL) go nie czyta
-	f_mount(nullptr, pDrivePath, 0);
-	xSemaphoreGive(ioMutex);
+	xSemaphoreTake(semaphores.ioMutex, portMAX_DELAY);	//wprost, nie lockIo(): nośnika już nie ma; f_mount(NULL) go nie czyta
+	f_mount(nullptr, config.pDrivePath, 0);
+	xSemaphoreGive(semaphores.ioMutex);
 	data.lastIoError = FR_OK;
 	data.audioFiles.totalAudioDirs = 0;
 	data.audioFiles.totalAudioFiles = 0;

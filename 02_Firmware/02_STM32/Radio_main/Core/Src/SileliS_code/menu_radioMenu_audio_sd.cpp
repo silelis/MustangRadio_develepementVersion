@@ -64,6 +64,7 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 	//bindowanie klawiatury
 	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
 			std::bind(radioMenuAudioSd_Led3Refresh, context));
+	menu->appendButtonArrayWithFunctionPointer( { BUT3_SHORT_PRESS }, std::bind(radioMenuAudioSd_TogglePause, context));	//pauza / graj dalej
 
 	//ustawienie stepper motora
 
@@ -86,6 +87,25 @@ void radioMenuAudioSd_DestroyInit(void *context) {
 	//destruktor: stop DMA, piny I2S w high-Z; dopiero potem menu włącza następne źródło
 	delete pAudioFilesPlayer;	//delete nullptr - dozwolone
 	pAudioFilesPlayer = nullptr;
+}
+
+/********************************************************************
+ * @brief  Klawisz BUT3 krótko: pauza / graj dalej
+ *
+ * Wiązana w radioMenuAudioSd_ReturnInit(), odpinana przy zmianie
+ * urządzenia.
+ *
+ * @param  [context] [void*] radioMenu* (z ReturnInit; nieużywany)
+ *
+ * @return NONE
+ *
+ * @note   Led3 bez zmian: pauzy nie sygnalizuje.
+ *******************************************************************/
+void radioMenuAudioSd_TogglePause(void *context) {
+	(void) context;
+	if (pAudioFilesPlayer != nullptr) {	//nullptr = nieudany Init
+		pAudioFilesPlayer->togglePause();
+	}
 }
 
 /********************************************************************

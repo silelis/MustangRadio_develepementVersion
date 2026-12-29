@@ -114,6 +114,8 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 - **Led3** – mechanizm niżej („Led3 – jak działa”). Najpierw ustalić stan → kolor, potem zgłaszać każdą zmianę stanu zmieniającą kolor.
 - **Nieudany Init → led3 czerwona, zostajemy w menu:** wspólna zasada, `KONTEKST_I2C.md` sekcja 0 pkt 20. Dotyczy SD i USB: brak pamięci na odtwarzacz albo jego taski.
 - Do decyzji: osobne kolory BT dla CONNECTING / DISCONNECTING / BT off (wymaga zgłaszania każdej zmiany w `device_audio_esp32bluetooth.cpp`). Funkcje led3 FM/DAB/AM/Aux/peryferia – puste.
+- **Pola klas w strukturach (użytkownik 2026-12-29):** zmienne klasy nie leżą luzem w `private:`, tylko w nazwanych strukturach (`workingVariables`, `semaphores`…). Nowe pole dopisywać do pasującej struktury. Definicje enumów i struktur klasy leżą w osobnym pliku `Inc/SileliS_code/enums_structs/<plik klasy>_enums_structs.h` jako klasa `<Klasa>Types`, po której właściwa klasa dziedziczy (`audioFilesPlayer::audioFilesMedia` działa jak dotąd). Zrobione we wszystkich klasach STM32 z typami w środku (11); NIE dotyczy ESP32 (na razie zostaje bez zmian) ani kodu współdzielonego (`main/common`). Nowy format audio: `audioFormat_t` dopisywać w `device_audioFilesPlayer_decoderSwitch_enums_structs.h`.
+- **Komentarze w `.h` (użytkownik 2026-12-29, obowiązuje przez całe kodowanie):** w plikach `Inc/SileliS_code` komentarze za kodem zaczynają się w jednej kolumnie w całym pliku (tabulatory po 4, najdalej kolumna 72); dłuższe niż ok. 150 znaków łamać do linii niżej w tej samej kolumnie; gdy sam kod sięga dalej niż kolumna, komentarz w linii pod nim.
 - **Dokumentacja (użytkownik):** pełna (`@brief` / PO CO / `@param` / `@return` / `@note`) w .c/.cpp, w .h krótkie komentarze; jedna funkcja zamiast pod-funkcji / szablonów.
 - **Build:** STM32 wymaga GNU++17 (ustawione w `.cproject`, CubeMX tej opcji nie ma) – przy błędzie `undefined reference to ...audioFilesPlayerDecoderSwitch::extension` sprawdzić to ustawienie.
 
@@ -162,7 +164,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 **B. Odtwarzacz – część dynamiczna (`audioFilesPlayer`)**
 - Istnieje tylko w menu SD (docelowo też USB): powstaje w `Init`, znika w `DestroyInit`. Poza menu nic nie zostaje w pamięci; wyjątek: stałe bufory w `RAM_DMA`.
-- **Klawisze (DO ZROBIENIA)** – układ jak w menu Bluetooth, bindowane w `ReturnInit`:
+- **Klawisze (pauza w kodzie, reszta DO ZROBIENIA; każdy przycisk osobny diff)** – układ jak w menu Bluetooth, bindowane w `ReturnInit`:
 
 | Klawisz | Działanie |
 |---|---|
@@ -174,7 +176,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
   - Metody poleceń w `audioFilesPlayer`; funkcja klawisza w pliku menu tylko je woła. Metoda zapisuje polecenie i budzi task dekodera (`wakePlayer()`), nie czeka na kartę; wykonuje `audioDecodeTask` po bieżącej ramce.
   - ESP32 powtarza długie naciśnięcie co 750 ms: przewijanie = jeden skok na powtórzenie; przełącznik losowania dlatego na `BUT3_LONG_RELEASED` (wysyłane raz, po puszczeniu), nie na `BUT3_LONG_PRESS`.
   - **Ustalone (użytkownik 2026-12-29: „generalnie tak”):** BUT2 krótko po 3 s grania = początek utworu, wcześniej = poprzedni plik; w trybie losowym BUT2 wraca do ostatnich 10 zagranych; następny / poprzedni w pauzie = nowy plik od razu gra; przewijanie 10 s na 750 ms trzymania, bez dźwięku; za końcem = następny plik, przed początkiem = początek pliku; pauza bez limitu czasu; osobnego klawisza katalogu nie ma.
-  - Pauza: I2S gra zera (DMA dalej działa) – bez trzasku i bez zwalniania szyny.
+  - **BUT3 pauza – W KODZIE (niesprawdzona na radiu):** `togglePause()` przestawia `isPaused`; pętla `decodeFile()` krąży dalej i zamiast ramek pliku wpisuje do I2S zera, plik stoi w miejscu, DMA i zegar nie stają. Sprawdzić na radiu, czy nie pstryka.
   - Zmiana pliku: wyrzucić dźwięk czekający w `i2sBuffer`, żeby stary utwór nie grał jeszcze przez chwilę.
   - Przewijanie: skok w pliku → wyczyszczenie buforów → ponowna synchronizacja ramki (MP3 / AAC) albo wyrównanie do bloku (WAV).
   - **Losowość (użytkownik 2026-12-29):** bit `audioPlayRandom` w strukturze audio (`radioStruct.audioDevices.mp3Player`), **zerowany przy wejściu do urządzenia** (Init, konstruktor odtwarzacza; nie przy powrocie z EQ / peryferiów). SD i USB niezależnie: losowość w SD nie przechodzi na USB. Zerowanie jest w kodzie.

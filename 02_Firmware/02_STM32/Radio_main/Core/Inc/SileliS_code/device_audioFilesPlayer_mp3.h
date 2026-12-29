@@ -10,7 +10,7 @@
 
 #include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>
 
-#ifdef MINIMP3_H	//brak biblioteki minimp3 na dysku = plik pusty
+#ifdef MINIMP3_H													//brak biblioteki minimp3 na dysku = plik pusty
 
 //Dekoder MP3 (także MP1 / MP2) - biblioteka minimp3. Opis: device_audioFilesPlayer_mp3.cpp.
 class audioFilesPlayerDecoderMp3 : public audioFilesPlayerDecoderSwitch {
@@ -22,7 +22,8 @@ public:
 	size_t getMaxPcmSamples(void) const override { return MINIMP3_MAX_SAMPLES_PER_FRAME; }
 
 private:
-	mp3dec_t decoder;	//stan dekodera, ok. 6,7 KB; zwykły RAM, Z CACHE (po włączeniu D-Cache): używa go tylko procesor
+	mp3dec_t decoder;												//stan dekodera, ok. 6,7 KB; zwykły RAM, Z CACHE (po włączeniu D-Cache): używa go
+																	//tylko procesor
 };
 
 #endif /* MINIMP3_H */

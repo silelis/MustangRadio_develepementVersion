@@ -62,11 +62,11 @@ extern "C" {
 
 #include "FreeRTOS.h"
 #include "task.h"
-#include "main.h"	//HAL: UART_HandleTypeDef (każdy projekt CubeMX, dowolna rodzina STM32)
+#include "main.h"										//HAL: UART_HandleTypeDef (każdy projekt CubeMX, dowolna rodzina STM32)
 
 typedef struct {
-	TaskHandle_t task;	//uchwyt (adres TCB) taska z przepełnionym stosem; NULL = brak przepełnienia
-	char taskName[configMAX_TASK_NAME_LEN];	//kopia nazwy taska (zawsze zakończona '\0')
+	TaskHandle_t task;									//uchwyt (adres TCB) taska z przepełnionym stosem; NULL = brak przepełnienia
+	char taskName[configMAX_TASK_NAME_LEN];				//kopia nazwy taska (zawsze zakończona '\0')
 } stackOverflowInfo_t;
 
 extern volatile stackOverflowInfo_t stackOverflowInfo;	//wypełniane przez stackOverflowHandler - odczyt debuggerem

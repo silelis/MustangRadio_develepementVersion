@@ -24,7 +24,9 @@
  *---------------------------------------------------------------*/
 #define EXECUTALBE_BUTTONS_ARRAY_SIZE 					26		//klawisze FIZYCZNE (z klawiatury ESP32)
 #define EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE	3		//klawisze WIRTUALNE (kod HMI_INPUT_VIRTUAL 'N') - lista na końcu pliku
-#define EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE				(EXECUTALBE_BUTTONS_ARRAY_SIZE + EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE)	//rozmiar tablicy ExecutableButtonsArray i wartość "nie znaleziono" w searchButtonSequenceInExecutableButtonsArray()
+#define EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE				(EXECUTALBE_BUTTONS_ARRAY_SIZE + EXECUTALBE_BUTTONS_VIRTUAL_KEYBOARD_ARRAY_SIZE)
+																//rozmiar tablicy ExecutableButtonsArray i wartość "nie znaleziono" w
+																//searchButtonSequenceInExecutableButtonsArray()
 
 #define POWER_ON_OFF_SHORT_PRESS					{'b', 0x7e}
 //#define POWER_ON_OFF_LONG_PRESS						{'B', 0xfe}
@@ -34,7 +36,7 @@
 
 #define EQUALIZER_SHORT_PRESS						{'b', 0x3f}
 //#define EQUALIZER_LONG_PRESS						{'B', 0xbf}
-#define EQUALIZER_LONG_RELEASED						{'b', 0xbf}		//aka. RETURN_FROM_EQUALIZER
+#define EQUALIZER_LONG_RELEASED						{'b', 0xbf}	//aka. RETURN_FROM_EQUALIZER
 #define EQUALIZER_INCREMENT							{'e', 0x04}
 #define EQUALIZER_DECREMENT							{'e', 0xfc}
 #define RETURN_FROM_EQUALIZER_MENU					EQUALIZER_LONG_RELEASED
@@ -61,17 +63,17 @@
 
 //#define BUT1_BUT3_SHORT_PRESS						{'b', 0b01110101}
 //#define BUT1_BUT3_LONG_PRESS						{'B', 0xf5}
-#define BUT1_BUT3_LONG_RELEASED						{'b', 0xf5}		//aka. TUNE_LEFT_TIP_BOARDER
+#define BUT1_BUT3_LONG_RELEASED						{'b', 0xf5}	//aka. TUNE_LEFT_TIP_BOARDER
 #define TUNE_LEFT_TIP_BOARDER						BUT1_BUT3_LONG_RELEASED
 
 //#define BUT3_BUT5_SHORT_PRESS						{'b', 0b01010111}
 //#define BUT3_BUT5_LONG_PRESS						{'B', 0xd7}
-#define BUT3_BUT5_LONG_RELEASED						{'b', 0xd7}		//aka. TUNE_RIGHT_TIP_BOARDER
+#define BUT3_BUT5_LONG_RELEASED						{'b', 0xd7}	//aka. TUNE_RIGHT_TIP_BOARDER
 #define TUNE_RIGHT_TIP_BOARDER						BUT3_BUT5_LONG_RELEASED
 
 //#define BUT2_BUT3_BUT4_EQUALIZER_SHORT_PRESS			{'b', 0b0010 0011}
 //#define BUT2_BUT3_BUT4_EQUALIZER_LONG_PRESS			{'B', 0xa3}
-#define BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED		{'b', 0xa3}		//aka. RESET_TO_DEFAULT
+#define BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED		{'b', 0xa3}	//aka. RESET_TO_DEFAULT
 #define RESET_TO_DEFAULT							BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED
 
 //KLAWISZE WIRTUALNE (HMI_INPUT_VIRTUAL 'N' - "null keyboard"; nie z klawiatury ESP32, wkładane do kolejki menu przez STM32)

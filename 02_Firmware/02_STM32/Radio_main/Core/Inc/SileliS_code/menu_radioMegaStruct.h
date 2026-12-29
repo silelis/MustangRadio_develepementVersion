@@ -10,7 +10,7 @@
 #include <SileliS_code/menu_bindKeyboardToFunction.h>
 #include "comunicationStructures.h"
 #include <SileliS_code/device_audio_esp32bluetooth.h>	//esp32BtControl::btAudioState - stan BT
-#include <SileliS_code/device_audioFilesPlayer.h>	//audioFilesPlayer::audioFilesMedia - nośniki USB / SD, stan pinów I2S STM32, losowanie
+#include <SileliS_code/device_audioFilesPlayer.h>		//audioFilesPlayer::audioFilesMedia - nośniki USB / SD, stan pinów I2S STM32, losowanie
 
 /*
  Radio FM (Frequency Modulation)
@@ -50,7 +50,7 @@ struct FM_AM_parameters {
 typedef enum {
     ANTENA_FM_AM = 0,
 	ANTENA_DAB,
-	ANTENA_COUNT // Automatycznie daje 2
+	ANTENA_COUNT										// Automatycznie daje 2
 } AntenaPowerSupply_t;
 
 struct antenaPowerSupply{
@@ -61,7 +61,9 @@ struct antenaPowerSupply{
 
 
 struct radioMegaStruct {
-	const _execute_t (*pExecutableButtonsArray)[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE] = nullptr;	//podgląd bindKeyboardToFunction::ExecutableButtonsArray (tylko odczyt, np. debugger) - ustawiany w konstruktorze radioMenu; bindowanie klawiszy tylko przez klasy menu
+	const _execute_t (*pExecutableButtonsArray)[EXECUTALBE_BUTTONS_ALL_ARRAY_SIZE] = nullptr;
+														//podgląd bindKeyboardToFunction::ExecutableButtonsArray (tylko odczyt, np. debugger) -
+														//ustawiany w konstruktorze radioMenu; bindowanie klawiszy tylko przez klasy menu
 
 /*	struct {
 		hmiLeds leds;
@@ -106,7 +108,8 @@ struct radioMegaStruct {
 		} radioTuner;
 
 		audioFilesPlayer::audioFilesMedia mp3Player;	//nośniki USB / SD, stan pinów I2S STM32, tryb losowy
-		esp32BtControl::btAudioState bluetooth;	//stan BT: parser (esp32BtControl::processReceivedData) + obiekt esp32BtControl (konstruktor, menu BT)
+		esp32BtControl::btAudioState bluetooth;			//stan BT: parser (esp32BtControl::processReceivedData) + obiekt esp32BtControl (konstruktor,
+														//menu BT)
 	} audioDevices;
 
 	struct {

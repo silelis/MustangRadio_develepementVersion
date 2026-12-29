@@ -14,6 +14,7 @@
 class radioMenu;
 
 void radioPowerOff(radioMenu *pMenu, const char *reason);	//procedura power off (opis w .cpp); wołać TYLKO z taska menu
-bool isRadioPowerOffInProgress(void);	//true od początku radioPowerOff() - parser odrzuca klawisze z ESP32 i klawisz wirtualny (menu już ich nie obsłuży)
+bool isRadioPowerOffInProgress(void);						//true od początku radioPowerOff() - parser odrzuca klawisze z ESP32 i klawisz wirtualny
+															//(menu już ich nie obsłuży)
 
 #endif /* INC_SILELIS_CODE_DEVICE_POWEROFF_H_ */

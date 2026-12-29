@@ -41,23 +41,23 @@ sdCardMedia::sdCardMedia(void) :
  *******************************************************************/
 bool sdCardMedia::isMediaPresent(void) {
 	bool rawPresent;
-	if (xSemaphoreTake(ioMutex, 0) != pdTRUE) {
-		return stablePresent;
+	if (xSemaphoreTake(semaphores.ioMutex, 0) != pdTRUE) {
+		return cardDetection.stablePresent;
 	}
-	if (stablePresent) {
+	if (cardDetection.stablePresent) {
 		rawPresent = (BSP_SD_GetCardState() == SD_TRANSFER_OK);	//CMD13: brak odpowiedzi = karta wyjęta
 	} else {
 		hsd1.ErrorCode = HAL_SD_ERROR_NONE;	//HAL nie kasuje błędu po nieudanej próbie / wyjęciu karty i HAL_SD_Init() odrzuca wtedy także sprawną kartę
 		rawPresent = (BSP_SD_Init() == MSD_OK);	//próba inicjalizacji: brak odpowiedzi = brak karty
 	}
-	xSemaphoreGive(ioMutex);
-	if (rawPresent != stablePresent) {
-		if (++changeCounter >= debounceSamples) {
-			stablePresent = rawPresent;
-			changeCounter = 0;
+	xSemaphoreGive(semaphores.ioMutex);
+	if (rawPresent != cardDetection.stablePresent) {
+		if (++cardDetection.changeCounter >= debounceSamples) {
+			cardDetection.stablePresent = rawPresent;
+			cardDetection.changeCounter = 0;
 		}
 	} else {
-		changeCounter = 0;
+		cardDetection.changeCounter = 0;
 	}
-	return stablePresent;
+	return cardDetection.stablePresent;
 }

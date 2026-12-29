@@ -18,11 +18,11 @@
 #include <iostream>
 #include <functional>
 #include "myPrintfTask/myPrintfTask.h"
-#include <SileliS_code/menu_radioDeviceEnumToName.h>	//radioDeviceNameEnum_t
+#include <SileliS_code/menu_radioDeviceEnumToName.h>				//radioDeviceNameEnum_t
 
 struct execute_t {
-	keyboardUnion buttonSequence;		//kod klawisza wywołujący funkcję
-	std::function<void()> functionPointer;//wskaźnik do funkcji jaka ma być wywołana
+	keyboardUnion buttonSequence;									//kod klawisza wywołujący funkcję
+	std::function<void()> functionPointer;							//wskaźnik do funkcji jaka ma być wywołana
 };
 
 class menuItem {
@@ -37,7 +37,8 @@ public:
 //	void	mI_executeDestroyInit(void);
 
 protected:
-	radioDeviceEnumToName::radioDeviceNameEnum_t mI_Device;	//urządzenie węzła: .enumVal - tożsamość (led3, NVS), .pName - nazwa (logi, dawniej mI_TAG)
+	radioDeviceEnumToName::radioDeviceNameEnum_t mI_Device;			//urządzenie węzła: .enumVal - tożsamość (led3, NVS), .pName - nazwa (logi,
+																	//dawniej mI_TAG)
 	//protected: wywoływane tylko przez myList (bindCurrent / execCurrent*) na BIEŻĄCYM węźle;
 	//z zewnątrz (radioMenu) wywołanie na xxxDevices trafiałoby w głowę listy zamiast w bieżące urządzenie
 	void mi_bindInit(void (*new_func)(void*));

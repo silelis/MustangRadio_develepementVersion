@@ -8,7 +8,7 @@
 #ifndef INC_SILELIS_CODE_DEVICE_USB_H_
 #define INC_SILELIS_CODE_DEVICE_USB_H_
 
-#include "hwConfigFile.h"	//DMA_NOCACHE
+#include "hwConfigFile.h"				//DMA_NOCACHE
 #include <stddef.h>
 
 //Plik dla dwóch języków:
@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-void *usbhMalloc(size_t size);	//pamięć danych pendrive'a w RAM_DMA
+void *usbhMalloc(size_t size);			//pamięć danych pendrive'a w RAM_DMA
 void usbhFree(void *pMemory);
 #ifdef __cplusplus
 }
