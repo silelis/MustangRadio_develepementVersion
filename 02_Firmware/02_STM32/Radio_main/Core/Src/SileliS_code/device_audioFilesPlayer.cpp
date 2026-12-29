@@ -19,8 +19,8 @@
 extern myPrintfTask *pPrintf;
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp
 
-DMA_NOCACHE static uint8_t i2sMemory[CircularBuffer::HALF_COUNT * 8192];	//pamięć i2sBuffer - czyta ją DMA
-DMA_NOCACHE static uint8_t fileMemory[4096 + CircularBuffer::HALF_COUNT * 16384];	//zapas + pamięć fileBuffer - pisze ją DMA karty SD
+DMA_NOCACHE static uint8_t i2sMemory[CircularBuffer::HALF_COUNT * 8192];	//pamięć i2sBuffer; BEZ CACHE: DMA I2S czyta z RAM - z cache mogłoby wysłać stare próbki (trzaski)
+DMA_NOCACHE static uint8_t fileMemory[4096 + CircularBuffer::HALF_COUNT * 16384];	//zapas + pamięć fileBuffer; BEZ CACHE: DMA karty pisze do RAM - z cache dekoder mógłby dostać stare dane pliku
 static CircularBuffer *volatile pI2sDmaBuffer = nullptr;	//bufor grany przez DMA (dla przerwań); nullptr = DMA stoi
 
 /********************************************************************
@@ -609,8 +609,8 @@ void audioFilesPlayer::stopTasks(void) {
  * 			nie mogą naraz używać otwartego pliku nośnika.
  *******************************************************************/
 bool audioFilesPlayer::isMediaReady(void) const {
-#if TEST_FILE_CRC32
-	return false;	//TEST CRC32 - USUNĄĆ
+#ifdef TEST_FILE_CRC32
+	return false;	//TEST CRC32 (tylko Debug): plik otwiera teraz test
 #else
 	return this->pStorageDevice->getData().isAudioReady();
 #endif
@@ -931,6 +931,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 	playResult_t result = PLAY_FILE_FAILED;
 	if (this->startFileReading(pPath, 0, &fileSize) && this->skipId3Tag(pPath) && this->loadFileData(FILE_BUFFER_RESERVE)) {
 		this->pMedia->nowPlaying.format = this->detectFormat();
+		//Dekoder i pPcm: zwykły RAM, Z CACHE (po włączeniu D-Cache) - używa ich tylko procesor, DMA ich nie dotyka. Do bufora DMA próbki kopiuje writeStereoToI2s().
 		audioFilesPlayerDecoder *pDecoder = this->createDecoder(this->pMedia->nowPlaying.format);	//usuwany niżej - jedyne wyjście z tego bloku
 		int16_t *pPcm = (pDecoder != nullptr) ? new (std::nothrow) int16_t[pDecoder->getMaxPcmSamples()] : nullptr;
 		if (pPcm != nullptr) {
@@ -967,6 +968,11 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
  * LOGI: na początku format, co 100 ramek postęp, na końcu liczba ramek,
  * braki dźwięku (underruns, ma być 0) i najmniejszy wolny stos taska.
  *
+ * POMIAR (tylko Debug, AUDIO_DECODE_TIME_MEASURE): licznik cykli (DWT)
+ * przed i po decodeFrame(). Log na końcu pliku: obciążenie [%] i
+ * najdłuższa ramka [us]. Obejmuje też przerwania i taski o wyższym
+ * priorytecie, które wypadły w trakcie dekodowania.
+ *
  * @param  [pDecoder] [audioFilesPlayerDecoder*] dekoder formatu pliku
  * @param  [pPcm] [int16_t*] bufor na jedną ramkę, getMaxPcmSamples()
  *
@@ -979,8 +985,20 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	now.frameCount = 0;
 	now.underrunCount = 0;
 	uint32_t underrunsAtStart = 0;
+#ifdef AUDIO_DECODE_TIME_MEASURE
+	now.decodeLoad = 0;
+	now.decodeTimeMaxUs = 0;
+	uint64_t decodeCycles = 0;		//suma cykli dekodowania zagranych ramek
+	uint64_t decodedSamples = 0;	//suma próbek na kanał = czas trwania dźwięku
+	CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;	//włączenie licznika cykli; ponowne włączenie nic nie zmienia
+	DWT->LAR = 0xC5ACCE55;							//odblokowanie zapisu do DWT (Cortex-M7)
+	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+#endif
 	while (this->loadFileData(pDecoder->getMinInputSize())) {
 		audioFilesPlayerDecoder::frame_t frame = { };
+#ifdef AUDIO_DECODE_TIME_MEASURE
+		const uint32_t decodeStart = DWT->CYCCNT;
+#endif
 		switch (now.format) {
 		case AUDIO_FORMAT_MP3:	//minimp3
 			pDecoder->decodeFrame(this->fileData.pData, this->fileData.size, pPcm, &frame);
@@ -988,6 +1006,9 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 		case AUDIO_FORMAT_UNKNOWN:
 			return PLAY_FILE_FAILED;
 		}
+#ifdef AUDIO_DECODE_TIME_MEASURE
+		const uint32_t frameCycles = DWT->CYCCNT - decodeStart;	//poprawne także po przepełnieniu licznika
+#endif
 		if (frame.bytesUsed == 0) {
 			if (this->fileData.isLast) {
 				break;	//koniec pliku; reszta to niepełna ramka
@@ -1009,6 +1030,15 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 		if (frame.sampleRate != now.sampleRate) {
 			continue;
 		}
+#ifdef AUDIO_DECODE_TIME_MEASURE
+		decodeCycles += frameCycles;
+		decodedSamples += frame.samples;
+		now.decodeLoad = (uint32_t) ((decodeCycles * 100 * frame.sampleRate) / (decodedSamples * SystemCoreClock));
+		const uint32_t frameTimeUs = frameCycles / (SystemCoreClock / 1000000);
+		if (frameTimeUs > now.decodeTimeMaxUs) {
+			now.decodeTimeMaxUs = frameTimeUs;
+		}
+#endif
 		if (frame.channels == 1) {
 			this->convertMonoToStereo(pPcm, frame.samples);
 		}
@@ -1029,6 +1059,9 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	}
 	pPrintf->feedPrintf("%s %s: end, frames %lu, underruns %lu, free stack %u B", TAG, getFormatName(now.format), (unsigned long) now.frameCount, (unsigned long) now.underrunCount,
 			(unsigned) (uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
+#ifdef AUDIO_DECODE_TIME_MEASURE
+	pPrintf->feedPrintf("%s %s: decode load %lu %%, longest frame %lu us", TAG, getFormatName(now.format), (unsigned long) now.decodeLoad, (unsigned long) now.decodeTimeMaxUs);
+#endif
 	return PLAY_FILE_END;
 }
 

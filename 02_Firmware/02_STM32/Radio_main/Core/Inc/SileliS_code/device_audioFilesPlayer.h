@@ -13,6 +13,12 @@
 #include <SileliS_code/device_audioFilesPlayer_decoder.h>
 #include "task.h"
 
+//todo: tylko do developmentu. W Release nie ma tego nigdy (brak symbolu DEBUG).
+#ifdef DEBUG
+#define AUDIO_DECODE_TIME_MEASURE	//pomiar czasu dekodowania (log na końcu pliku); zakomentować po sprawdzeniu wszystkich kodeków
+#define TEST_FILE_CRC32				//test odczytu karty: po skanie log sumy kontrolnej każdego pliku. WŁĄCZONY = ODTWARZACZ NIE GRA; zakomentować po porównaniu sum z komputerem
+#endif
+
 //Odtwarzacz plików audio z USB / SD (KONTEKST_MP3.md 9.2 B). Obiekt istnieje tylko w menu USB / SD (Init -> DestroyInit);
 //dane audioFilesMedia leżą w radioStruct.audioDevices.mp3Player - istnieją zawsze.
 class audioFilesPlayer {
@@ -35,6 +41,10 @@ public:
 			volatile uint16_t bitrate = 0;		//[kbit/s], ostatnia ramka
 			volatile uint32_t frameCount = 0;	//zagrane ramki tego pliku
 			volatile uint32_t underrunCount = 0;	//ile razy zabrakło danych i DMA zagrało ciszę (ma być 0)
+#ifdef AUDIO_DECODE_TIME_MEASURE
+			volatile uint32_t decodeLoad = 0;		//[%] czas dekodowania / czas trwania dźwięku, średnia pliku; > 100 = dekoder nie nadąża
+			volatile uint32_t decodeTimeMaxUs = 0;	//[us] najdłużej dekodowana ramka pliku
+#endif
 			volatile uint16_t dirIdx = 0;		//katalog, 0 … totalAudioDirs-1
 			volatile uint16_t fileIdx = 0;		//plik w katalogu, od 0
 			char filePath[256] = "";			//pełna ścieżka

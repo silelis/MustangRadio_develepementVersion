@@ -18,6 +18,9 @@ extern USBH_HandleTypeDef hUsbHostHS;	//usb_host.c - uchwyt hosta USB (task USB:
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośnika (pStorage[])
 
 fatfsMedia *fatfsMedia::pDevices[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };
+//Obiekty plików; BEZ CACHE: DMA pisze sektory do bufora w FIL - z cache f_read() mógłby oddać stary fragment pliku.
+//Osobno, bo reszta fatfsMedia jest w zwykłym RAM, z cache. Nie są zerowane przy starcie - przygotowuje je f_open(), a przed otwarciem chroni isFileOpen.
+DMA_NOCACHE static FIL audioFileMemory[fatfsMedia::MEDIA_COUNT];
 
 /********************************************************************
  * @brief  Konstruktor nośnika: zapamiętuje źródło i nazwę, podpina
@@ -37,7 +40,7 @@ fatfsMedia *fatfsMedia::pDevices[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr }
  * 			- radioStruct (globalny) istnieje już przy wywołaniu.
  *******************************************************************/
 fatfsMedia::fatfsMedia(mediaSource_t source, const char *name, FATFS *pFileSystem, const char *pDrivePath) :
-		source(source), name(name), pFileSystem(pFileSystem), pDrivePath(pDrivePath) {
+		audioFile(audioFileMemory[source]), source(source), name(name), pFileSystem(pFileSystem), pDrivePath(pDrivePath) {
 	ioMutex = xSemaphoreCreateMutex();
 	assert(ioMutex != nullptr);
 	walkMutex = xSemaphoreCreateMutex();

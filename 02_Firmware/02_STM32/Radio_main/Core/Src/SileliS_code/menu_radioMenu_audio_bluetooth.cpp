@@ -26,7 +26,10 @@ void radioMenuAudioBluetooth_Init(void *context) {
 	pPrintf->feedPrintf("Bluetooth Init");
 	//inicjuj urządzenie: obiekt sterowania BT w ESP32 (komendy po I2C); większe zasoby do pracy - tutaj
 	pEsp32BtControl = new (std::nothrow) esp32BtControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue());
-	assert(pEsp32BtControl);
+	if (pEsp32BtControl == nullptr) {	//brak pamięci na obiekt
+		pPrintf->feedPrintf("Bluetooth Init: esp32BtControl - out of memory");
+		assert(pEsp32BtControl);	//debug: stop tutaj; z NDEBUG radio działa dalej bez BT, led3 czerwona
+	}
 
 	//odczyt aktualnego numeru węzła RadioMenu
 
@@ -45,8 +48,10 @@ void radioMenuAudioBluetooth_ReturnInit(void *context) {
 	assert(menu);
 	pPrintf->feedPrintf("Bluetooth ReturnInit");
 	//BT gra tylko na polecenie STM32: On zawsze (ESP32 ma guard podwójnego On - po link UP / powrocie z EQ / restarcie), potem migawka stanu
-	pEsp32BtControl->setDeviceOnOff(BT_AUDIO_DEVICE_ON);
-	pEsp32BtControl->getAllStates();
+	if (pEsp32BtControl != nullptr) {	//nullptr: nieudany Init - BT nie gra, menu działa dalej
+		pEsp32BtControl->setDeviceOnOff(BT_AUDIO_DEVICE_ON);
+		pEsp32BtControl->getAllStates();
+	}
 	//bindowanie klawiatury
 	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
 			std::bind(radioMenuAudioBluetooth_Led3Refresh, context));
@@ -77,6 +82,9 @@ void radioMenuAudioBluetooth_DestroyInit(void *context) {
 	pPrintf->feedPrintf("Bluetooth DestroyInit");
 	//Włączenie audio mute na korektorze audio i wzmacniacz audio wyłaczyć
 
+	if (pEsp32BtControl == nullptr) {	//nieudany Init - BT nie został włączony, nie ma na co czekać ani czego usuwać
+		return;
+	}
 	//BT Off (ESP32: high-Z I2S, potem OFF) + żądanie stanu - ESP32 wykonuje komendy po kolei, więc migawka (z highZenabled) przychodzi PO Off
 	pEsp32BtControl->setDeviceOnOff(BT_AUDIO_DEVICE_OFF);
 	pEsp32BtControl->getAllStates();
@@ -131,16 +139,16 @@ void radioMenuAudioBluetooth_DestroyInit(void *context) {
  * @note   Połączony telefon (CONNECTED) - COLOR_MEDIA_CONNECTED (zielony
  * 			ciągły); pozostałe stany - COLOR_MEDIA_NOT_CONNECTED (miga czerwony /
  * 			zielony). Wysyła wszystkie diody (ramka LED zawiera 3 diody).
- * 			Obiekt BT nie istnieje (pEsp32BtControl == nullptr) - nic.
+ * 			Obiekt BT nie istnieje (pEsp32BtControl == nullptr, nieudany
+ * 			Init) - COLOR_MEDIA_NOT_INSERTED (czerwony ciągły).
  * @warning Kontekst: task menu (jedyny użytkownik ledsController) -
  * 			nie wołać z innego tasku.
  *******************************************************************/
 void radioMenuAudioBluetooth_Led3Refresh(void *context) {
 	(void) context;
-	if (pEsp32BtControl == nullptr) {	//obiekt BT już usunięty (np. klawisz czekał w kolejce przy power off) - BT nie jest bieżącym źródłem
-		return;
-	}
-	if (pEsp32BtControl->isConnectionState() == BT_ESP_A2D_CONNECTION_STATE_CONNECTED) {
+	if (pEsp32BtControl == nullptr) {
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_NOT_INSERTED);	//obiekt BT nie powstał (BT Init) - czerwony ciągły
+	} else if (pEsp32BtControl->isConnectionState() == BT_ESP_A2D_CONNECTION_STATE_CONNECTED) {
 		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_CONNECTED);		//telefon połączony - zielony ciągły
 	} else {
 		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_NOT_CONNECTED);	//DISCONNECTED / CONNECTING / DISCONNECTING - miga czerwony / zielony

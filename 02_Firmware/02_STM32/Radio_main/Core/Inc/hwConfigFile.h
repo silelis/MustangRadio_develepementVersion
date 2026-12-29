@@ -30,8 +30,11 @@
 #define BT_AUDIO_OFF_HIGHZ_POLL_MS			20		//[ms] okres odpytywania stanu pinów I2S ESP32 w czekaniu na high-Z
 #define MEDIA_DETECT_PERIOD_MS				250		//[ms] okres taska mediaDetect (nośniki USB / SD): wykrycie włożenia / wyjęcia, obsługa błędów FatFs (KONTEKST_MP3.md 9.2 A); od niego zależy też SD_TIMEOUT (9.3)
 #define MEDIA_DETECT_DEBOUNCE_MS			500		//[ms] tyle czasu stan pinu detekcji karty SD musi być stabilny (eliminacja drgań styków) - wielokrotność MEDIA_DETECT_PERIOD_MS
+//PAMIĘĆ BEZ CACHE - dla każdego bufora, którego używa DMA (KONTEKST_MP3.md 9.8).
+//DLACZEGO: DMA czyta i pisze prosto w RAM, a procesor przez cache, i nic nie pilnuje zgodności. Z cache procesor czytałby stare
+//dane po odczycie z karty, a DMA wysyłałoby stare próbki do I2S. Bez cache obie strony widzą to samo.
+//Pamięć, której DMA nie dotyka (dekoder, PCM, stosy), zostaje w zwykłym RAM - z cache, bo tam procesor zyskuje najwięcej.
 #define DMA_NOCACHE		__attribute__((section(".dma_nocache"), aligned(32)))	//bufor DMA w RAM_DMA (region MPU bez cache); NIE zerowany przy starcie; rozmiar - wielokrotność 32 B (linia cache)
-#define TEST_FILE_CRC32		1		//TEST CRC32 - USUNĄĆ po teście na radiu (KONTEKST_MP3.md 9.0): po skanie log sumy kontrolnej każdego pliku audio; 0 = wyłączony
 
 
 

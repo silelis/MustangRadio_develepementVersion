@@ -22,7 +22,7 @@ public:
 	size_t getMaxPcmSamples(void) const override { return MINIMP3_MAX_SAMPLES_PER_FRAME; }
 
 private:
-	mp3dec_t decoder;	//stan dekodera, ok. 6,7 KB
+	mp3dec_t decoder;	//stan dekodera, ok. 6,7 KB; zwykły RAM, Z CACHE (po włączeniu D-Cache): używa go tylko procesor
 };
 
 #endif /* MINIMP3_H */

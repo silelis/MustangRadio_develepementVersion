@@ -242,9 +242,9 @@ static void i2cLinkSupervisor(void *pNothing) {
 	}
 }
 
-#if TEST_FILE_CRC32
+#ifdef TEST_FILE_CRC32
 /********************************************************************
- * @brief  TEST CRC32 - USUNĄĆ: suma kontrolna wszystkich plików audio
+ * @brief  TEST CRC32 (tylko Debug): suma kontrolna wszystkich plików audio
  *
  * PO CO: ta sama suma na komputerze = odczyt z karty (SDMMC, DMA, FatFs,
  * getFilePath(), readFile()) nie gubi i nie przekłamuje bajtów.
@@ -261,7 +261,7 @@ static void i2cLinkSupervisor(void *pNothing) {
 static void testFilesCrc32(fatfsMedia *pMedia) {
 	static const uint32_t crcTable[16] = { 0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
 			0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C, 0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C };
-	DMA_NOCACHE static uint8_t buffer[4096];
+	alignas(4) static uint8_t crc32Buffer[4096];	//adres podzielny przez 4 - wymaga tego DMA karty. Zwykły RAM, żeby nie zajmować RAM_DMA: test wiarygodny TYLKO przy wyłączonym D-Cache
 	static char path[256];
 	for (uint16_t dirIdx = 0; dirIdx < pMedia->getData().audioFiles.totalAudioDirs; dirIdx++) {
 		for (uint16_t fileIdx = 0;; fileIdx++) {
@@ -278,13 +278,13 @@ static void testFilesCrc32(fatfsMedia *pMedia) {
 			}
 			const TickType_t startTick = xTaskGetTickCount();
 			while (result == FR_OK) {
-				result = pMedia->readFile(buffer, sizeof(buffer), &bytesRead);
+				result = pMedia->readFile(crc32Buffer, sizeof(crc32Buffer), &bytesRead);
 				for (size_t i = 0; i < bytesRead; i++) {
-					crc = crcTable[(crc ^ buffer[i]) & 0x0F] ^ (crc >> 4);
-					crc = crcTable[(crc ^ (buffer[i] >> 4)) & 0x0F] ^ (crc >> 4);
+					crc = crcTable[(crc ^ crc32Buffer[i]) & 0x0F] ^ (crc >> 4);
+					crc = crcTable[(crc ^ (crc32Buffer[i] >> 4)) & 0x0F] ^ (crc >> 4);
 				}
 				totalRead += bytesRead;
-				if (bytesRead < sizeof(buffer)) {
+				if (bytesRead < sizeof(crc32Buffer)) {
 					break;	//koniec pliku
 				}
 			}
@@ -339,8 +339,8 @@ static void mediaScanTask(void *pMediaObject) {
 					(pMedia->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
 							: radioDeviceEnumToName::RADIO_DEVICE_SD));	//każda zmiana stanu; kolor wybiera xxx_Led3Refresh()
 		}
-#if TEST_FILE_CRC32
-		if (pMedia->getState() == fatfsMedia::MEDIA_STATE_SCANNED) {	//TEST CRC32 - USUNĄĆ
+#ifdef TEST_FILE_CRC32
+		if (pMedia->getState() == fatfsMedia::MEDIA_STATE_SCANNED) {	//TEST CRC32 (tylko Debug)
 			testFilesCrc32(pMedia);
 		}
 #endif

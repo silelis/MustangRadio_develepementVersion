@@ -118,7 +118,7 @@ private:
 	uint16_t scanPathLength[maxScanDepth];
 	FILINFO scanFileInfo;
 	char scanPath[256];
-	FIL audioFile;					//plik otwarty przez openFile()
+	FIL &audioFile;					//plik otwarty przez openFile(); leży w audioFileMemory (device_fatfs.cpp) - bez cache
 	bool isFileOpen = false;
 	uint32_t fileChangeId = 0;		//changeId nośnika, z którego otwarto plik
 	const mediaSource_t source;

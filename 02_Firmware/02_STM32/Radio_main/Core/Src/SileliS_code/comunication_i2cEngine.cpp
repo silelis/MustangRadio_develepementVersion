@@ -10,7 +10,7 @@
 
 extern myPrintfTask *pPrintf;
 
-DMA_NOCACHE static uint8_t i2cDmaBuffer[I2C_FRAME_LEN_ESP32_TO_STM32];	//wspólny dla TX i RX - chroni go mutex szyny (i2cMasterMutexTake)
+DMA_NOCACHE static uint8_t i2cDmaBuffer[I2C_FRAME_LEN_ESP32_TO_STM32];	//wspólny dla TX i RX - chroni go mutex szyny (i2cMasterMutexTake); BEZ CACHE: DMA I2C pisze i czyta RAM - z cache stara ramka
 static_assert((sizeof(i2cDmaBuffer) % 32) == 0, "bufor DMA: rozmiar musi być wielokrotnością linii cache (32 B)");
 
 /********************************************************************
