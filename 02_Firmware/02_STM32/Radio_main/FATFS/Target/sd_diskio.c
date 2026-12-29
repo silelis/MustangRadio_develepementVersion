@@ -626,6 +626,40 @@ DRESULT SD_ioctl(BYTE lun, BYTE cmd, void *buff)
 
 /* USER CODE BEGIN callbackSection */
 /* can be used to modify / following code or add new code */
+extern SD_HandleTypeDef hsd1;
+
+/********************************************************************
+ * @brief  Przerywa odczyt karty SD, który się nie zakończył
+ *
+ * PO CO: po wyjęciu karty w trakcie odczytu SD_read() po SD_TIMEOUT
+ * zwraca błąd, ale SDMMC1 z włączonym DMA i przerwaniami czeka na dane
+ * dalej. Włożona ponownie karta byłaby inicjalizowana na zajętym układzie.
+ * HAL_SD_Abort() się nie nadaje: bez karty sam czeka prawie bez końca.
+ *
+ * KTO WOŁA: sdCardMedia::isMediaPresent() (mediaDetectTask) przed próbą
+ * inicjalizacji karty, z zajętym ioMutex - nikt wtedy nie czyta karty.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Gdy nic nie zostało do przerwania, tylko opróżnia kolejkę.
+ *******************************************************************/
+void SD_abortTransfer(void)
+{
+  if (hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
+  {
+    HAL_NVIC_DisableIRQ(SDMMC1_IRQn);	//włączy je HAL_SD_MspInit()
+    __HAL_RCC_SDMMC1_FORCE_RESET();	//zatrzymuje transfer i DMA, kasuje maskę przerwań
+    __HAL_RCC_SDMMC1_RELEASE_RESET();
+    HAL_NVIC_ClearPendingIRQ(SDMMC1_IRQn);
+    (void) HAL_SD_DeInit(&hsd1);	//stan RESET: następne HAL_SD_Init() ustawi układ od nowa
+  }
+  if (SDQueueID != NULL)
+  {
+    (void) osMessageQueueReset(SDQueueID);	//spóźniona wiadomość "odczyt gotowy" potwierdziłaby następny odczyt za wcześnie
+  }
+}
 /* USER CODE END callbackSection */
 /**
   * @brief Tx Transfer completed callbacks

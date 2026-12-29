@@ -24,7 +24,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### PLAN DZIAŁAŃ W DOMU (użytkownik 2026-12-29) – od tego zacząć
-1. **Przed testami:** `git pull` na `praca_nad_usb`; decyzja użytkownika o diffie `SD_abortTransfer()` (9.11 pkt 1, na razie NIE ma go w kodzie); kompilacja Debug.
+1. **Przed testami:** `git pull` na `praca_nad_usb`; kompilacja Debug.
 2. **Karta SD w PC – raz, od razu dla MP3 i przyszłych kodeków:** kopia zawartości na dysk, sprawdzenie, co już jest w `Formaty/`, dogranie `Testy/` dla MP3 (9.10 B) i `Testy/<format>/` dla następnych kodeków (9.12 C), lista CRC32. Plików użytkownika nie kasować. Skan liczy dziś tylko `.mp3`, więc pliki innych formatów nie przeszkadzają. Zestawy specjalne (bez audio, same uszkodzone, tysiące plików) – później, osobno.
 3. **Użytkownik wkłada kartę do radia** i podłącza ST-LINK, COM, głośniki, mikrofon.
 4. **Równolegle, bez czekania na siebie:**
@@ -467,9 +467,8 @@ Zostało z użytkownikiem: część E i F.
 **Wycieki: nie znaleziono.** Sterta, taski, semafory, mutexy i pliki są zwalniane na każdej ścieżce, także przy błędach; po `delete` odtwarzacza żaden task ani przerwanie go nie używa. Do potwierdzenia pomiarem (9.10 D14).
 
 **Do poprawy – każda zmiana osobny diff i akceptacja:**
-1. **WAŻNE – niedokończony odczyt karty nie jest przerywany.** Potwierdzone w kodzie: `SD_read()` (`FATFS/Target/sd_diskio.c`) po 1 s zwraca błąd, ale nie zatrzymuje SDMMC ani jego DMA; limit czasu w HAL jest prawie nieskończony (`SDMMC_DATATIMEOUT`), a `HAL_SD_Init()` po ponownym włożeniu karty nie resetuje układu. Przypuszczenie (do testu na radiu): po wyjęciu karty w trakcie odczytu i włożeniu ponownie `mediaDetectTask` może stanąć z zajętym `ioMutex` i radio wygląda na zawieszone. Możliwa też spóźniona wiadomość w `SDQueueID`.
-   - Poprawka: po przekroczeniu czasu i przed `BSP_SD_Init()` w `sdCardMedia::isMediaPresent()` wyłączyć przerwania i DMA SDMMC, zresetować układ (stan HAL = `RESET`), opróżnić `SDQueueID`. Samo `HAL_SD_Abort()` nie wystarczy: bez karty czeka z tym samym limitem.
-   - **Diff gotowy, NIEZAAKCEPTOWANY i niezapisany w kodzie** (na końcu tej sekcji); oba pliki kompilują się dla STM32, na radiu niesprawdzone.
+1. **POPRAWIONE 2026-12-29 – niedokończony odczyt karty nie był przerywany.** Potwierdzone na radiu: po wyjęciu karty w trakcie odczytu i włożeniu `mediaDetect` stawał na zawsze w `SD_SendSDStatus()` z zajętym `ioMutex`. Poprawka: `SD_abortTransfer()` (`sd_diskio.c`, USER CODE) wołane przed `BSP_SD_Init()` w `sdCardMedia::isMediaPresent()`. Ten sam test po poprawce: karta wraca, radio gra dalej.
+   - Test bez wyjmowania karty: gdb zamienia CMD18 na CMD13 (karta odpowiada, danych nie ma), potem zły `hsd1.SdCard.RelCardAdd` (karta milczy = wyjęta). Nie odłączać PC12 (CLK): z tego pinu SDMMC bierze zegar odbiornika.
 2. **Błąd – zły plik po wymianie karty.** `nowPlaying.dirIdx` / `fileIdx` nie są zerowane w konstruktorze `audioFilesPlayer`. SD → BT → wymiana karty → SD: numer pliku ze starej karty na nowej karcie (ma być pierwszy plik). Poprawka: zerować w konstruktorze, przed utworzeniem tasków.
    - Skutek uboczny: dziś SD → BT → SD z TĄ SAMĄ kartą gra ostatni plik od początku tylko dzięki temu błędowi. Po poprawce, do czasu wznowienia, zagra pierwszy plik → najlepiej zrobić razem ze wznowieniem.
 3. **Wyjście z SD może trwać dłużej niż ok. 1 s** na karcie z tysiącami plików: `stopTasks()` czeka, aż `walkAudioFiles()` skończy szukanie, a pętla nie sprawdza polecenia stop.
@@ -485,66 +484,6 @@ Zostało z użytkownikiem: część E i F.
 - Powtórzony kod: `COMMAND_FFORWARD` / `COMMAND_FREWIND` w `decodeFile()` (łączyć dopiero po testach na radiu), zamiana nośnika na enum urządzenia przy zgłoszeniu led3 (`refreshLed3()`, `mediaScanTask`).
 
 Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może przepaść (`command` zerowane po wyborze pliku, żeby nie przeskoczyć o dwa).
-
-**Diff do pkt 1 (przerywanie odczytu karty) – czeka na akceptację użytkownika; po zapisaniu w kodzie usunąć stąd:**
-
-```diff
---- a/02_Firmware/02_STM32/Radio_main/FATFS/Target/sd_diskio.c
-+++ b/02_Firmware/02_STM32/Radio_main/FATFS/Target/sd_diskio.c
-@@ -627,4 +627,38 @@
- /* USER CODE BEGIN callbackSection */
- /* can be used to modify / following code or add new code */
-+extern SD_HandleTypeDef hsd1;
-+
-+/********************************************************************
-+ * @brief  Przerywa odczyt karty SD, który się nie zakończył
-+ *
-+ * PO CO: po wyjęciu karty w trakcie odczytu SD_read() po SD_TIMEOUT
-+ * zwraca błąd, ale SDMMC1 z włączonym DMA i przerwaniami czeka na dane
-+ * dalej. Włożona ponownie karta byłaby inicjalizowana na zajętym układzie.
-+ * HAL_SD_Abort() się nie nadaje: bez karty sam czeka prawie bez końca.
-+ *
-+ * KTO WOŁA: sdCardMedia::isMediaPresent() (mediaDetectTask) przed próbą
-+ * inicjalizacji karty, z zajętym ioMutex - nikt wtedy nie czyta karty.
-+ *
-+ * @param  NONE
-+ *
-+ * @return NONE
-+ *
-+ * @note   Gdy nic nie zostało do przerwania, tylko opróżnia kolejkę.
-+ *******************************************************************/
-+void SD_abortTransfer(void)
-+{
-+  if (hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
-+  {
-+    HAL_NVIC_DisableIRQ(SDMMC1_IRQn);	//włączy je HAL_SD_MspInit()
-+    __HAL_RCC_SDMMC1_FORCE_RESET();	//zatrzymuje transfer i DMA, kasuje maskę przerwań
-+    __HAL_RCC_SDMMC1_RELEASE_RESET();
-+    HAL_NVIC_ClearPendingIRQ(SDMMC1_IRQn);
-+    (void) HAL_SD_DeInit(&hsd1);	//stan RESET: następne HAL_SD_Init() ustawi układ od nowa
-+  }
-+  if (SDQueueID != NULL)
-+  {
-+    (void) osMessageQueueReset(SDQueueID);	//spóźniona wiadomość "odczyt gotowy" potwierdziłaby następny odczyt za wcześnie
-+  }
-+}
- /* USER CODE END callbackSection */
- /**
---- a/02_Firmware/02_STM32/Radio_main/Core/Src/SileliS_code/device_sd.cpp
-+++ b/02_Firmware/02_STM32/Radio_main/Core/Src/SileliS_code/device_sd.cpp
-@@ -9,4 +9,5 @@
- 
- extern SD_HandleTypeDef hsd1;	//sdmmc.c - uchwyt karty SD (kasowanie zapamiętanego błędu HAL)
-+extern "C" void SD_abortTransfer(void);	//sd_diskio.c
- 
- /********************************************************************
-@@ -48,4 +49,5 @@
- 		rawPresent = (BSP_SD_GetCardState() == SD_TRANSFER_OK);	//CMD13: brak odpowiedzi = karta wyjęta
- 	} else {
-+		SD_abortTransfer();	//karta wyjęta w trakcie odczytu: układ SDMMC1 nadal czeka na dane
- 		hsd1.ErrorCode = HAL_SD_ERROR_NONE;	//HAL nie kasuje błędu po nieudanej próbie / wyjęciu karty i HAL_SD_Init() odrzuca wtedy także sprawną kartę
- 		rawPresent = (BSP_SD_Init() == MSD_OK);	//próba inicjalizacji: brak odpowiedzi = brak karty
-```
 
 ### 9.12 PLAN: następne kodeki po domknięciu MP3 z SD (użytkownik 2026-12-29)
 Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus; reszta wg listy w 9.5. Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na radiu i jest w commicie.

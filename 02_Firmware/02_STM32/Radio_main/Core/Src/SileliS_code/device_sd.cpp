@@ -8,6 +8,7 @@
 #include <SileliS_code/device_sd.h>
 
 extern SD_HandleTypeDef hsd1;	//sdmmc.c - uchwyt karty SD (kasowanie zapamiętanego błędu HAL)
+extern "C" void SD_abortTransfer(void);	//sd_diskio.c
 
 /********************************************************************
  * @brief  Konstruktor nośnika SD (karta microSD, SDMMC1)
@@ -47,6 +48,7 @@ bool sdCardMedia::isMediaPresent(void) {
 	if (cardDetection.stablePresent) {
 		rawPresent = (BSP_SD_GetCardState() == SD_TRANSFER_OK);	//CMD13: brak odpowiedzi = karta wyjęta
 	} else {
+		SD_abortTransfer();	//karta wyjęta w trakcie odczytu: układ SDMMC1 nadal czeka na dane
 		hsd1.ErrorCode = HAL_SD_ERROR_NONE;	//HAL nie kasuje błędu po nieudanej próbie / wyjęciu karty i HAL_SD_Init() odrzuca wtedy także sprawną kartę
 		rawPresent = (BSP_SD_Init() == MSD_OK);	//próba inicjalizacji: brak odpowiedzi = brak karty
 	}
