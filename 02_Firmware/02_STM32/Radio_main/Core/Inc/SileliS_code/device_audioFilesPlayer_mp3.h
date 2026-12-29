@@ -8,12 +8,12 @@
 #ifndef INC_SILELIS_CODE_DEVICE_AUDIOFILESPLAYER_MP3_H_
 #define INC_SILELIS_CODE_DEVICE_AUDIOFILESPLAYER_MP3_H_
 
-#include <SileliS_code/device_audioFilesPlayer_decoder.h>
+#include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>
 
 #ifdef MINIMP3_H	//brak biblioteki minimp3 na dysku = plik pusty
 
 //Dekoder MP3 (także MP1 / MP2) - biblioteka minimp3. Opis: device_audioFilesPlayer_mp3.cpp.
-class audioFilesPlayerDecoderMp3 : public audioFilesPlayerDecoder {
+class audioFilesPlayerDecoderMp3 : public audioFilesPlayerDecoderSwitch {
 public:
 	audioFilesPlayerDecoderMp3(void);
 	void reset(void) override;

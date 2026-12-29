@@ -12,7 +12,7 @@
  * Kod biblioteki kompiluje się TYLKO w tym pliku (MINIMP3_IMPLEMENTATION).
  */
 
-#include <SileliS_code/device_audioFilesPlayer_decoder.h>	//minimp3.h, jeśli jest
+#include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>	//minimp3.h, jeśli jest
 
 #ifdef MINIMP3_H	//brak biblioteki minimp3 na dysku = plik pusty
 

@@ -10,7 +10,7 @@
 
 #include <SileliS_code/device_fatfs.h>	//fatfsMedia::storageMedia - dane nośników USB / SD
 #include <SileliS_code/CircularBuffer_threadSafe.h>
-#include <SileliS_code/device_audioFilesPlayer_decoder.h>
+#include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>
 #include "task.h"
 
 //todo: tylko do developmentu. W Release nie ma tego nigdy (brak symbolu DEBUG).
@@ -28,14 +28,9 @@ public:
 		STM32_I2S_PINS_ACTIVE				//STM32 nadaje na I2S
 	};
 
-	enum audioFormat_t : uint8_t {	//format rozpoznany po danych pliku; nowy kodek = nowa wartość
-		AUDIO_FORMAT_UNKNOWN = 0,
-		AUDIO_FORMAT_MP3
-	};
-
 	struct audioFilesMedia {
 		struct nowPlaying_t {	//co gra teraz - podgląd (wyświetlacz, debugger); zapis tylko audioDecodeTask
-			volatile audioFormat_t format = AUDIO_FORMAT_UNKNOWN;	//UNKNOWN = nic nie gra; reszta pól to wtedy ostatni plik
+			volatile audioFilesPlayerDecoderSwitch::audioFormat_t format = audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN;	//UNKNOWN = nic nie gra; reszta pól to wtedy ostatni plik
 			volatile uint32_t sampleRate = 0;	//[Hz]; częstotliwość pliku = ustawiona w I2S (prepareI2s())
 			volatile uint8_t channels = 0;		//1 = mono, 2 = stereo (w pliku)
 			volatile uint16_t bitrate = 0;		//[kbit/s], ostatnia ramka
@@ -51,7 +46,8 @@ public:
 		};
 		const fatfsMedia::storageMedia *pStorage[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//dane nośników (tylko odczyt) - ustawiane w konstruktorze fatfsMedia; indeks fatfsMedia::MEDIA_USB / MEDIA_SD
 		stm32I2sPinsState_t stm32I2sPinsState = STM32_I2S_PINS_HIGH_Z;	//po starcie high-Z; zmieniają tylko metody i2sOn() / i2sOff()
-		bool audioPlayRandom = false;									//false - po kolei, true - losowo; przetrwa wyjście z menu
+		bool audioPlayRandom = false;									//false - po kolei, true - losowo; zerowane przy wejściu do urządzenia (konstruktor odtwarzacza)
+		volatile bool isPlayError = false;								//true = granie stoi: błąd DMA I2S albo żaden plik nie nadaje się do grania; do wyjęcia karty lub wyjścia z urządzenia
 		nowPlaying_t nowPlaying;
 	};
 
@@ -98,13 +94,11 @@ private:
 #ifdef TEST_FILE_CRC32
 	void logFileCrc32(const char *pPath);	//TEST CRC32 - USUNĄĆ po sprawdzeniu SD i USB
 #endif
-	playResult_t decodeFile(audioFilesPlayerDecoder *pDecoder, int16_t *pPcm);	//pętla: ramka -> I2S
+	playResult_t decodeFile(audioFilesPlayerDecoderSwitch *pDecoder, int16_t *pPcm);	//pętla: ramka -> I2S
 	bool loadFileData(size_t minSize);		//co najmniej minSize ciągłych bajtów w fileData
 	void consumeFileData(size_t size);		//zużyte bajty
 	bool skipId3Tag(const char *pPath);		//omija blok ID3 (tytuł, wykonawca, obrazek okładki) - to nie jest dźwięk
-	audioFormat_t detectFormat(void) const;
-	audioFilesPlayerDecoder *createDecoder(audioFormat_t format) const;	//tylko playFile() - ona też usuwa dekoder
-	static const char *getFormatName(audioFormat_t format);
+	void setPlayError(bool isError);		//zapis isPlayError + led3
 	bool prepareI2s(uint32_t sampleRate);	//częstotliwość pliku; ta sama - DMA gra dalej
 	static void convertMonoToStereo(int16_t *pPcm, size_t samples);
 	bool writeStereoToI2s(const int16_t *pPcm, size_t samples);

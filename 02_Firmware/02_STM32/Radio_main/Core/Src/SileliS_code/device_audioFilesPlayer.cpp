@@ -6,7 +6,6 @@
  */
 
 #include <SileliS_code/device_audioFilesPlayer.h>
-#include <SileliS_code/device_audioFilesPlayer_mp3.h>
 #include <SileliS_code/menu_radioMegaStruct.h>	//radioStruct - stan pinów I2S ESP32
 #include "SileliS_code/tasksFunctions.h"	//isEsp32LinkUp()
 #include "myPrintfTask/myPrintfTask.h"
@@ -88,6 +87,8 @@ audioFilesPlayer::audioFilesPlayer(audioFilesMedia *pMedia, fatfsMedia *pStorage
 	assert(pStorageDevice);
 	this->pMedia = pMedia;
 	this->pStorageDevice = pStorageDevice;
+	this->pMedia->isPlayError = false;
+	this->pMedia->audioPlayRandom = false;	//każde wejście do SD / USB zaczyna po kolei; losowość z SD nie przechodzi na USB
 	this->fileReadStartSemaphore = xSemaphoreCreateBinaryStatic(&this->fileReadStartSemaphoreMemory);
 	this->fileReadDoneSemaphore = xSemaphoreCreateBinaryStatic(&this->fileReadDoneSemaphoreMemory);
 	this->tasksEndedSemaphore = xSemaphoreCreateCountingStatic(TASK_COUNT, 0, &this->tasksEndedSemaphoreMemory);
@@ -514,18 +515,17 @@ void audioFilesPlayer::fileReadTask(void) {
  *******************************************************************/
 void audioFilesPlayer::audioDecodeTask(void) {
 	uint16_t failedFiles = 0;	//ile plików z rzędu nie dało się zagrać
-	bool isHalted = false;		//true = nie próbować dalej z tą kartą
 	while (!this->stopRequest) {
 		if (!this->isMediaReady()) {
 			this->i2sOff();	//karta wyjęta - szyna wolna; gdy już wolna, nic nie robi
 			this->pMedia->nowPlaying.dirIdx = 0;
 			this->pMedia->nowPlaying.fileIdx = 0;
 			failedFiles = 0;
-			isHalted = false;
+			this->setPlayError(false);
 			this->pStorageDevice->waitForWake();
 			continue;
 		}
-		if (isHalted) {
+		if (this->pMedia->isPlayError) {	//nie próbować dalej z tą kartą
 			this->i2sOff();
 			this->pStorageDevice->waitForWake();
 			continue;
@@ -548,12 +548,14 @@ void audioFilesPlayer::audioDecodeTask(void) {
 			this->pMedia->nowPlaying.fileIdx++;
 			if (failedFiles >= this->pStorageDevice->getData().audioFiles.totalAudioFiles) {
 				pPrintf->feedPrintf("%s no playable files - stopped", TAG);
-				isHalted = true;
+				this->setPlayError(true);
 			}
 			break;
 		case PLAY_STOPPED:
 		default:
-			isHalted = true;
+			if (!this->stopRequest) {	//wyjście z menu to nie błąd
+				this->setPlayError(true);
+			}
 			break;
 		}
 	}
@@ -728,51 +730,6 @@ bool audioFilesPlayer::skipId3Tag(const char *pPath) {
 	}
 	uint64_t fileSize = 0;
 	return this->startFileReading(pPath, tagSize, &fileSize);
-}
-
-/********************************************************************
- * @brief  Rozpoznaje format po danych pliku i tworzy jego dekoder
- *
- * PO CO: rozszerzenie nazwy może kłamać, dlatego decydują dane. Nowy
- * kodek = rozpoznanie w detectFormat() i nowy case tutaj.
- *
- * @param  NONE (dane: fileData, za znacznikiem ID3)
- *
- * @return [audioFilesPlayerDecoder*] dekoder, zwalnia wywołujący
- * 			(delete); nullptr - nieznany format albo brak pamięci
- *******************************************************************/
-audioFilesPlayerDecoder *audioFilesPlayer::createDecoder(audioFormat_t format) const {
-	switch (format) {
-	case AUDIO_FORMAT_MP3:
-#ifdef MINIMP3_H
-		return new (std::nothrow) audioFilesPlayerDecoderMp3();
-#else
-		break;	//brak biblioteki dekodera MP3 - plik zostanie pominięty
-#endif
-	case AUDIO_FORMAT_UNKNOWN:
-		break;
-	}
-	return nullptr;	//bez default: kompilator ostrzeże o formacie bez case
-}
-
-/********************************************************************
- * @brief  Rozpoznaje format pliku po jego danych
- *
- * MP3: szuka początku ramki - 11 jedynek i niezerowe pole warstwy (zero
- * ma AAC). Zgodność następnych ramek sprawdza już sam dekoder.
- *
- * @param  NONE (dane: fileData)
- *
- * @return [audioFormat_t] format; AUDIO_FORMAT_UNKNOWN - nie do zagrania
- *******************************************************************/
-audioFilesPlayer::audioFormat_t audioFilesPlayer::detectFormat(void) const {
-	const uint8_t *pData = this->fileData.pData;
-	for (size_t i = 0; (i + 1) < this->fileData.size; i++) {
-		if ((pData[i] == 0xFF) && ((pData[i + 1] & 0xE0) == 0xE0) && ((pData[i + 1] & 0x06) != 0)) {
-			return AUDIO_FORMAT_MP3;
-		}
-	}
-	return AUDIO_FORMAT_UNKNOWN;
 }
 
 /********************************************************************
@@ -974,14 +931,16 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 	this->logFileCrc32(pPath);	//TEST CRC32 - USUNĄĆ; plik zagra od początku niezależnie od wyniku
 #endif
 	if (this->startFileReading(pPath, 0, &fileSize) && this->skipId3Tag(pPath) && this->loadFileData(FILE_BUFFER_RESERVE)) {
-		this->pMedia->nowPlaying.format = this->detectFormat();
+		this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::detectFormat(this->fileData.pData, this->fileData.size);
 		//Dekoder i pPcm: zwykły RAM, Z CACHE (po włączeniu D-Cache) - używa ich tylko procesor, DMA ich nie dotyka. Do bufora DMA próbki kopiuje writeStereoToI2s().
-		audioFilesPlayerDecoder *pDecoder = this->createDecoder(this->pMedia->nowPlaying.format);	//usuwany niżej - jedyne wyjście z tego bloku
+		audioFilesPlayerDecoderSwitch *pDecoder = audioFilesPlayerDecoderSwitch::createDecoder(this->pMedia->nowPlaying.format);	//usuwany niżej - jedyne wyjście z tego bloku
 		int16_t *pPcm = (pDecoder != nullptr) ? new (std::nothrow) int16_t[pDecoder->getMaxPcmSamples()] : nullptr;
 		if (pPcm != nullptr) {
 			result = this->decodeFile(pDecoder, pPcm);
+		} else if (this->pMedia->nowPlaying.format == audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN) {
+			pPrintf->feedPrintf("%s unknown format, file skipped: %s", TAG, pPath);
 		} else {
-			pPrintf->feedPrintf("%s unknown format or out of memory: %s", TAG, pPath);
+			pPrintf->feedPrintf("%s %s: no decoder or out of memory, file skipped: %s", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(this->pMedia->nowPlaying.format).name, pPath);
 		}
 		delete[] pPcm;
 		delete pDecoder;
@@ -991,7 +950,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 		result = PLAY_FILE_FAILED;
 	}
 	this->stopFileReading();
-	this->pMedia->nowPlaying.format = AUDIO_FORMAT_UNKNOWN;	//nic nie gra
+	this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN;	//nic nie gra
 	return this->stopRequest ? PLAY_STOPPED : result;
 }
 
@@ -1004,8 +963,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
  * PRZEBIEG dla każdej ramki: dane z karty (loadFileData()) -> dekoder ->
  * próbki do I2S (writeStereoToI2s()). Pierwsza ramka ustawia częstotliwość.
  *
- * FORMAT: switch wybiera dekoder ramki - nowy kodek = nowy case. Reszta
- * pętli jest wspólna.
+ * FORMAT: pętla go nie zna - nowy kodek nic tu nie zmienia.
  *
  * PODGLĄD: radioStruct.audioDevices.mp3Player.nowPlaying - co gra teraz.
  *
@@ -1017,14 +975,14 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
  * najdłuższa ramka [us]. Obejmuje też przerwania i taski o wyższym
  * priorytecie, które wypadły w trakcie dekodowania.
  *
- * @param  [pDecoder] [audioFilesPlayerDecoder*] dekoder formatu pliku
+ * @param  [pDecoder] [audioFilesPlayerDecoderSwitch*] dekoder formatu pliku
  * @param  [pPcm] [int16_t*] bufor na jedną ramkę, getMaxPcmSamples()
  *
  * @return [playResult_t] jak playFile()
  *
  * @note   Ramka z inną częstotliwością niż pierwsza jest pomijana.
  *******************************************************************/
-audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDecoder *pDecoder, int16_t *pPcm) {
+audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDecoderSwitch *pDecoder, int16_t *pPcm) {
 	audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;	//podgląd w radioStruct
 	now.frameCount = 0;
 	now.underrunCount = 0;
@@ -1039,17 +997,11 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 #endif
 	while (this->loadFileData(pDecoder->getMinInputSize())) {
-		audioFilesPlayerDecoder::frame_t frame = { };
+		audioFilesPlayerDecoderSwitch::frame_t frame = { };
 #ifdef AUDIO_DECODE_TIME_MEASURE
 		const uint32_t decodeStart = DWT->CYCCNT;
 #endif
-		switch (now.format) {
-		case AUDIO_FORMAT_MP3:	//minimp3
-			pDecoder->decodeFrame(this->fileData.pData, this->fileData.size, pPcm, &frame);
-			break;
-		case AUDIO_FORMAT_UNKNOWN:
-			return PLAY_FILE_FAILED;
-		}
+		pDecoder->decodeFrame(this->fileData.pData, this->fileData.size, pPcm, &frame);	//wykonuje klasa kodeka wybrana w createDecoder()
 #ifdef AUDIO_DECODE_TIME_MEASURE
 		const uint32_t frameCycles = DWT->CYCCNT - decodeStart;	//poprawne także po przepełnieniu licznika
 #endif
@@ -1069,7 +1021,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 			}
 			underrunsAtStart = this->i2sBuffer.getUnderrunCount();
 			now.channels = frame.channels;
-			pPrintf->feedPrintf("%s %s: %lu Hz 16 bit %u channel(s): %s", TAG, getFormatName(now.format), (unsigned long) frame.sampleRate, (unsigned) frame.channels, now.filePath);
+			pPrintf->feedPrintf("%s %s: %lu Hz 16 bit %u channel(s): %s", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(now.format).name, (unsigned long) frame.sampleRate, (unsigned) frame.channels, now.filePath);
 		}
 		if (frame.sampleRate != now.sampleRate) {
 			continue;
@@ -1092,7 +1044,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 		now.bitrate = frame.bitrate;
 		now.underrunCount = this->i2sBuffer.getUnderrunCount() - underrunsAtStart;
 		if ((now.frameCount++ % 100) == 0) {
-			pPrintf->feedPrintf("%s %s: frame %lu, bitrate %u kbit/s", TAG, getFormatName(now.format), (unsigned long) now.frameCount, (unsigned) frame.bitrate);
+			pPrintf->feedPrintf("%s %s: frame %lu, bitrate %u kbit/s", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(now.format).name, (unsigned long) now.frameCount, (unsigned) frame.bitrate);
 		}
 	}
 	if (this->stopRequest) {
@@ -1101,27 +1053,36 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	if ((now.frameCount == 0) || !this->playI2sHalf(true)) {
 		return PLAY_FILE_FAILED;
 	}
-	pPrintf->feedPrintf("%s %s: end, frames %lu, underruns %lu, free stack %u B", TAG, getFormatName(now.format), (unsigned long) now.frameCount, (unsigned long) now.underrunCount,
+	pPrintf->feedPrintf("%s %s: end, frames %lu, underruns %lu, free stack %u B", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(now.format).name, (unsigned long) now.frameCount, (unsigned long) now.underrunCount,
 			(unsigned) (uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
 #ifdef AUDIO_DECODE_TIME_MEASURE
-	pPrintf->feedPrintf("%s %s: decode load %lu %%, longest frame %lu us", TAG, getFormatName(now.format), (unsigned long) now.decodeLoad, (unsigned long) now.decodeTimeMaxUs);
+	pPrintf->feedPrintf("%s %s: decode load %lu %%, longest frame %lu us", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(now.format).name, (unsigned long) now.decodeLoad, (unsigned long) now.decodeTimeMaxUs);
 #endif
 	return PLAY_FILE_END;
 }
 
 /********************************************************************
- * @brief  Nazwa formatu do logów (docelowo także na wyświetlacz)
+ * @brief  Zapisuje, czy granie stoi z powodu błędu, i odświeża led3
  *
- * @param  [format] [audioFormat_t] rozpoznany format pliku
+ * PO CO: błąd DMA I2S i karta bez plików nadających się do grania mają
+ * być widoczne na led3 (COLOR_MEDIA_ERROR). Tutaj tylko stan; kolor
+ * wybiera xxx_Led3Refresh() w tasku menu.
  *
- * @return [const char*] nazwa, stały tekst - nie zwalniać
+ * KTO WOŁA: audioDecodeTask.
+ *
+ * @param  [isError] [bool] true - granie stoi; false - karta wyjęta, można
+ * 			próbować od nowa
+ *
+ * @return NONE
+ *
+ * @note   Bez zmiany stanu nic nie robi.
  *******************************************************************/
-const char *audioFilesPlayer::getFormatName(audioFormat_t format) {
-	switch (format) {
-	case AUDIO_FORMAT_MP3:
-		return "MP3";
-	case AUDIO_FORMAT_UNKNOWN:
-		break;
+void audioFilesPlayer::setPlayError(bool isError) {
+	if (this->pMedia->isPlayError == isError) {
+		return;
 	}
-	return "unknown";
+	this->pMedia->isPlayError = isError;
+	parserFunction::led3RefreshToRadioMenu(radioDeviceEnumToName::getDeviceEnumAndName(
+			(this->pStorageDevice->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
+					: radioDeviceEnumToName::RADIO_DEVICE_SD));
 }

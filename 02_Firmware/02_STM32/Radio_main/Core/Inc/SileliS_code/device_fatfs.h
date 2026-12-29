@@ -49,7 +49,7 @@ public:
 		volatile uint64_t fileSize = 0;		//kontrola: plik pod filePath ma ten sam rozmiar (f_stat) - inaczej (podmieniony plik) granie od początku
 		char filePath[256] = "";			//pełna ścieżka ostatnio granego pliku - wznowienie od razu f_open() bez skanu; bez volatile (FatFs przyjmuje char*); ścieżka dłuższa - plik pomijany TĄ SAMĄ regułą co przy skanie
 	};
-	struct audioFilesCount_t {	//wynik skanu: ile plików audio jest na nośniku (osobno w każdym nośniku - storageMedia::audioFiles); lista rozszerzeń: audioFilesPlayerDecoder::extension
+	struct audioFilesCount_t {	//wynik skanu: ile plików audio jest na nośniku (osobno w każdym nośniku - storageMedia::audioFiles); lista rozszerzeń: audioFilesPlayerDecoderSwitch::extension
 		volatile uint16_t totalAudioDirs = 0;	//liczba katalogów z co najmniej 1 plikiem audio - nawigacja po indeksie katalogu (0 … totalAudioDirs-1); zapis tylko task skanu, zerowane w clearData()
 		volatile uint16_t totalAudioFiles = 0;	//liczba plików audio na całym nośniku; zapis tylko task skanu, zerowane w clearData()
 	};
@@ -106,7 +106,7 @@ private:
 	bool lockFile(void);	//lockIo() + ten sam nośnik co przy openFile()
 	FRESULT checkFileResult(FRESULT result);	//zgłasza błąd nośnika z odczytu pliku
 	bool isChangePending(void) const { return changeId != handledChangeId; }	//true = nośnik wyjęty / włożony ponownie od rozpoczęcia obsługi
-	static bool isAudioFile(const char *fileName);	//rozszerzenie z audioFilesPlayerDecoder::extension, wielkość liter bez znaczenia
+	static bool isAudioFile(const char *fileName);	//rozszerzenie z audioFilesPlayerDecoderSwitch::extension, wielkość liter bez znaczenia
 	static fatfsMedia *pDevices[MEDIA_COUNT];	//obiekty nośników - wpisuje konstruktor, odczyt: getDevice()
 
 	volatile bool mediaPresent = false;	//zapis tylko mediaDetectTask

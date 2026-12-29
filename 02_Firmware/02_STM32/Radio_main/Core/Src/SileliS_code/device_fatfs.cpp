@@ -5,7 +5,7 @@
  * (opis: device_fatfs.h).
  */
 #include <SileliS_code/device_fatfs.h>
-#include <SileliS_code/device_audioFilesPlayer_decoder.h>	//lista rozszerzeń plików audio
+#include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>	//lista rozszerzeń plików audio
 #include <SileliS_code/menu_radioMegaStruct.h>	//radioStruct - podgląd danych nośnika (pStorage)
 #include <assert.h>
 #include <stdio.h>	//snprintf
@@ -252,7 +252,7 @@ FRESULT fatfsMedia::mount(void) {
  * @param  [fileName] [const char*] nazwa pliku
  *
  * @return [bool]
- * @retval [true] rozszerzenie z listy audioFilesPlayerDecoder::extension
+ * @retval [true] rozszerzenie z listy audioFilesPlayerDecoderSwitch::extension
  * @retval [false] inne rozszerzenie albo brak
  *
  * @note   Wielkość liter bez znaczenia (.MP3 = .mp3).
@@ -262,8 +262,8 @@ bool fatfsMedia::isAudioFile(const char *fileName) {
 	if (pDot == nullptr) {
 		return false;
 	}
-	for (uint8_t i = 0; i < audioFilesPlayerDecoder::extensionCount; i++) {
-		if (strcasecmp(pDot + 1, audioFilesPlayerDecoder::extension[i]) == 0) {
+	for (uint8_t i = 0; i < audioFilesPlayerDecoderSwitch::extensionCount; i++) {
+		if (strcasecmp(pDot + 1, audioFilesPlayerDecoderSwitch::extension[i]) == 0) {
 			return true;
 		}
 	}

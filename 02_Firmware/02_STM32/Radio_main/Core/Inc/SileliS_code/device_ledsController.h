@@ -23,6 +23,7 @@
 #define COLOR_GREEN_BLUE 		{0, 128, 128}		//cyjan
 #define COLOR_RED_GREEN_BLUE 	{128, 128, 128}		//biały (= COLOR_WHITE)
 #define COLOR_ORANGE 			{128, 48, 0}		//pomarańczowy
+#define COLOR_GREEN_DARK		{0, 48, 0}			//ciemniejszy zielony - odcień dobrać na płytce
 
 //STAN ŹRÓDŁA na diodzie statusu (led3, errorLed): jeden kolor = świeci ciągle, dwa kolory (primary, secondary) = miga;
 //użycie w funkcji led3 urządzenia: pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_CONNECTED); + sendDataToI2cTransmitQueueLeds();
@@ -31,7 +32,9 @@
 #define COLOR_MEDIA_CONNECTED		COLOR_GREEN					//zielony ciągły - BT: telefon połączony, SD/USB: są pliki audio
 #define COLOR_MEDIA_NOT_INSERTED	COLOR_RED					//czerwony ciągły - SD/USB: brak nośnika
 #define COLOR_MEDIA_SCANNING		COLOR_GREEN, COLOR_ORANGE	//miga zielony / pomarańczowy - SD/USB: nośnik wykryty, montowanie / skan w toku
-#define COLOR_MEDIA_NO_AUDIO_FILE	COLOR_MEDIA_NOT_CONNECTED	//ten sam kolor co COLOR_MEDIA_NOT_CONNECTED - SD/USB: nośnik bez plików audio / błąd odczytu
+#define COLOR_MEDIA_NO_AUDIO_FILE	COLOR_MEDIA_NOT_CONNECTED	//ten sam kolor co COLOR_MEDIA_NOT_CONNECTED - SD/USB: nośnik bez plików audio
+#define COLOR_MEDIA_ERROR			COLOR_MEDIA_NOT_CONNECTED	//SD/USB: błąd nośnika albo grania; własna nazwa, żeby zmienić kolor błędu tylko tutaj
+#define COLOR_MEDIA_CONNECTED_RANDOM	COLOR_GREEN, COLOR_GREEN_DARK	//miga dwoma odcieniami zieleni - SD/USB: gotowe do grania, kolejność losowa
 
 
 class ledsController {
