@@ -34,7 +34,7 @@ public:
 	struct resumePoint_t {									//punkt wznowienia - skąd wznowić granie; ważny tylko, dopóki nośnik siedzi w gnieździe:
 															//wyjście z menu USB / SD - zostaje, wyjęcie nośnika - zerowany (clearData), ponowne
 															//włożenie - granie od początku; power off / on - przez NVS (KONTEKST_NVS pkt 7); do
-															//zrobienia: zapis przez odtwarzacz, NVS, blokada na spójność pól
+															//zrobienia: NVS. Zapis: saveResumePoint() (odtwarzacz)
 		volatile uint32_t serialNumber = 0;					//numer seryjny wolumenu WŁOŻONEGO nośnika (f_getlabel po f_mount); punkt z NVS
 															//przyjmowany tylko przy równym numerze; 0 = brak nośnika / punktu
 		volatile uint64_t fileOffset = 0;					//bajt w pliku (exFAT - 64 bit; odczyt 64 bit na M7 nie jest atomowy); MP3/AAC: ponowna
@@ -44,6 +44,9 @@ public:
 		char filePath[256] = "";							//pełna ścieżka ostatnio granego pliku - wznowienie od razu f_open() bez skanu; bez
 															//volatile (FatFs przyjmuje char*); ścieżka dłuższa - plik pomijany TĄ SAMĄ regułą co przy
 															//skanie
+		volatile uint16_t dirIdx = 0;						//numer katalogu i pliku pod filePath: następny / poprzedni liczą się od niego
+		volatile uint16_t fileIdx = 0;
+		volatile uint32_t playedSamples = 0;				//ile próbek na kanał już zagrano (czas utworu)
 	};
 	struct audioFilesCount_t {								//wynik skanu: ile plików audio jest na nośniku (osobno w każdym nośniku -
 															//storageMedia::audioFiles); lista rozszerzeń: audioFilesPlayerDecoderSwitch::extension

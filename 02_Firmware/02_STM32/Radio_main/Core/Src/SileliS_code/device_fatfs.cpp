@@ -568,6 +568,33 @@ void fatfsMedia::closeFile(void) {
 }
 
 /********************************************************************
+ * @brief  Zapisuje punkt wznowienia grania z tego nośnika
+ *
+ * PO CO: SD -> inne źródło -> SD ma grać dalej od tego samego miejsca.
+ * Odtwarzacz znika przy wyjściu z menu, a nośnik zostaje.
+ *
+ * KTO WOŁA: audioDecodeTask: przy wyjściu z menu zapisuje miejsce, po
+ * rozpoczęciu pliku zeruje punkt (już wykorzystany).
+ *
+ * @param  [point] [const resumePoint_t&] nowy punkt; serialNumber jest
+ * 			pomijany - zostaje numer włożonego nośnika
+ *
+ * @return NONE
+ *
+ * @note   Nośnik wyjęty albo zmieniony od otwarcia pliku: nic nie
+ * 			zapisuje. Wyjęcie zeruje punkt w clearData().
+ *******************************************************************/
+void fatfsMedia::saveResumePoint(const resumePoint_t &point) {
+	if (!lockFile()) {
+		return;
+	}
+	const uint32_t serialNumber = data.resume.serialNumber;
+	data.resume = point;
+	data.resume.serialNumber = serialNumber;
+	unlockIo();
+}
+
+/********************************************************************
  * @brief  Zajęcie nośnika do pracy na otwartym pliku
  *
  * PO CO: po szybkim wyjęciu i włożeniu karty lockIo() znów się udaje,

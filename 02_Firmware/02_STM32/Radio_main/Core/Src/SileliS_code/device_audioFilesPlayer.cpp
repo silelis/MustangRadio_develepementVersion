@@ -90,6 +90,9 @@ audioFilesPlayer::audioFilesPlayer(audioFilesMedia *pMedia, fatfsMedia *pStorage
 	this->pStorageDevice = pStorageDevice;
 	this->pMedia->isPlayError = false;
 	this->pMedia->audioPlayRandom = false;	//każde wejście do SD / USB zaczyna po kolei; losowość z SD nie przechodzi na USB
+	const fatfsMedia::resumePoint_t &resume = pStorageDevice->getData().resume;	//po wymianie karty same zera = pierwszy plik
+	this->pMedia->nowPlaying.dirIdx = resume.dirIdx;
+	this->pMedia->nowPlaying.fileIdx = resume.fileIdx;
 	this->semaphores.fileReadStartSemaphore = xSemaphoreCreateBinaryStatic(&this->semaphores.fileReadStartSemaphoreMemory);
 	this->semaphores.fileReadDoneSemaphore = xSemaphoreCreateBinaryStatic(&this->semaphores.fileReadDoneSemaphoreMemory);
 	this->semaphores.tasksEndedSemaphore = xSemaphoreCreateCountingStatic(TASK_COUNT, 0, &this->semaphores.tasksEndedSemaphoreMemory);
@@ -517,7 +520,8 @@ void audioFilesPlayer::fileReadTask(void) {
  * readFile() zwraca błąd, fileReadTask budzi dekoder, playFile() zamyka
  * plik. Potem isMediaReady() = false: zera, stop DMA, piny w high-Z.
  *
- * Nowa karta zawsze zaczyna od pierwszego pliku.
+ * Nowa karta zawsze zaczyna od pierwszego pliku. Ta sama karta po powrocie
+ * z innego źródła gra dalej od miejsca przerwania (resumeFile()).
  *
  * @param  NONE
  *
@@ -1194,7 +1198,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 		audioFilesPlayerDecoderSwitch *pDecoder = audioFilesPlayerDecoderSwitch::createDecoder(this->pMedia->nowPlaying.format);	//usuwany niżej - jedyne wyjście z tego bloku
 		int16_t *pPcm = (pDecoder != nullptr) ? new (std::nothrow) int16_t[pDecoder->getMaxPcmSamples()] : nullptr;
 		if (pPcm != nullptr) {
-			result = this->decodeFile(pDecoder, pPcm);
+			result = this->resumeFile(&fileSize) ? this->decodeFile(pDecoder, pPcm) : PLAY_FILE_FAILED;
 		} else if (this->pMedia->nowPlaying.format == audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN) {
 			pPrintf->feedPrintf("%s unknown format, file skipped: %s", TAG, pPath);
 		} else {
@@ -1208,8 +1212,74 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 		result = PLAY_FILE_FAILED;
 	}
 	this->stopFileReading();
+	if (this->workingVariables.stopRequest && (this->pMedia->nowPlaying.playedSamples > 0)) {
+		this->saveResumePoint();
+	}
 	this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN;	//nic nie gra
 	return this->workingVariables.stopRequest ? PLAY_STOPPED : result;
+}
+
+/********************************************************************
+ * @brief  Przechodzi do punktu wznowienia, jeżeli dotyczy tego pliku
+ *
+ * PO CO: SD -> inne źródło -> SD gra dalej, zamiast od początku utworu.
+ *
+ * KTO WOŁA: playFile() po rozpoznaniu formatu i utworzeniu dekodera - do
+ * tego potrzebny jest początek pliku.
+ *
+ * @param  [pFileSize] [uint64_t*] rozmiar otwartego pliku [B]
+ *
+ * @return [bool]
+ * @retval [true] można dekodować: od punktu wznowienia albo, gdy punktu
+ * 			nie ma lub plik się zmienił, od początku
+ * @retval [false] błąd odczytu albo wyjście z menu
+ *
+ * @note   Punkt jest jednorazowy - po użyciu zerowany.
+ *******************************************************************/
+bool audioFilesPlayer::resumeFile(uint64_t *pFileSize) {
+	audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;
+	const fatfsMedia::resumePoint_t &resume = this->pStorageDevice->getData().resume;
+	if (resume.filePath[0] == '\0') {
+		return true;
+	}
+	const uint64_t offset = resume.fileOffset;
+	const uint32_t playedSamples = resume.playedSamples;
+	const bool isSameFile = (strcmp(resume.filePath, now.filePath) == 0) && (resume.fileSize == *pFileSize) && (offset < *pFileSize);
+	this->pStorageDevice->saveResumePoint(fatfsMedia::resumePoint_t());
+	if (!isSameFile) {
+		return true;
+	}
+	if (!this->startFileReading(now.filePath, offset, pFileSize)) {
+		return false;
+	}
+	now.playedSamples = playedSamples;
+	pPrintf->feedPrintf("%s resume from byte %lu: %s", TAG, (unsigned long) offset, now.filePath);
+	return true;
+}
+
+/********************************************************************
+ * @brief  Zapamiętuje, gdzie skończyło się granie (wyjście z menu)
+ *
+ * KTO WOŁA: playFile() po zatrzymaniu pliku przez stopTasks().
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   filePosition wyprzedza dźwięk o zawartość i2sBuffer (ok.
+ * 			0,14 s) - tyle utworu przepada przy wznowieniu.
+ *******************************************************************/
+void audioFilesPlayer::saveResumePoint(void) {
+	const audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;
+	fatfsMedia::resumePoint_t point;
+	point.fileOffset = this->fileData.filePosition;
+	point.fileSize = this->fileData.fileSize;
+	strcpy(point.filePath, now.filePath);	//ten sam rozmiar pola
+	static_assert(sizeof(point.filePath) == sizeof(now.filePath));
+	point.dirIdx = now.dirIdx;
+	point.fileIdx = now.fileIdx;
+	point.playedSamples = now.playedSamples;
+	this->pStorageDevice->saveResumePoint(point);
 }
 
 /********************************************************************

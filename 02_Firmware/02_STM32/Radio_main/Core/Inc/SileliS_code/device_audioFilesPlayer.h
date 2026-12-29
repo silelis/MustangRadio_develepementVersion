@@ -63,6 +63,8 @@ private:
 	void changeFile(playerCommand_t command);				//który plik następny: klawisz, koniec pliku albo uszkodzony
 	void goToPreviousFile(void);							//cofa dirIdx / fileIdx o jeden plik
 	playResult_t playFile(const char *pPath);				//cały plik: otwarcie, granie, zamknięcie
+	bool resumeFile(uint64_t *pFileSize);					//otwarty plik: przejście do punktu wznowienia, jeżeli go dotyczy
+	void saveResumePoint(void);								//wyjście z menu: zapamiętuje, gdzie skończyło się granie
 	playResult_t decodeFile(audioFilesPlayerDecoderSwitch *pDecoder, int16_t *pPcm);
 															//pętla: ramka -> I2S
 	bool loadFileData(size_t minSize);						//co najmniej minSize ciągłych bajtów w fileData

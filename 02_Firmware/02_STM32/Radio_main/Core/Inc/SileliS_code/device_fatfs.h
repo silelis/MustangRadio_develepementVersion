@@ -28,7 +28,7 @@
  * Dane nośnika (storageMedia) - podgląd tylko do odczytu:
  * radioStruct.audioDevices.mp3Player.pStorage[] (jak pExecutableButtonsArray).
  * Klasa wykrywa, montuje i skanuje nośnik oraz podaje ścieżkę pliku po
- * indeksie. Wznowienie grania (resume) - do zrobienia, KONTEKST_MP3.md 9.2 A.
+ * indeksie. Punkt wznowienia grania (resume) zapisuje odtwarzacz.
  *******************************************************************/
 //Enumy i struktury: device_fatfs_enums_structs.h - są częścią klasy.
 class fatfsMedia : public fatfsMediaTypes {
@@ -66,6 +66,7 @@ public:
 																	//FR_OK i *pBytesRead < size = koniec pliku
 	FRESULT seekFile(uint64_t offset);
 	void closeFile(void);
+	void saveResumePoint(const resumePoint_t &point);				//skąd wznowić granie z tego nośnika; numer seryjny bez zmian
 
 protected:
 	semaphores_t semaphores;
