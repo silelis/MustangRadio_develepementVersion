@@ -105,7 +105,7 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
 - ESP32: liczba odebranych bajtów z `rx_fifo_end_addr` zamiast długości z nagłówka (pomysł).
 - `ESP_I2C_BUS_DELAY` 7 ms – próba zmniejszenia osobnym krokiem, z testem szybkich serii ramek.
 - STM32 `configUSE_TIMERS 1` – nieużywany task timerów (1 KB) – do decyzji: wyłączyć w CubeMX.
-- **DO ZASTANOWIENIA (użytkownik 2026-12-29): odczyt i zapis I2C sekwencyjny** – jedna transmisja w kilku częściach, bez STOP pomiędzy (`HAL_I2C_Master_Seq_Receive_DMA` / `HAL_I2C_Master_Seq_Transmit_DMA`). **Najważniejsze przy Si4689**, bo tam wysyła się i czyta duże struktury. Zrobić razem ze sterownikiem Si4689, nie wcześniej.
+- **DO ZROBIENIA (użytkownik 2026-12-29): odczyt i zapis I2C sekwencyjny, docelowo WSZĘDZIE** (Si4689, ESP32, TDA741x, EEPROM – wspólne metody `i2cMaster`) – jedna transmisja w kilku częściach, bez STOP pomiędzy (`HAL_I2C_Master_Seq_Receive_DMA` / `HAL_I2C_Master_Seq_Transmit_DMA`). **Najważniejsze przy Si4689**, bo tam wysyła się i czyta duże struktury. Kolejność: wspólne metody i Si4689, a gdy tam działa – przerobić pozostałe urządzenia, po jednym, każde z testem na sprzęcie.
   - **Odczyt:** odpowiedzi Si4689 mają zmienną długość. Część 1 = status i pole długości, część 2 = dokładnie tyle danych, ile trzeba, bez powtarzania komendy i czytania od początku.
   - **Zapis:** `HOST_LOAD` = krótki nagłówek komendy + duży kawałek obrazu; części mogą być w osobnych buforach. Bez sekwencji też się da (nagłówek i dane w jednym buforze).
   - **Wzór:** stary sterownik `02_Firmware/02_STM32/testowe/old/STM32_HAL_si468x-driver-main/Core/Src/Silelis_code/si468xCore.cpp`: `readDataFromsi468xDynamic_1stBatch()` (`I2C_NEXT_FRAME`) i `..._2ndBatch()` (`I2C_LAST_FRAME`). Nie kopiować wprost: nie sprawdza wyniku HAL i czeka w pętli bez limitu czasu. Zapis przez DMA miał tam uwagę „not working”, przyczyna nieznana.
@@ -116,7 +116,11 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
     - po części bez STOP HAL zgłasza `READY`, ale szyna jest nadal zajęta: mutex trzymać od pierwszej do ostatniej części, a przy błędzie w środku zawsze zakończyć STOP-em;
     - NACK: ponawiać całą sekwencję, nie samą część.
   - **Szyna jest wspólna z ESP32:** sekwencja blokuje ramki ESP32, a on czeka na odczyt najwyżej 500 ms (`ESP32_I2C_TX_TIMEOUT_MS`). Długość jednej sekwencji dobrać z dużym zapasem. Sekwencja sama nie przyspiesza szyny: duże obrazy skróci 400 kHz albo SPI flash (następny punkt).
-  - **Ramki ESP32 ↔ STM32:** zostają stałe 32 B; zysk z długości czytanej z nagłówka byłby mały. Rozważyć dopiero przy przeciążonej szynie.
+  - **Ramki ESP32 ↔ STM32 (na końcu, zmiana po obu stronach):** dziś stałe 32 B. Po zmianie: część 1 = nagłówek z długością, część 2 = reszta. Zysk mały, a ryzyko największe, więc przed zmianą sprawdzić:
+    - ESP32 (slave) musi wyczyścić z FIFO bajty, których STM32 nie odczytał, inaczej następna ramka się przesunie; liczenie końca wysyłki w ESP32 zakłada dziś pełne 32 B;
+    - zła długość w nagłówku (zakłócenia, np. 255) nie może trafić do części 2: najpierw kontrola zakresu, potem zakończenie transmisji STOP-em;
+    - testy: serie ramek w obie strony, BT z telefonem, power off, wielogodzinna praca.
+  - Krótkie urządzenia o stałej długości (np. TDA741x): jedna część z `I2C_FIRST_AND_LAST_FRAME`, czyli zwykła transmisja przez te same metody.
   - Długości odpowiedzi, największą porcję `HOST_LOAD` i wymagane przerwy (stary sterownik: 4 ms między zapisem a odczytem) sprawdzić w dokumentacji Si4689, nie z pamięci.
 - si4689: obrazy ~520 kB przy ~100 kHz ≈ 48 s; `HOST_LOAD` porcjami z oddawaniem mutexu szyny; rozważyć 400 kHz / SPI flash. Opcja (niezaakceptowana): mutex szyny rekurencyjny.
 - **ESP-IDF – DECYZJA 2026-12-09 (ostateczna):** zostaje 5.2.8 + sterownik slave v1 + ESP32-A2DP 1.8.8 (próba 1.8.12 / audio-tools 1.3.0 – wymaga IDF ≥ 5.3, cofnięta). Skutki: bez wsparcia Espressif od 08.2026, tylko SBC. Zmiana IDF tylko po decyzji użytkownika. **Przy KAŻDEJ zmianie IDF / biblioteki BT – zachować high-Z I2S** (start, Off, DOWN, power off; obsługa w naszej klasie BT, bez zmian w bibliotece).
