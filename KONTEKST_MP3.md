@@ -422,6 +422,7 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 **Do poprawy – każda zmiana osobny diff i akceptacja:**
 1. **WAŻNE – niedokończony odczyt karty nie jest przerywany.** Potwierdzone w kodzie: `SD_read()` (`FATFS/Target/sd_diskio.c`) po 1 s zwraca błąd, ale nie zatrzymuje SDMMC ani jego DMA; limit czasu w HAL jest prawie nieskończony (`SDMMC_DATATIMEOUT`), a `HAL_SD_Init()` po ponownym włożeniu karty nie resetuje układu. Przypuszczenie (do testu na radiu): po wyjęciu karty w trakcie odczytu i włożeniu ponownie `mediaDetectTask` może stanąć z zajętym `ioMutex` i radio wygląda na zawieszone. Możliwa też spóźniona wiadomość w `SDQueueID`.
    - Poprawka: po przekroczeniu czasu i przed `BSP_SD_Init()` w `sdCardMedia::isMediaPresent()` wyłączyć przerwania i DMA SDMMC, zresetować układ (stan HAL = `RESET`), opróżnić `SDQueueID`. Samo `HAL_SD_Abort()` nie wystarczy: bez karty czeka z tym samym limitem.
+   - **Diff gotowy, NIEZAAKCEPTOWANY i niezapisany w kodzie** (na końcu tej sekcji); oba pliki kompilują się dla STM32, na radiu niesprawdzone.
 2. **Błąd – zły plik po wymianie karty.** `nowPlaying.dirIdx` / `fileIdx` nie są zerowane w konstruktorze `audioFilesPlayer`. SD → BT → wymiana karty → SD: numer pliku ze starej karty na nowej karcie (ma być pierwszy plik). Poprawka: zerować w konstruktorze, przed utworzeniem tasków.
    - Skutek uboczny: dziś SD → BT → SD z TĄ SAMĄ kartą gra ostatni plik od początku tylko dzięki temu błędowi. Po poprawce, do czasu wznowienia, zagra pierwszy plik → najlepiej zrobić razem ze wznowieniem.
 3. **Wyjście z SD może trwać dłużej niż ok. 1 s** na karcie z tysiącami plików: `stopTasks()` czeka, aż `walkAudioFiles()` skończy szukanie, a pętla nie sprawdza polecenia stop.
@@ -437,6 +438,66 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 - Powtórzony kod: `COMMAND_FFORWARD` / `COMMAND_FREWIND` w `decodeFile()` (łączyć dopiero po testach na radiu), zamiana nośnika na enum urządzenia przy zgłoszeniu led3 (`refreshLed3()`, `mediaScanTask`).
 
 Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może przepaść (`command` zerowane po wyborze pliku, żeby nie przeskoczyć o dwa).
+
+**Diff do pkt 1 (przerywanie odczytu karty) – czeka na akceptację użytkownika; po zapisaniu w kodzie usunąć stąd:**
+
+```diff
+--- a/02_Firmware/02_STM32/Radio_main/FATFS/Target/sd_diskio.c
++++ b/02_Firmware/02_STM32/Radio_main/FATFS/Target/sd_diskio.c
+@@ -627,4 +627,38 @@
+ /* USER CODE BEGIN callbackSection */
+ /* can be used to modify / following code or add new code */
++extern SD_HandleTypeDef hsd1;
++
++/********************************************************************
++ * @brief  Przerywa odczyt karty SD, który się nie zakończył
++ *
++ * PO CO: po wyjęciu karty w trakcie odczytu SD_read() po SD_TIMEOUT
++ * zwraca błąd, ale SDMMC1 z włączonym DMA i przerwaniami czeka na dane
++ * dalej. Włożona ponownie karta byłaby inicjalizowana na zajętym układzie.
++ * HAL_SD_Abort() się nie nadaje: bez karty sam czeka prawie bez końca.
++ *
++ * KTO WOŁA: sdCardMedia::isMediaPresent() (mediaDetectTask) przed próbą
++ * inicjalizacji karty, z zajętym ioMutex - nikt wtedy nie czyta karty.
++ *
++ * @param  NONE
++ *
++ * @return NONE
++ *
++ * @note   Gdy nic nie zostało do przerwania, tylko opróżnia kolejkę.
++ *******************************************************************/
++void SD_abortTransfer(void)
++{
++  if (hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
++  {
++    HAL_NVIC_DisableIRQ(SDMMC1_IRQn);	//włączy je HAL_SD_MspInit()
++    __HAL_RCC_SDMMC1_FORCE_RESET();	//zatrzymuje transfer i DMA, kasuje maskę przerwań
++    __HAL_RCC_SDMMC1_RELEASE_RESET();
++    HAL_NVIC_ClearPendingIRQ(SDMMC1_IRQn);
++    (void) HAL_SD_DeInit(&hsd1);	//stan RESET: następne HAL_SD_Init() ustawi układ od nowa
++  }
++  if (SDQueueID != NULL)
++  {
++    (void) osMessageQueueReset(SDQueueID);	//spóźniona wiadomość "odczyt gotowy" potwierdziłaby następny odczyt za wcześnie
++  }
++}
+ /* USER CODE END callbackSection */
+ /**
+--- a/02_Firmware/02_STM32/Radio_main/Core/Src/SileliS_code/device_sd.cpp
++++ b/02_Firmware/02_STM32/Radio_main/Core/Src/SileliS_code/device_sd.cpp
+@@ -9,4 +9,5 @@
+ 
+ extern SD_HandleTypeDef hsd1;	//sdmmc.c - uchwyt karty SD (kasowanie zapamiętanego błędu HAL)
++extern "C" void SD_abortTransfer(void);	//sd_diskio.c
+ 
+ /********************************************************************
+@@ -48,4 +49,5 @@
+ 		rawPresent = (BSP_SD_GetCardState() == SD_TRANSFER_OK);	//CMD13: brak odpowiedzi = karta wyjęta
+ 	} else {
++		SD_abortTransfer();	//karta wyjęta w trakcie odczytu: układ SDMMC1 nadal czeka na dane
+ 		hsd1.ErrorCode = HAL_SD_ERROR_NONE;	//HAL nie kasuje błędu po nieudanej próbie / wyjęciu karty i HAL_SD_Init() odrzuca wtedy także sprawną kartę
+ 		rawPresent = (BSP_SD_Init() == MSD_OK);	//próba inicjalizacji: brak odpowiedzi = brak karty
+```
 
 ### 9.12 PLAN: następne kodeki po domknięciu MP3 z SD (użytkownik 2026-12-29)
 Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus; reszta wg listy w 9.5. Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na radiu i jest w commicie.
@@ -485,7 +546,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 - Zmiany w CubeMX i ustawieniach projektu.
 
 **G. Próby na PC (punkt B) – stan 2026-12-29, komputer w pracy**
-Uruchomieni trzej agenci (tylko katalog tymczasowy, bez zmian w repo). Ich wyniki, programy testowe i pobrane biblioteki są TYLKO na tamtym komputerze. **Jeżeli tabela E nie ma wierszy WAV / FLAC / OGG / AAC, wyników nie zapisano – uruchomić próby od nowa w domu:**
+Trzej agenci uruchomieni i **zatrzymani na polecenie użytkownika przed końcem – wyników NIE MA.** W domu uruchomić próby od nowa (praca tylko w katalogu tymczasowym, bez zmian w repo):
 1. `dr_wav`, `dr_flac` (github.com/mackron/dr_libs): PCM 8 / 16 / 24 / 32 bit, float, ADPCM, A-law / µ-law; FLAC 16 / 24 bit, 44,1 / 48 / 96 kHz, duża okładka. Zaproponować najmniejsze rozszerzenie interfejsu dekodera dla bibliotek, które same proszą o dane, razem z przewijaniem po czasie.
 2. OGG Vorbis: `stb_vorbis` (github.com/nothings/stb) czy Tremor (gitlab.xiph.org/xiph/tremor) – porównać; Opus: `libopus` (github.com/xiph/opus), wersja stało- i zmiennoprzecinkowa. Odporność `stb_vorbis` na uszkodzone pliki.
 3. AAC / M4A: FDK-AAC (github.com/mstorsjo/fdk-aac) i `minimp4` (github.com/lieff/minimp4) albo własny parser atomów; `moov` na końcu pliku, ALAC ma być rozpoznany i pominięty, wielkość tabel MP4 dla pliku 1 h.
