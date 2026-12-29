@@ -86,6 +86,7 @@ protected:													//tylko dla fatfsMedia
 		volatile bool mediaPresent = false;					//zapis tylko mediaDetectTask
 		volatile uint32_t changeId = 0;						//+1 przy każdym włożeniu / wyjęciu; zapis tylko mediaDetectTask
 		volatile uint32_t handledChangeId = 0;				//changeId nośnika, który obsługuje mediaScanTask; czyta też task odtwarzacza
+		volatile bool isSearchCancelled = false;			//true = szukanie pliku ma się przerwać (cancelSearch()); skanu nie dotyczy
 		bool isFileOpen = false;
 		uint32_t fileChangeId = 0;							//changeId nośnika, z którego otwarto plik
 	};

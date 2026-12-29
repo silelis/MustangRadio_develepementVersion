@@ -60,6 +60,9 @@ public:
 																	//pełna ścieżka pliku (katalog, plik - od 0); tylko po skanie
 	FRESULT countFilesInDir(uint16_t dirIdx, uint16_t *pFilesInDir);
 																	//ile plików audio ma katalog (od 0); tylko po skanie
+	void cancelSearch(bool isCancelled) { workingVariables.isSearchCancelled = isCancelled; }
+																	//true = przerywa getFilePath() i countFilesInDir() (wyjście z menu; na dużej
+																	//karcie trwają sekundy); false = szukanie znów dozwolone
 	//odczyt pliku - jeden plik naraz, wszystkie cztery metody tylko z jednego taska (task odczytu odtwarzacza)
 	FRESULT openFile(const char *pPath, uint64_t *pFileSize);		//poprzedni plik zamyka
 	FRESULT readFile(uint8_t *pBuffer, size_t size, size_t *pBytesRead);

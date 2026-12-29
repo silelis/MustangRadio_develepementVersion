@@ -391,6 +391,9 @@ FRESULT fatfsMedia::walkAudioFiles(const audioFileSearch_t *pSearch) {
 	unlockIo();
 
 	while (result == FR_OK) {
+		if ((pSearch != nullptr) && workingVariables.isSearchCancelled) {
+			return FR_NOT_READY;	//wyjście z menu - to nie błąd nośnika
+		}
 		if ((workingVariables.changeId != startChangeId) || !lockIo()) {
 			return FR_NOT_READY;
 		}

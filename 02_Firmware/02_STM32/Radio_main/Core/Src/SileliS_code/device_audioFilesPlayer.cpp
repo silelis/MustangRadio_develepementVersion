@@ -96,6 +96,7 @@ audioFilesPlayer::audioFilesPlayer(audioFilesMedia *pMedia, fatfsMedia *pStorage
 	this->semaphores.fileReadStartSemaphore = xSemaphoreCreateBinaryStatic(&this->semaphores.fileReadStartSemaphoreMemory);
 	this->semaphores.fileReadDoneSemaphore = xSemaphoreCreateBinaryStatic(&this->semaphores.fileReadDoneSemaphoreMemory);
 	this->semaphores.tasksEndedSemaphore = xSemaphoreCreateCountingStatic(TASK_COUNT, 0, &this->semaphores.tasksEndedSemaphoreMemory);
+	pStorageDevice->cancelSearch(false);	//poprzedni odtwarzacz mógł je przerwać w stopTasks()
 	//taski na końcu - od razu używają pól obiektu
 	if (xTaskCreate([](void *pPlayer) { static_cast<audioFilesPlayer*>(pPlayer)->fileReadTask(); }, "fileRead", 5*128, this, tskIDLE_PRIORITY + 2, NULL) == pdPASS) {
 		this->workingVariables.createdTaskCount++;
@@ -586,6 +587,9 @@ void audioFilesPlayer::audioDecodeTask(void) {
 		this->workingVariables.command = COMMAND_NONE;	//wykonane; także gdy plik skończył się sam tuż po naciśnięciu - bez przeskoku o dwa
 	}
 	this->stopFileReading();
+	if (this->pStorageDevice->getData().resume.filePath[0] == '\0') {	//inaczej: poprzedni punkt jeszcze niewykorzystany (nic nie zagrało)
+		this->saveResumePoint();
+	}
 	xSemaphoreGive(this->semaphores.tasksEndedSemaphore);
 	vTaskDelete(NULL);
 }
@@ -613,6 +617,7 @@ void audioFilesPlayer::audioDecodeTask(void) {
  *******************************************************************/
 void audioFilesPlayer::stopTasks(void) {
 	this->workingVariables.stopRequest = true;
+	this->pStorageDevice->cancelSearch(true);
 	this->fileBuffer.abort();
 	this->i2sBuffer.abort();
 	xSemaphoreGive(this->semaphores.fileReadStartSemaphore);
@@ -1214,9 +1219,6 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 		result = PLAY_FILE_FAILED;
 	}
 	this->stopFileReading();
-	if (this->workingVariables.stopRequest && (this->pMedia->nowPlaying.playedSamples > 0)) {
-		this->saveResumePoint();
-	}
 	this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN;	//nic nie gra
 	return this->workingVariables.stopRequest ? PLAY_STOPPED : result;
 }
@@ -1262,7 +1264,7 @@ bool audioFilesPlayer::resumeFile(uint64_t *pFileSize) {
 /********************************************************************
  * @brief  Zapamiętuje, gdzie skończyło się granie (wyjście z menu)
  *
- * KTO WOŁA: playFile() po zatrzymaniu pliku przez stopTasks().
+ * KTO WOŁA: audioDecodeTask na samym końcu, po stopTasks().
  *
  * @param  NONE
  *
@@ -1270,6 +1272,9 @@ bool audioFilesPlayer::resumeFile(uint64_t *pFileSize) {
  *
  * @note   filePosition wyprzedza dźwięk o zawartość i2sBuffer (ok.
  * 			0,14 s) - tyle utworu przepada przy wznowieniu.
+ * @note   Wyjście między plikami: dirIdx / fileIdx wskazują już następny
+ * 			plik, a filePath poprzedni - resumeFile() to wykryje i następny
+ * 			zagra od początku.
  *******************************************************************/
 void audioFilesPlayer::saveResumePoint(void) {
 	const audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;
