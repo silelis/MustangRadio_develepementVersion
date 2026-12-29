@@ -351,8 +351,8 @@ FRESULT fatfsMedia::countFilesInDir(uint16_t dirIdx, uint16_t *pFilesInDir) {
  *
  * Bez rekurencji (stos taska). Pomija: pliki / katalogi ukryte i
  * systemowe, nazwy od kropki, ścieżki dłuższe niż bufor, katalogi
- * głębsze niż maxScanDepth. Katalog dostaje indeks przy pierwszym
- * pliku audio.
+ * głębsze niż maxScanDepth i takie, których nazwy FatFs nie umie
+ * otworzyć. Katalog dostaje indeks przy pierwszym pliku audio.
  *
  * WYJĘCIE NOŚNIKA: przed każdym wpisem porównuje changeId z wartością z
  * początku; w środku odczytu - błąd FatFs. Funkcja kończy się sama.
@@ -439,6 +439,11 @@ FRESULT fatfsMedia::walkAudioFiles(const audioFileSearch_t *pSearch) {
 			}
 			result = f_opendir(&scan.scanDirs[level], scan.scanPath);
 			unlockIo();
+			if ((result == FR_NO_PATH) || (result == FR_INVALID_NAME)) {	//nazwa spoza strony kodowej FatFs - pominąć ten katalog, nie cały nośnik
+				result = FR_OK;
+				level--;
+				scan.scanPath[scan.scanPathLength[level]] = '\0';
+			}
 		} else if (isAudioFile(scan.scanFileInfo.fname) && (totalFiles < UINT16_MAX)) {
 			if (filesInDir[level] == 0) {
 				dirIndex[level] = totalDirs++;

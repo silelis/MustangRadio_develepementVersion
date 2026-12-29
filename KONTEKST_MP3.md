@@ -455,7 +455,7 @@ Zostało z użytkownikiem: część E i F.
 | Nr | Błąd | Stan |
 |---|---|---|
 | N1 | Po FF / FR i przy ID3 większym niż bufor plik jest czytany od adresu niepodzielnego przez 4; DMA karty gubi 2 bity adresu → dane przesunięte do końca pliku (na radiu `skala_okladka.mp3`: 2072 ramki zamiast 2299) | **poprawione 2026-12-29** (`startFileReading()` czyta od początku sektora); na radiu 2299 ramek, `skala.mp3` po 15 skokach do końca bez dziury |
-| N2 | Katalog z nazwą spoza strony kodowej FatFs („Święta”) → `f_opendir` daje błąd 5 / 6 i cała karta w `ERROR` | do poprawy |
+| N2 | Katalog z nazwą spoza strony kodowej FatFs („Święta”) → `f_opendir` daje błąd 5 / 6 i cała karta w `ERROR` | **poprawione 2026-12-29** (`walkAudioFiles()` pomija taki katalog); na radiu błąd wstrzyknięty debuggerem: 14 katalogów, 33 pliki, gra dalej; z prawdziwym katalogiem do sprawdzenia, gdy karta będzie w PC |
 | N3 | Pliki z polskimi nazwami: `ERROR 4`; `_CODE_PAGE` 850 → 852 (`ffconf.h` i CubeMX) | do poprawy |
 | N4 | `SDMMC_DATATIMEOUT` w HAL = 0xFFFFFFFF: karta odpowiada, a dane nie przychodzą (źle włożona) → `mediaDetect` stoi z `ioMutex`; `SD_abortTransfer()` z pkt 1 tego nie usuwa | do poprawy |
 | N5 | Śmieci / FLAC / WAV / AAC jako `.mp3`: pominięte bez logu, a niektóre grają szumem | do poprawy |
