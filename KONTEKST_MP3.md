@@ -437,7 +437,7 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 | D3, D4 | OK: 16 / 22,05 / 32 / 44,1 / 48 kHz i mono: 1000 Hz, ok. 20 s, także bez MCLK |
 | D5, D6 | OK: 500 i 1500 Hz; kolejność jak w skanie, naturalny koniec → następny, po ostatnim pierwszy |
 | D7 | OK: pauza 5 s i 5 min, pozycja stoi, gra dalej |
-| D8, D9 | OK pozycja (także w pauzie, VBR, losowo); dźwięk po skoku uszkodzony – 9.11 N1 |
+| D8, D9 | OK pozycja (także w pauzie, VBR, losowo); dźwięk po skoku był uszkodzony, poprawione – 9.11 N1 |
 | D10 | OK: 98 zmian, bez powtórki pod rząd, wszystkie 15 katalogów |
 | D11 | OK w obie strony, nośnik nie w `ERROR`; część plików pomijana bez logu (9.11 N5) |
 | D12 | OK: 204 szybkie polecenia |
@@ -454,7 +454,7 @@ Zostało z użytkownikiem: część E i F.
 
 | Nr | Błąd | Stan |
 |---|---|---|
-| N1 | Po FF / FR i przy ID3 większym niż bufor plik jest czytany od adresu niepodzielnego przez 4; DMA karty gubi 2 bity adresu → dane przesunięte do końca pliku (na radiu `skala_okladka.mp3`: 2072 ramki zamiast 2299) | do poprawy |
+| N1 | Po FF / FR i przy ID3 większym niż bufor plik jest czytany od adresu niepodzielnego przez 4; DMA karty gubi 2 bity adresu → dane przesunięte do końca pliku (na radiu `skala_okladka.mp3`: 2072 ramki zamiast 2299) | **poprawione 2026-12-29** (`startFileReading()` czyta od początku sektora); na radiu 2299 ramek, `skala.mp3` po 15 skokach do końca bez dziury |
 | N2 | Katalog z nazwą spoza strony kodowej FatFs („Święta”) → `f_opendir` daje błąd 5 / 6 i cała karta w `ERROR` | do poprawy |
 | N3 | Pliki z polskimi nazwami: `ERROR 4`; `_CODE_PAGE` 850 → 852 (`ffconf.h` i CubeMX) | do poprawy |
 | N4 | `SDMMC_DATATIMEOUT` w HAL = 0xFFFFFFFF: karta odpowiada, a dane nie przychodzą (źle włożona) → `mediaDetect` stoi z `ioMutex`; `SD_abortTransfer()` z pkt 1 tego nie usuwa | do poprawy |

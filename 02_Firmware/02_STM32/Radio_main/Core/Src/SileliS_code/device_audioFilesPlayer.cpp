@@ -378,10 +378,14 @@ uint8_t *audioFilesPlayer::waitForI2sFreeHalf(void) {
  *
  * @return [bool]
  * @retval [true] plik otwarty, odczyt trwa
- * @retval [false] wyjście z menu albo błąd pliku (log); plik zamknięty
+ * @retval [false] wyjście z menu albo błąd pliku (log); plik zamknie
+ * 			stopFileReading() w playFile()
  *
  * @note   stopRequest sprawdzany PO reset(), bo reset() kasuje abort()
  * 			wysłany przez stopTasks().
+ * @note   Czyta zawsze od początku sektora (512 B), a bajty przed offset
+ * 			pomija: inaczej DMA karty dostaje adres niepodzielny przez 4 i
+ * 			dane są przesunięte do końca pliku.
  *******************************************************************/
 bool audioFilesPlayer::startFileReading(const char *pPath, uint64_t offset, uint64_t *pFileSize) {
 	this->stopFileReading();
@@ -392,19 +396,24 @@ bool audioFilesPlayer::startFileReading(const char *pPath, uint64_t offset, uint
 	if (this->workingVariables.stopRequest) {
 		return false;
 	}
+	const size_t skipSize = offset % 512;	//czytać od początku sektora: DMA karty wymaga adresu wyrównanego do 4 B, a FatFs czyta wprost do fileBuffer
 	FRESULT result = this->pStorageDevice->openFile(pPath, pFileSize);
 	if ((result == FR_OK) && (offset > 0)) {
-		result = this->pStorageDevice->seekFile(offset);
+		result = this->pStorageDevice->seekFile(offset - skipSize);
 	}
 	if (result != FR_OK) {
 		pPrintf->feedPrintf("%s file open ERROR %d: %s", TAG, (int) result, pPath);
 		this->pStorageDevice->closeFile();
 		return false;
 	}
-	this->fileData.filePosition = offset;
+	this->fileData.filePosition = offset - skipSize;
 	this->fileData.fileSize = *pFileSize;
 	this->workingVariables.isFileReading = true;
 	xSemaphoreGive(this->semaphores.fileReadStartSemaphore);
+	if (!this->loadFileData(skipSize)) {
+		return false;	//plik zamknie stopFileReading() w playFile()
+	}
+	this->consumeFileData((skipSize < this->fileData.size) ? skipSize : this->fileData.size);
 	return true;
 }
 
