@@ -500,7 +500,7 @@ Trzy przeglądy i testy na radiu. **Wycieków, zakleszczeń ani drogi do nadawan
 Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może przepaść (`command` zerowane po wyborze pliku, żeby nie przeskoczyć o dwa).
 
 ### 9.12 PLAN: następne kodeki po domknięciu MP3 z SD (użytkownik 2026-12-29)
-Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus; reszta wg listy w 9.5. Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na radiu i jest w commicie.
+Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **MIDI** (na pewno robimy, użytkownik 2026-12-27 i 29; Sonivox EAS, opis w 9.5; miejsce w kolejce można przesunąć, byle po WAV); reszta wg listy w 9.5. Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na radiu i jest w commicie.
 
 **A. Warunki startu (domknięcie MP3)**
 1. Testy 9.10 przechodzą (zostały ręczne: „ZOSTAŁO”).
