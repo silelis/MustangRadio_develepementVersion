@@ -36,7 +36,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
   1. testy 9.10 i poprawki → I-Cache → D-Cache (włącza użytkownik w CubeMX);
   2. przegląd led3 i wznowienie SD → BT → SD (można pisać bez radia);
   3. analiza wyścigów i wycieków pamięci: przegląd kodu zrobiony 2026-12-29, wyniki i poprawki do zrobienia w 9.11; pomiar wolnej sterty w 9.10;
-  4. wspólne menu SD / USB i granie z USB; dopiero potem następne kodeki.
+  4. wspólne menu SD / USB i granie z USB; dopiero potem następne kodeki. Przebieg pracy nad kodekami: 9.12.
 - **Menu USB (użytkownik 2026-12-29):** `menu_radioMenu_audio_usb.cpp` NIE rozwijać. Po dokończeniu `menu_radioMenu_audio_sd.cpp` zrobić jeden wspólny plik `menu_radioMenu_audio_sd_usb.h/.cpp`, z warunkowym wyborem danych zależnie od nośnika (kolor led1, `pStorage[]`, enum, tekst logów). Wejście do USB zeruje dziś `isPlayError` i `audioPlayRandom` w `radioMenuAudioUsb_Init()` – przejmie to konstruktor odtwarzacza.
 - **Formaty tylko w dekoderze (użytkownik 2026-12-29):** `audioFilesPlayer` nie zna formatów. Nowy kodek zmienia tylko `device_audioFilesPlayer_decoderSwitch.h/.cpp` (biblioteka, `extension[]`, `audioFormat_t`, `getFormatInfo()`, `detectFormat()`, `createDecoder()`) i dodaje własne `device_audioFilesPlayer_<kodek>.h/.cpp`. Klasa bazowa: `audioFilesPlayerDecoderSwitch`. Wyjątek: formaty nieczytane po kolei (M4A – tabele na końcu pliku, MOD / SID – cały plik w RAM) wymagają rozszerzenia wspólnego interfejsu.
 - **Dozwolone operacje formatu:** pola `canPause`, `canSeekForward`, `canSeekBackward` w tabeli `getFormatInfo()`; klawisz niedozwolonej operacji nic nie robi (log). Przy każdym nowym kodeku sprawdzić w źródle biblioteki, co umie (SID, Speex: raczej bez przewijania).
@@ -437,3 +437,49 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 - Powtórzony kod: `COMMAND_FFORWARD` / `COMMAND_FREWIND` w `decodeFile()` (łączyć dopiero po testach na radiu), zamiana nośnika na enum urządzenia przy zgłoszeniu led3 (`refreshLed3()`, `mediaScanTask`).
 
 Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może przepaść (`command` zerowane po wyborze pliku, żeby nie przeskoczyć o dwa).
+
+### 9.12 PLAN: następne kodeki po domknięciu MP3 z SD (użytkownik 2026-12-29)
+Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus; reszta wg listy w 9.5. Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na radiu i jest w commicie.
+
+**A. Warunki startu (domknięcie MP3)**
+1. Testy 9.10 przechodzą, ważne punkty 9.11 poprawione (na pewno pkt 1 i 2), wznowienie SD → BT → SD działa.
+2. I-Cache i D-Cache włączone (użytkownik w CubeMX), testy D2, D3, D13 powtórzone. Obciążenie MP3 zapisane jako punkt odniesienia.
+3. Rozszerzony wspólny interfejs dekodera: dziś dekoder dostaje gotowy kawałek pliku (`decodeFrame()`), a część bibliotek sama prosi o dane (`dr_wav`, `dr_flac`). Jeden osobny diff, po nim powtórka testów MP3.
+4. Próby na PC (punkt B) można robić wcześniej, bez radia.
+
+**B. Na PC, bez radia (Claude sam)**
+1. Pobrać bibliotekę z oficjalnego źródła do katalogu POZA repo; zapisać wersję i commit; przeczytać licencję w źródle.
+2. Mały program testowy na PC: dekodowanie wszystkich plików testowych, porównanie próbek z `ffmpeg`, przewijanie, pliki ucięte i ze śmieciami, wielkość pamięci i największego kawałka danych na ramkę.
+3. Kompilacja dla Cortex-M7: rozmiar we flash, RAM, stos.
+4. Wynik do tej sekcji: nadaje się / nie, ile zajmuje, czego wymaga od odtwarzacza.
+
+**C. Co na kartę SD, a co zostaje na PC**
+
+| Na kartę SD | Tylko na PC |
+|---|---|
+| `Formaty/<format>/` – pliki, które już są na karcie | kopia całej zawartości karty |
+| `Testy/<format>/`: ton 1000 Hz w 44,1 i 48 kHz, `lr`, mono, `skala` (60 s, ton co 1 s), plik o największym strumieniu, ucięty, ze śmieciami | wzorcowe WAV z `ffmpeg`, program testowy, biblioteki w całości |
+| po jednym pliku o złym rozszerzeniu (np. FLAC jako `.mp3`) | listy CRC32, nagrania z mikrofonu, logi z COM, skrypty |
+| prawdziwa muzyka: po jednym utworze na format (jakość na słuch) | pliki, których format jeszcze nie jest obsługiwany, poza `Formaty/` |
+
+Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyniki w tym pliku. Plików muzycznych nie commitować.
+
+**D. Dla każdego kodeka po kolei**
+1. Claude: diff klasy kodeka i wpisu w `decoderSwitch` (9.0 „Formaty tylko w dekoderze”) → **użytkownik akceptuje** → zapis, kompilacja z biblioteką i bez niej (Clean).
+2. Claude: wgranie do STM32 i testy 9.10 na plikach tego formatu: D1–D6, D8, D9, D11, D13 (krócej, 15 min), D14–D16. Klawisze i losowanie (D7, D10, D12) raz, na mieszance wszystkich formatów.
+3. Claude: przełączanie między formatami i częstotliwościami; MP3 nadal działa.
+4. Claude: wynik i obciążenie dekodera wpisać do tabeli (E), commit.
+5. **Użytkownik:** punkt F. Dopiero potem następny kodek.
+
+**E. Wyniki kodeków**
+
+| Kodek | Biblioteka, wersja | Próba na PC | Flash / RAM / stos | Obciążenie na STM32 | Przewijanie | Słuch |
+|---|---|---|---|---|---|---|
+| MP3 | minimp3 | tak | stos ok. 17,5 KB | – | w kodzie | – |
+
+**F. Do czego potrzebny jest użytkownik**
+- Przed pracą: podłączyć radio (ST-LINK, COM, głośniki, mikrofon), włożyć kartę do PC, potem do radia. Zgoda na wgrywanie programu do STM32.
+- Akceptacja każdego diffa i decyzje: licencje z warunkami (FDK-AAC, patenty AAC), rezygnacja z formatu, który nie zdąży się dekodować.
+- Ręce: wyjęcie karty w trakcie grania, przewijania i pauzy – po jednym razie na format (9.9); fizyczne klawisze – raz na koniec.
+- Słuch, na końcu każdego kodeka: jeden prawdziwy utwór i mono; pstryknięcia przy zmianie formatu i przewijaniu.
+- Zmiany w CubeMX i ustawieniach projektu.
