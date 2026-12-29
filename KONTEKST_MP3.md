@@ -441,8 +441,8 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 | D10 | OK: 98 zmian, bez powtórki pod rząd, wszystkie 15 katalogów |
 | D11 | OK w obie strony, nośnik nie w `ERROR`; część plików była pomijana bez logu, poprawione (9.11 N5) |
 | D12 | OK: 204 szybkie polecenia |
-| D13 | niewykonane (1 h na poprawionej wersji); dotąd 0 `underruns` |
-| D14 | sterta FreeRTOS 73928 / minimum 72408 B, stała; newlib nie rośnie; przejścia SD ↔ BT niesprawdzone |
+| D13 | **OK 2026-12-29**, wersja `dbcef726`: 60 min, 43 utwory do końca, 0 `underruns`, 0 błędów DMA i łącza, sterta bez zmian (73928 B) |
+| D14 | sterta FreeRTOS 73928 / minimum 72408 B, stała; newlib nie rośnie po pierwszych przejściach; 8 pełnych obiegów SD → … → BT → SD bez resetu: sterta wraca do 73928 B (zaplanowanych 20 nie było) |
 | D15 | wolny stos dekodera 6412 B |
 | D16 | bez cache najwyżej 27 % (48 kHz stereo), najdłuższa ramka 8,5 ms |
 | D17 | OK: błąd `f_read` (`FIL.err`) i DMA (`i2sBuffer.aborted`) → log, I2S w high-Z; led3 nieoglądana |
@@ -462,7 +462,7 @@ Zostało z użytkownikiem: część E i F.
 | N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | **poprawione 2026-12-29**: `radioMenuAudioSd_ReturnInit()` wysyła BT OFF zamiast pytania o stan. Na radiu: BT włączony na siłę → SD milczy, po utracie łącza tylko w STM32 SD samo gra; w trakcie grania OFF nic nie przerywa |
 | N7 | Dwa znaczniki ID3 pod rząd, drugi z dużą okładką → plik pominięty | **poprawione 2026-12-29** (`skipId3Tag()` w pętli); na radiu znaczniki wstrzyknięte debuggerem (40 010 B i 110 B) ominięte co do bajtu, plik gra |
 | N9 | Karta wyjęta i włożona szybciej, niż skończył się zapas w `fileBuffer` (ok. 1 s, przy 64 kbit/s do 4 s) → odtwarzacz uznawał plik za zły i grał następny numer, może z innej karty | **poprawione 2026-12-29** (`fatfsMedia::isMediaChanged()` po każdym pliku); na radiu po takiej wymianie gra pierwszy plik |
-| N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | **poprawione 2026-12-29** (`decodeFile()`: druga taka ramka z rzędu → `prepareI2s()`). Na radiu dane pliku podmienione debuggerem w trakcie grania: 44,1 → 48 i 48 → 44,1 kHz, potem FF, FR i pauza działają; przed poprawką granie stawało |
+| N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | **poprawione 2026-12-29** (`decodeFile()`: druga taka ramka z rzędu → `prepareI2s()`). Na radiu dane pliku podmienione debuggerem w trakcie grania: 44,1 → 48 i 48 → 44,1 kHz, potem FF, FR, pauza i wznowienie po przejściu przez wszystkie źródła działają; przed poprawką granie stawało |
 
 **Trzeci przegląd (po poprawkach, 2026-12-29), wyścigi:** zakleszczeń ani drogi do nadawania STM32 i ESP32 naraz nie znaleziono. Poprawione i sprawdzone na radiu: wyjście z SD w trakcie skoku FF / FR, wznawiania albo cofania do poprzedniego katalogu nie gubi miejsca. Wznowienie na samym końcu utworu: patrz L1. Po BT OFF SD pyta dodatkowo o stan pinów; na radiu bez wcześniejszego potwierdzenia i ze zgubioną odpowiedzią na OFF gra po odpowiedzi na drugie pytanie, a gdy zginą wszystkie – cisza do następnego `ReturnInit` (np. wejście i wyjście z korektora). SD-1 (karta traci styk tuż przed końcem inicjalizacji → `HAL_SD_Init()` czekał 50 min, klawisze nie działały): **poprawione** własną `BSP_SD_Init()` w `sd_diskio.c`. Wymuszone na radiu debuggerem: przed poprawką stoi w tej pętli i nie reaguje na klawisz, po niej karta wraca po ok. 2 s.
 
