@@ -22,3 +22,13 @@
 - **Przyczyna:** zegar I2S jest ustawiany raz, z pierwszej ramki pliku.
 - **Dlaczego nie poprawione:** bardzo rzadkie pliki (np. sklejone z dwóch nagrań); decyzja użytkownika 2026-12-29.
 - **Możliwe rozwiązanie:** przy zmianie zawołać `prepareI2s()` z nową częstotliwością (krótka cisza w miejscu zmiany).
+
+---
+
+## MP3-2: zły licznik czasu po wielu FF w pliku VBR z dużą okładką
+
+- **Objaw:** po wielu FF, a potem FR do początku licznik czasu pokazuje za dużo, a przy kolejnych FR może być krótka cisza. Utwór gra dalej od początku.
+- **Gdzie:** STM32 `audioFilesPlayer::seekFile()` (`device_audioFilesPlayer.cpp`), warunek `isFileStart`.
+- **Przyczyna:** w VBR skok jest liczony ze średniego bitrate, więc czas rozjeżdża się z miejscem w pliku i skok może trafić w okładkę (znacznik ID3). Znalezione w próbie na PC, nie na radiu.
+- **Dlaczego nie poprawione:** mały skutek, wymaga nowego pola z początkiem dźwięku.
+- **Możliwe rozwiązanie:** zapamiętać `filePosition` po `skipId3Tag()` i nie skakać przed nie.

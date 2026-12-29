@@ -699,6 +699,7 @@ FRESULT audioFilesPlayer::selectFile(void) {
 void audioFilesPlayer::changeFile(playerCommand_t command) {
 	audioFilesMedia::nowPlaying_t &now = this->pMedia->nowPlaying;
 	if ((command == COMMAND_PREVIOUS_FILE) && (now.playedSamples > RESTART_FILE_AFTER_S * now.sampleRate)) {
+		this->fileData = fileData_t();	//wyjście z menu przed startem pliku: po powrocie też od początku
 		return;	//ten sam plik od początku
 	}
 	if (this->pMedia->audioPlayRandom && ((command == COMMAND_NEXT_FILE) || (command == COMMAND_PREVIOUS_FILE))) {	//uszkodzony plik: niżej, po kolei - na pewno trafi na dobry
@@ -1263,7 +1264,8 @@ bool audioFilesPlayer::resumeFile(uint64_t *pFileSize) {
 	const uint64_t offset = resume.fileOffset;
 	const uint32_t playedSamples = resume.playedSamples;
 	const bool isSameFile = (strcmp(resume.filePath, now.filePath) == 0) && (resume.fileSize == *pFileSize)
-			&& ((offset + FILE_BUFFER_RESERVE) < *pFileSize);	//sam koniec utworu: może nie być już całej ramki - od początku
+			&& ((offset + FILE_BUFFER_RESERVE) < *pFileSize)	//sam koniec utworu: może nie być już całej ramki - od początku
+			&& (offset > this->fileData.filePosition);	//filePosition = początek dźwięku; wcześniej jest znacznik ID3 (okładka) - nie czytać go
 	if (isSameFile) {
 		if (!this->startFileReading(now.filePath, offset, pFileSize)) {
 			return false;	//punkt zostaje - wyjście z menu go nie zgubi
@@ -1473,6 +1475,9 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 	}
 	if (this->workingVariables.stopRequest) {
 		return PLAY_STOPPED;
+	}
+	if ((now.frameCount == 0) && (now.playedSamples > 0)) {	//wznowienie za ostatnią ramką (np. duży znacznik na końcu): utwór się skończył, plik jest dobry
+		return PLAY_FILE_END;
 	}
 	if (now.frameCount == 0) {
 		if (this->workingVariables.fileReadResult == FR_OK) {	//błąd odczytu loguje playFile()

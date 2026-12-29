@@ -466,6 +466,12 @@ Zostało z użytkownikiem: część E i F.
 
 **Trzeci przegląd (po poprawkach, 2026-12-29), wyścigi:** zakleszczeń ani drogi do nadawania STM32 i ESP32 naraz nie znaleziono. Poprawione i sprawdzone na radiu: wyjście z SD w trakcie skoku FF / FR, wznawiania albo cofania do poprzedniego katalogu nie gubi miejsca. Poprawione, bez wymuszania na radiu: wznowienie na samym końcu utworu gra od początku; po BT OFF SD pyta dodatkowo o stan pinów. SD-1 (karta traci styk tuż przed końcem inicjalizacji → `HAL_SD_Init()` czekał 50 min, klawisze nie działały): **poprawione** własną `BSP_SD_Init()` w `sd_diskio.c`. Wymuszone na radiu debuggerem: przed poprawką stoi w tej pętli i nie reaguje na klawisz, po niej karta wraca po ok. 2 s.
 
+**Trzeci przegląd, logika i pamięć (próby agenta na PC):** wycieków nie znaleziono. Poprawione, każdy przypadek wymuszony na radiu przed i po poprawce:
+- L1: wznowienie w miejscu bez żadnej ramki (duży znacznik na końcu pliku) przy karcie z jednym dobrym plikiem zatrzymywało granie; teraz gra następny plik.
+- L2: wznowienie od bajtu 0 czytało całą okładkę ID3 jako dźwięk; teraz zwykły start pliku.
+- L3: BUT2 „od początku” i zaraz wyjście z SD: po powrocie grało od środka; teraz od początku.
+- Zostaje MP3-2 w `KONTEKST_ZNANE_BUGI.md`.
+
 **Powtórka testów po poprawkach (2026-12-29; klawisze wkładane debuggerem do kolejki menu, karta „wyjmowana” zmianą RCA w RAM):** wszystkie klawisze SD (BUT2 / BUT3 / BUT4 krótko i długo, losowo, VOL przez 7 źródeł, EQU i powrót); 29 z 29 dobrych plików po kolei; FF do następnego pliku, FR do początku; po 10 skokach dane całe do końca pliku; 281 szybkich poleceń; złe pliki w obie strony; błąd `f_read` i DMA → high-Z; wyjęcie karty w graniu, pauzie, przewijaniu i losowo. Sterta stała 73928 B.
 - Gdy log z COM5 się urywa, a STM32 się resetuje: 2026-12-29 raz zniknął z Windowsa port COM5 (ST-LINK) i mniej więcej w tej samej chwili STM32 się zresetował. Podejrzenie: kabel / port USB albo zasilanie; **przyczyna niepotwierdzona**, bo flagi w `RCC_RSR` (0x58024530) nie były wcześniej kasowane. Przy powtórce: odczytać `RCC_RSR` przed kolejnym resetem.
 
