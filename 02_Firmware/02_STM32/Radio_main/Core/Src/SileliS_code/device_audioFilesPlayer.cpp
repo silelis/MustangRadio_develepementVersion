@@ -395,12 +395,12 @@ uint8_t *audioFilesPlayer::waitForI2sFreeHalf(void) {
 bool audioFilesPlayer::startFileReading(const char *pPath, uint64_t offset, uint64_t *pFileSize) {
 	this->stopFileReading();
 	this->fileBuffer.reset();
-	this->fileData = fileData_t();
-	this->fileData.pData = &fileMemory[FILE_BUFFER_RESERVE];
 	this->workingVariables.fileReadResult = FR_OK;
 	if (this->workingVariables.stopRequest) {
 		return false;
 	}
+	this->fileData = fileData_t();	//po stopRequest: saveResumePoint() potrzebuje starego miejsca
+	this->fileData.pData = &fileMemory[FILE_BUFFER_RESERVE];
 	const size_t skipSize = offset % 512;	//czytać od początku sektora: DMA karty wymaga adresu wyrównanego do 4 B, a FatFs czyta wprost do fileBuffer
 	FRESULT result = this->pStorageDevice->openFile(pPath, pFileSize);
 	if ((result == FR_OK) && (offset > 0)) {
@@ -763,9 +763,14 @@ void audioFilesPlayer::goToPreviousFile(void) {
 		return;
 	}
 	const uint16_t totalDirs = this->pStorageDevice->getData().audioFiles.totalAudioDirs;	//0 = karta właśnie wyjęta
+	const uint16_t oldDirIdx = now.dirIdx;
 	now.dirIdx = (now.dirIdx > 0) ? (now.dirIdx - 1) : ((totalDirs > 0) ? (totalDirs - 1) : 0);
 	uint16_t filesInDir = 0;
 	(void) this->pStorageDevice->countFilesInDir(now.dirIdx, &filesInDir);
+	if (this->workingVariables.stopRequest) {	//wyjście z menu przerwało liczenie - po powrocie ten sam plik
+		now.dirIdx = oldDirIdx;
+		return;
+	}
 	now.fileIdx = (filesInDir > 0) ? (filesInDir - 1) : 0;
 }
 
@@ -1207,6 +1212,7 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 	uint64_t fileSize = 0;
 	playResult_t result = PLAY_FILE_FAILED;
 	this->pMedia->nowPlaying.playedSamples = 0;
+	this->fileData = fileData_t();	//nowy plik - bez miejsca z poprzedniego
 	if (this->startFileReading(pPath, 0, &fileSize) && this->skipId3Tag(pPath) && this->loadFileData(FILE_BUFFER_RESERVE)) {
 		this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::detectFormat(this->fileData.pData, this->fileData.size);
 		//Dekoder i pPcm: zwykły RAM, Z CACHE (po włączeniu D-Cache) - używa ich tylko procesor, DMA ich nie dotyka. Do bufora DMA próbki kopiuje writeStereoToI2s().
@@ -1256,15 +1262,18 @@ bool audioFilesPlayer::resumeFile(uint64_t *pFileSize) {
 	}
 	const uint64_t offset = resume.fileOffset;
 	const uint32_t playedSamples = resume.playedSamples;
-	const bool isSameFile = (strcmp(resume.filePath, now.filePath) == 0) && (resume.fileSize == *pFileSize) && (offset < *pFileSize);
+	const bool isSameFile = (strcmp(resume.filePath, now.filePath) == 0) && (resume.fileSize == *pFileSize)
+			&& ((offset + FILE_BUFFER_RESERVE) < *pFileSize);	//sam koniec utworu: może nie być już całej ramki - od początku
+	if (isSameFile) {
+		if (!this->startFileReading(now.filePath, offset, pFileSize)) {
+			return false;	//punkt zostaje - wyjście z menu go nie zgubi
+		}
+		now.playedSamples = playedSamples;
+	}
 	this->pStorageDevice->saveResumePoint(fatfsMedia::resumePoint_t());
 	if (!isSameFile) {
 		return true;
 	}
-	if (!this->startFileReading(now.filePath, offset, pFileSize)) {
-		return false;
-	}
-	now.playedSamples = playedSamples;
 	pPrintf->feedPrintf("%s resume from byte %lu: %s", TAG, (unsigned long) offset, now.filePath);
 	return true;
 }

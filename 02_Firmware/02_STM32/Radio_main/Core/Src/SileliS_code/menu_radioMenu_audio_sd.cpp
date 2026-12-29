@@ -56,7 +56,9 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 	pPrintf->feedPrintf("SD ReturnInit");
 	//BT Off (wspólna szyna I2S -> DAC): zwykle już wyłączony, ale Off z wyjścia z menu BT mógł zginąć przy łączu DOWN. ESP32 zawsze odsyła stan pinów, asynchronicznie w radioStruct.audioDevices.bluetooth.highZstateState;
 	//obiekt chwilowy - poza menu BT pEsp32BtControl nie istnieje. ReturnInit wykonuje się też po link UP, więc komenda zgubiona przy łączu DOWN jest ponawiana
-	esp32BtControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue()).setDeviceOnOff(BT_AUDIO_DEVICE_OFF);
+	esp32BtControl btControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue());
+	btControl.setDeviceOnOff(BT_AUDIO_DEVICE_OFF);
+	btControl.getAllStates();	//drugie potwierdzenie high-Z, gdyby pierwsza ramka zginęła
 	//I2S STM32 włącza sam odtwarzacz (audioDecodeTask), gdy ESP32 potwierdzi high-Z i karta ma pliki
 	if (pAudioFilesPlayer != nullptr) {
 		fatfsMedia::getDevice(fatfsMedia::MEDIA_SD)->wakePlayer();	//ReturnInit wykonuje się też po link UP - niech spróbuje od nowa

@@ -464,6 +464,11 @@ Zostało z użytkownikiem: część E i F.
 | N9 | Karta wyjęta i włożona szybciej, niż skończył się zapas w `fileBuffer` (ok. 1 s, przy 64 kbit/s do 4 s) → odtwarzacz uznawał plik za zły i grał następny numer, może z innej karty | **poprawione 2026-12-29** (`fatfsMedia::isMediaChanged()` po każdym pliku); na radiu po takiej wymianie gra pierwszy plik |
 | N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | zostaje (użytkownik 2026-12-29) – `KONTEKST_ZNANE_BUGI.md` MP3-1 |
 
+**Trzeci przegląd (po poprawkach, 2026-12-29), wyścigi:** zakleszczeń ani drogi do nadawania STM32 i ESP32 naraz nie znaleziono. Poprawione i sprawdzone na radiu: wyjście z SD w trakcie skoku FF / FR, wznawiania albo cofania do poprzedniego katalogu nie gubi miejsca. Poprawione, bez wymuszania na radiu: wznowienie na samym końcu utworu gra od początku; po BT OFF SD pyta dodatkowo o stan pinów. Zostaje: SD-1 w `KONTEKST_ZNANE_BUGI.md`.
+
+**Powtórka testów po poprawkach (2026-12-29; klawisze wkładane debuggerem do kolejki menu, karta „wyjmowana” zmianą RCA w RAM):** wszystkie klawisze SD (BUT2 / BUT3 / BUT4 krótko i długo, losowo, VOL przez 7 źródeł, EQU i powrót); 29 z 29 dobrych plików po kolei; FF do następnego pliku, FR do początku; po 10 skokach dane całe do końca pliku; 281 szybkich poleceń; złe pliki w obie strony; błąd `f_read` i DMA → high-Z; wyjęcie karty w graniu, pauzie, przewijaniu i losowo. Sterta stała 73928 B.
+- Gdy log z COM5 się urywa, a STM32 się resetuje: 2026-12-29 z Windowsa znikał na chwilę cały ST-LINK (kabel / port USB), to nie błąd programu.
+
 **Pierwszy przegląd (dwóch agentów, tylko czytanie); drugi przegląd potwierdził punkty 1–5:**
 **Wycieki: nie znaleziono.** Sterta, taski, semafory, mutexy i pliki są zwalniane na każdej ścieżce, także przy błędach; po `delete` odtwarzacza żaden task ani przerwanie go nie używa. Do potwierdzenia pomiarem (9.10 D14).
 
