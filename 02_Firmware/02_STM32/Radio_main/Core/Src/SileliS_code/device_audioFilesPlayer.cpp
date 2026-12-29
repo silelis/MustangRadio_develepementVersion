@@ -604,16 +604,9 @@ void audioFilesPlayer::stopTasks(void) {
  * @param  NONE
  *
  * @return [bool] true - można wybrać plik; false - czekać, I2S w high-Z
- *
- * @note   Przy włączonym TEST_FILE_CRC32 zawsze false: test i odtwarzacz
- * 			nie mogą naraz używać otwartego pliku nośnika.
  *******************************************************************/
 bool audioFilesPlayer::isMediaReady(void) const {
-#ifdef TEST_FILE_CRC32
-	return false;	//TEST CRC32 (tylko Debug): plik otwiera teraz test
-#else
 	return this->pStorageDevice->getData().isAudioReady();
-#endif
 }
 
 /********************************************************************
@@ -908,6 +901,54 @@ bool audioFilesPlayer::playI2sHalf(bool isFileEnd) {
 	return true;
 }
 
+#ifdef TEST_FILE_CRC32
+/********************************************************************
+ * @brief  TEST CRC32 - USUNĄĆ po sprawdzeniu SD i USB: suma pliku
+ *
+ * PO CO: ta sama suma na komputerze = plik dociera do dekodera bez
+ * zgubionych i przekłamanych bajtów.
+ *
+ * PRZEBIEG: czyta cały plik tak samo jak granie (fileReadTask ->
+ * fileBuffer -> loadFileData()), liczy sumę i zamyka plik.
+ *
+ * KTO WOŁA: playFile(), przed graniem. Do końca liczenia jest cisza.
+ *
+ * @param  [pPath] [const char*] pełna ścieżka pliku
+ *
+ * @return NONE - log: CRC32 (jak zlib / 7-Zip), rozmiar, prędkość
+ * 			odczytu razem z liczeniem
+ *
+ * @note   Wyjście z menu i wyjęcie karty przerywają liczenie.
+ *******************************************************************/
+void audioFilesPlayer::logFileCrc32(const char *pPath) {
+	static const uint32_t crcTable[16] = { 0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
+			0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C, 0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C };
+	uint32_t crc = 0xFFFFFFFF;
+	uint64_t fileSize = 0;
+	uint64_t totalRead = 0;
+	const TickType_t startTick = xTaskGetTickCount();
+	if (!this->startFileReading(pPath, 0, &fileSize)) {
+		return;	//błąd otwarcia jest już w logu
+	}
+	while (this->loadFileData(1) && (this->fileData.size > 0)) {	//rozmiar 0 = koniec pliku
+		const size_t size = this->fileData.size;
+		for (size_t i = 0; i < size; i++) {
+			crc = crcTable[(crc ^ this->fileData.pData[i]) & 0x0F] ^ (crc >> 4);
+			crc = crcTable[(crc ^ (this->fileData.pData[i] >> 4)) & 0x0F] ^ (crc >> 4);
+		}
+		totalRead += size;
+		this->consumeFileData(size);
+	}
+	const uint32_t timeMs = (xTaskGetTickCount() - startTick) * portTICK_PERIOD_MS + 1;
+	if (totalRead == fileSize) {
+		pPrintf->feedPrintf("TEST CRC32: %08lX, %lu B, %lu kB/s, %s", (unsigned long) ~crc, (unsigned long) fileSize, (unsigned long) (fileSize / timeMs), pPath);
+	} else {
+		pPrintf->feedPrintf("TEST CRC32: ERROR %d, read %lu of %lu B, %s", (int) this->fileReadResult, (unsigned long) totalRead, (unsigned long) fileSize, pPath);
+	}
+	this->stopFileReading();
+}
+#endif
+
 /********************************************************************
  * @brief  Gra jeden plik od otwarcia do zamknięcia
  *
@@ -929,6 +970,9 @@ bool audioFilesPlayer::playI2sHalf(bool isFileEnd) {
 audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 	uint64_t fileSize = 0;
 	playResult_t result = PLAY_FILE_FAILED;
+#ifdef TEST_FILE_CRC32
+	this->logFileCrc32(pPath);	//TEST CRC32 - USUNĄĆ; plik zagra od początku niezależnie od wyniku
+#endif
 	if (this->startFileReading(pPath, 0, &fileSize) && this->skipId3Tag(pPath) && this->loadFileData(FILE_BUFFER_RESERVE)) {
 		this->pMedia->nowPlaying.format = this->detectFormat();
 		//Dekoder i pPcm: zwykły RAM, Z CACHE (po włączeniu D-Cache) - używa ich tylko procesor, DMA ich nie dotyka. Do bufora DMA próbki kopiuje writeStereoToI2s().

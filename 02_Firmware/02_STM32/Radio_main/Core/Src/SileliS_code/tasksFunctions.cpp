@@ -244,65 +244,6 @@ static void i2cLinkSupervisor(void *pNothing) {
 	}
 }
 
-#ifdef TEST_FILE_CRC32
-/********************************************************************
- * @brief  TEST CRC32 (tylko Debug): suma kontrolna wszystkich plików audio
- *
- * PO CO: ta sama suma na komputerze = odczyt z karty (SDMMC, DMA, FatFs,
- * getFilePath(), readFile()) nie gubi i nie przekłamuje bajtów.
- *
- * Log na plik: CRC32 (jak zlib / 7-Zip), rozmiar, prędkość odczytu.
- *
- * @param  [pMedia] [fatfsMedia*] przeskanowany nośnik
- *
- * @return NONE
- *
- * @note   Task mediaScanTask. Otwiera pliki przez openFile(), więc nie
- * 			może działać razem z odtwarzaczem (jeden plik naraz).
- *******************************************************************/
-static void testFilesCrc32(fatfsMedia *pMedia) {
-	static const uint32_t crcTable[16] = { 0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
-			0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C, 0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C };
-	alignas(4) static uint8_t crc32Buffer[4096];	//adres podzielny przez 4 - wymaga tego DMA karty. Zwykły RAM, żeby nie zajmować RAM_DMA: test wiarygodny TYLKO przy wyłączonym D-Cache
-	static char path[256];
-	for (uint16_t dirIdx = 0; dirIdx < pMedia->getData().audioFiles.totalAudioDirs; dirIdx++) {
-		for (uint16_t fileIdx = 0;; fileIdx++) {
-			uint64_t fileSize = 0;
-			uint64_t totalRead = 0;
-			size_t bytesRead = 0;
-			uint32_t crc = 0xFFFFFFFF;
-			FRESULT result = pMedia->getFilePath(dirIdx, fileIdx, path, sizeof(path));
-			if (result == FR_NO_FILE) {
-				break;	//koniec katalogu
-			}
-			if (result == FR_OK) {
-				result = pMedia->openFile(path, &fileSize);
-			}
-			const TickType_t startTick = xTaskGetTickCount();
-			while (result == FR_OK) {
-				result = pMedia->readFile(crc32Buffer, sizeof(crc32Buffer), &bytesRead);
-				for (size_t i = 0; i < bytesRead; i++) {
-					crc = crcTable[(crc ^ crc32Buffer[i]) & 0x0F] ^ (crc >> 4);
-					crc = crcTable[(crc ^ (crc32Buffer[i] >> 4)) & 0x0F] ^ (crc >> 4);
-				}
-				totalRead += bytesRead;
-				if (bytesRead < sizeof(crc32Buffer)) {
-					break;	//koniec pliku
-				}
-			}
-			const uint32_t timeMs = (xTaskGetTickCount() - startTick) * portTICK_PERIOD_MS + 1;
-			pMedia->closeFile();
-			if ((result != FR_OK) || (totalRead != fileSize)) {
-				pPrintf->feedPrintf("TEST CRC32: ERROR %d, read %lu of %lu B, %s", (int) result, (unsigned long) totalRead, (unsigned long) fileSize, path);
-				return;
-			}
-			pPrintf->feedPrintf("TEST CRC32: %08lX, %lu B, %lu kB/s, %s", (unsigned long) ~crc, (unsigned long) fileSize, (unsigned long) (fileSize / timeMs), path);
-		}
-	}
-	pPrintf->feedPrintf("TEST CRC32: end");
-}
-#endif
-
 /********************************************************************
  * @brief  Task montowania i skanu JEDNEGO nośnika ("usbScan" / "sdScan")
  *
@@ -341,11 +282,6 @@ static void mediaScanTask(void *pMediaObject) {
 					(pMedia->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
 							: radioDeviceEnumToName::RADIO_DEVICE_SD));	//każda zmiana stanu; kolor wybiera xxx_Led3Refresh()
 		}
-#ifdef TEST_FILE_CRC32
-		if (pMedia->getState() == fatfsMedia::MEDIA_STATE_SCANNED) {	//TEST CRC32 (tylko Debug)
-			testFilesCrc32(pMedia);
-		}
-#endif
 	}
 }
 

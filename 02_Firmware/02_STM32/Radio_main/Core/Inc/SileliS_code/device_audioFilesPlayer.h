@@ -16,7 +16,7 @@
 //todo: tylko do developmentu. W Release nie ma tego nigdy (brak symbolu DEBUG).
 #ifdef DEBUG
 #define AUDIO_DECODE_TIME_MEASURE	//pomiar czasu dekodowania (log na końcu pliku); zakomentować po sprawdzeniu wszystkich kodeków
-#define TEST_FILE_CRC32				//test odczytu karty: po skanie log sumy kontrolnej każdego pliku. WŁĄCZONY = ODTWARZACZ NIE GRA; zakomentować po porównaniu sum z komputerem
+#define TEST_FILE_CRC32				//test odczytu: log sumy kontrolnej pliku przed jego graniem. USUNĄĆ razem z kodem po sprawdzeniu SD i USB
 #endif
 
 //Odtwarzacz plików audio z USB / SD (KONTEKST_MP3.md 9.2 B). Obiekt istnieje tylko w menu USB / SD (Init -> DestroyInit);
@@ -95,6 +95,9 @@ private:
 	bool isMediaReady(void) const;	//karta włożona, przeskanowana i ma pliki audio
 	FRESULT selectFile(void);		//który plik gra teraz -> filePath
 	playResult_t playFile(const char *pPath);	//cały plik: otwarcie, granie, zamknięcie
+#ifdef TEST_FILE_CRC32
+	void logFileCrc32(const char *pPath);	//TEST CRC32 - USUNĄĆ po sprawdzeniu SD i USB
+#endif
 	playResult_t decodeFile(audioFilesPlayerDecoder *pDecoder, int16_t *pPcm);	//pętla: ramka -> I2S
 	bool loadFileData(size_t minSize);		//co najmniej minSize ciągłych bajtów w fileData
 	void consumeFileData(size_t size);		//zużyte bajty
