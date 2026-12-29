@@ -447,7 +447,21 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 | D16 | bez cache najwyżej 27 % (48 kHz stereo), najdłuższa ramka 8,5 ms |
 | D17 | OK: błąd `f_read` (`FIL.err`) i DMA (`i2sBuffer.aborted`) → log, I2S w high-Z; led3 nieoglądana |
 
-Zostało z użytkownikiem: część E i F.
+**Testy ręczne z użytkownikiem, 2026-12-29 wieczorem** (wersja `dbcef726`, prawdziwa karta i fizyczne klawisze, każdy wynik porównany z logiem):
+- OK – klawisze SD: BUT2, BUT3, BUT4 krótko i długo; BUT4 długo w pauzie przewija i kończy pauzę (tak jest napisane).
+- OK – led3 miga w trybie losowym.
+- OK – wznowienie po przejściu przez wszystkie źródła: ten sam utwór od tego samego miejsca.
+- OK – wyjęcie karty: w trakcie grania 2 razy, w pauzie, gdy gra inne źródło, w trakcie przewijania. Cisza, I2S w high-Z; po włożeniu na SD gra sam pierwszy plik (ok. 0,2 s od wykrycia).
+
+**ZOSTAŁO – od tego zacząć (użytkownik: jutro, 2026-12-30):**
+1. Korektor na fizycznych klawiszach: BUT2 / BUT3 / BUT4 nic nie robią, po wyjściu (czas, długie EQU) znowu działają. Nie kręcić VOL: `assert`.
+2. Inna karta; karta bez muzyki (led3 czerwony / zielony na zmianę).
+3. 10 min słuchania: trzaski w utworze, przy zmianie pliku, pauzie i przewijaniu; czy skok 3 s jest wygodny.
+4. Telefon na BT: led3, klawisze, korektor nie steruje telefonem, SD ↔ BT 3 razy.
+5. Karta w PC: katalog „Święta” z plikiem `.mp3` (polskie znaki w nazwie katalogu), potem w radiu.
+6. Pozostałe punkty części E: wyjęcie w trakcie skanu, SD ↔ BT i power off w środku utworu, reszta stanów led3.
+
+Potem domknięcie MP3: I-Cache → D-Cache (9.8), powtórka D2, D3, D13, D16. Test D2 (CRC32) wymaga odtworzenia kodu z historii git albo porównania danych debuggerem.
 
 ### 9.11 Przegląd kodu odtwarzacza (2026-12-29) – błędy i stan poprawek
 **Nowe błędy z drugiego przeglądu i z testów na radiu (2026-12-29):**
