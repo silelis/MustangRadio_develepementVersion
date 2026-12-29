@@ -116,8 +116,12 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
     - po części bez STOP HAL zgłasza `READY`, ale szyna jest nadal zajęta: mutex trzymać od pierwszej do ostatniej części, a przy błędzie w środku zawsze zakończyć STOP-em;
     - NACK: ponawiać całą sekwencję, nie samą część.
   - **Szyna jest wspólna z ESP32:** sekwencja blokuje ramki ESP32, a on czeka na odczyt najwyżej 500 ms (`ESP32_I2C_TX_TIMEOUT_MS`). Długość jednej sekwencji dobrać z dużym zapasem. Sekwencja sama nie przyspiesza szyny: duże obrazy skróci 400 kHz albo SPI flash (następny punkt).
-  - **Ramki ESP32 ↔ STM32 (na końcu, zmiana po obu stronach):** dziś stałe 32 B. Po zmianie: część 1 = nagłówek z długością, część 2 = reszta. Zysk mały, a ryzyko największe, więc przed zmianą sprawdzić:
-    - ESP32 (slave) musi wyczyścić z FIFO bajty, których STM32 nie odczytał, inaczej następna ramka się przesunie; liczenie końca wysyłki w ESP32 zakłada dziś pełne 32 B;
+  - **Ramki ESP32 → STM32 (na końcu, zmiana po obu stronach):** dziś odczyt zawsze 32 B (ramka + zera), celowo – opis przy `I2C_FRAME_LEN_ESP32_TO_STM32` w `comunicationProtocol.h`. Zapis STM32 → ESP32 ma już zmienną długość, tam nic się nie zmienia.
+    - STM32: część 1 = 3 B nagłówka (`i2cFrame_commonHeader`), część 2 = `dataSize` − 3 B;
+    - ESP32 (`i2c_engine_slave.cpp`, `i2cSlaveTransmit()`): `i2c_slave_transmit()` z prawdziwą długością ramki zamiast `sizeof(txFrame)`. Koniec odczytu poznaje po `tx_fifo_cnt == 0`, więc przy odczytaniu dokładnie całej ramki wykrywanie działa bez zmian;
+    - zysk: krótsze zajęcie szyny (32 B ≈ 3 ms przy 100 kHz, ramka 8 B ≈ 1 ms), ważne głównie, gdy Si4689 ładuje obraz.
+    Zysk mały, a ryzyko największe, więc przed zmianą sprawdzić:
+    - przerwany odczyt zostawia bajty w TX FIFO ESP32 i następna ramka się przesunie: musi zadziałać istniejące czyszczenie po timeoucie (`i2c_ll_txfifo_rst()`);
     - zła długość w nagłówku (zakłócenia, np. 255) nie może trafić do części 2: najpierw kontrola zakresu, potem zakończenie transmisji STOP-em;
     - testy: serie ramek w obie strony, BT z telefonem, power off, wielogodzinna praca.
   - Krótkie urządzenia o stałej długości (np. TDA741x): jedna część z `I2C_FIRST_AND_LAST_FRAME`, czyli zwykła transmisja przez te same metody.
