@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – odtwarzacz plików audio (MP3 / AAC / MP4 / WAV / WMA / FLAC …) – „jukebox”
 
-> Utworzony 2026-12-13, uporządkowany 2026-12-29 (rzeczy wdrożone – w kodzie i historii git; poradnik Rockbox / Helix: commit `b8501282`). Stan: **karta SD (wykrywanie, montowanie, skan) i I2S z przełączaniem high-Z działają na sprzęcie; granie MP3 z SD działa na radiu (testy 2026-12-29: 9.10), fizyczne klawisze i wyjmowanie karty jeszcze niesprawdzone; błędy w trakcie poprawiania: 9.11; granie z USB po SD**. Zacząć od 9.0; **testy automatyczne na sprzęcie: 9.10**; dekodery 9.5; testy nośnika 9.9.
+> Utworzony 2026-12-13, uporządkowany 2026-12-29 (rzeczy wdrożone i opisy poprawionych błędów: kod i historia gita, pełny opis poprawek: commit `85025cd2`; poradnik Rockbox / Helix: commit `b8501282`). Stan: **MP3 z karty SD gra na radiu**, testy automatyczne i godzina grania zaliczone; zostało kilka testów ręcznych, potem I-Cache i D-Cache. **Zacząć od 9.0**; wyniki testów 9.10; dekodery 9.5; testy nośnika 9.9.
 > Zasady pracy jak w `KONTEKST_I2C.md`, sekcja 0 (małe kroki, diff → akceptacja → zmiana, test na sprzęcie).
 
 ## 1. Cel
@@ -23,32 +23,23 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
-#### PLAN DZIAŁAŃ W DOMU (użytkownik 2026-12-29) – od tego zacząć
-1. **Przed testami:** `git pull` na `praca_nad_usb`; kompilacja Debug.
-2. **Karta SD w PC – raz, od razu dla MP3 i przyszłych kodeków:** kopia zawartości na dysk, sprawdzenie, co już jest w `Formaty/`, dogranie `Testy/` dla MP3 (9.10 B) i `Testy/<format>/` dla następnych kodeków (9.12 C), lista CRC32. Plików użytkownika nie kasować. Skan liczy dziś tylko `.mp3`, więc pliki innych formatów nie przeszkadzają. Zestawy specjalne (bez audio, same uszkodzone, tysiące plików) – później, osobno.
-3. **Użytkownik wkłada kartę do radia** i podłącza ST-LINK, COM, głośniki, mikrofon.
-4. **Równolegle, bez czekania na siebie:**
-   - Claude: testy radia D1–D17 (9.10);
-   - agenci, bez dotykania radia, portów i repo: próby kodeków na PC (9.12 G) oraz szukanie błędów i wycieków tylko w kodzie zmienionym od przeglądu 2026-12-29 (9.11 – całość była już sprawdzona).
-5. **Poprawki** z testów i od agentów zebrać razem: jedna poprawka = diff → akceptacja → kompilacja → powtórka testu, którego dotyczy. W trakcie serii testów kodu nie zmieniać, żeby wyniki dotyczyły jednej wersji.
-6. **Z użytkownikiem:** 9.10 E (klawisze, wyjmowanie karty), na końcu F (słuch).
-7. **Domknięcie MP3:** wznowienie SD → BT → SD razem z 9.11 pkt 2, przegląd led3, I-Cache / D-Cache, powtórka D2, D3, D13.
-8. **Dopiero potem kodeki** wg 9.12, jeden naraz, zaczynając od WAV.
+#### Kolejność prac (użytkownik 2026-12-29)
+1. **Dokończyć testy ręczne** na obecnej wersji: lista „ZOSTAŁO” w 9.10.
+2. **I-Cache**, test i pomiar, commit; potem **D-Cache**, test i pomiar, commit – 9.8. Nigdy oba naraz.
+3. Przegląd led3 (9.2 B „DO ZROBIENIA”).
+4. Wspólne menu SD / USB i granie z USB (gdy będzie przewód).
+5. Następne kodeki, jeden naraz, od WAV – 9.12.
 
-#### Stan i kolejność prac (decyzja użytkownika 2026-12-23)
-- **Klawisze SD: wszystkie w kodzie.** Następne: testy na sprzęcie wg 9.10 (w domu: debugger, porty COM, głośniki, mikrofon), przegląd led3, wznowienie SD → BT → SD.
+Osobny wątek: zapis punktu wznowienia do NVS przy power off (9.2 A).
+
+#### Zasady i przypomnienia
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
 - **Kod odtwarzacza piszemy dalej na karcie SD** (radio startuje na SD: `switchToAudioDevice(6, true)`).
 - **PRZYPOMNIEĆ UŻYTKOWNIKOWI, GDY ODTWARZACZ NIE GRA: sprawdzić, czy I2S STM32 jest fizycznie podłączone** (PA5 / PA4 / PA7 → złącze I2S3 płytki TDA741x, rezystory R16–R18; sekcja 2).
 - **Po każdym generowaniu z CubeMX, przed wgraniem:** sprawdzić, że w `main()` nie ma wywołania `MX_I2S1_Init()` („Do Not Generate Function Call”) – woła je tylko `audioFilesPlayer::i2sOn()`; w `FATFS/Target/ffconf.h` jest `_CODE_PAGE 852`.
 
-#### Odtwarzacz MP3 – postęp (2026-12-29; gra na radiu, wyniki testów w 9.10)
+#### Odtwarzacz MP3 – postęp (gra na radiu)
 - **W kodzie:** wybór i odczyt pliku, `CircularBuffer`, `minimp3`, zegar 44,1 / 48 kHz, DMA I2S z obsługą błędu, taski `fileReadTask` / `audioDecodeTask`, granie po kolei, obsługa wyjęcia karty, bufory DMA (także USB) w `RAM_DMA` (56 z 64 KB), opis formatów z dozwolonymi operacjami, kolory led3. Opis przebiegu: konstruktor `audioFilesPlayer`. Co gra teraz: `radioStruct.audioDevices.mp3Player.nowPlaying`.
-- **Kolejność dalej:**
-  1. testy 9.10 i poprawki → I-Cache → D-Cache (włącza użytkownik w CubeMX);
-  2. przegląd led3 i wznowienie SD → BT → SD (można pisać bez radia);
-  3. analiza wyścigów i wycieków pamięci: przegląd kodu zrobiony 2026-12-29, wyniki i poprawki do zrobienia w 9.11; pomiar wolnej sterty w 9.10;
-  4. wspólne menu SD / USB i granie z USB; dopiero potem następne kodeki. Przebieg pracy nad kodekami: 9.12.
 - **Menu USB (użytkownik 2026-12-29):** `menu_radioMenu_audio_usb.cpp` NIE rozwijać. Po dokończeniu `menu_radioMenu_audio_sd.cpp` zrobić jeden wspólny plik `menu_radioMenu_audio_sd_usb.h/.cpp`, z warunkowym wyborem danych zależnie od nośnika (kolor led1, `pStorage[]`, enum, tekst logów). Wejście do USB zeruje dziś `isPlayError` i `audioPlayRandom` w `radioMenuAudioUsb_Init()` – przejmie to konstruktor odtwarzacza.
 - **Formaty tylko w dekoderze (użytkownik 2026-12-29):** `audioFilesPlayer` nie zna formatów. Nowy kodek zmienia tylko `device_audioFilesPlayer_decoderSwitch.h/.cpp` (biblioteka, `extension[]`, `audioFormat_t`, `getFormatInfo()`, `detectFormat()`, `createDecoder()`) i dodaje własne `device_audioFilesPlayer_<kodek>.h/.cpp`. Klasa bazowa: `audioFilesPlayerDecoderSwitch`. Wyjątek: formaty nieczytane po kolei (M4A – tabele na końcu pliku, MOD / SID – cały plik w RAM) wymagają rozszerzenia wspólnego interfejsu.
 - **Dozwolone operacje formatu:** pola `canPause`, `canSeekForward`, `canSeekBackward` w tabeli `getFormatInfo()`; klawisz niedozwolonej operacji nic nie robi (log). Przy każdym nowym kodeku sprawdzić w źródle biblioteki, co umie (SID, Speex: raczej bez przewijania).
@@ -61,13 +52,12 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 #### Testy HW do zrobienia z użytkownikiem (przypomnieć na początku sesji)
 
-0. **Granie MP3, klawisze, CRC32, 44,1 / 48 kHz, mono, obciążenie dekodera, stos, wyjście z SD, led3, karta: plan 9.10.**
+0. **Odtwarzacz SD, telefon BT, korektor: lista „ZOSTAŁO” w 9.10.**
 1. **Nieudany Init** (zasada: `KONTEKST_I2C.md` sekcja 0 pkt 20): wymusić debuggerem brak pamięci (`pAudioFilesPlayer` / `pEsp32BtControl` = `nullptr` po `new`). Debug: log i zatrzymanie na `assert`. Release – dopiero po dodaniu `NDEBUG`: led3 czerwona, radio zostaje w menu, pozostałe klawisze i przejście do następnego źródła działają, bez HardFault.
 2. **Pendrive – ODŁOŻONE do etapu odtwarzania z USB** (brak przewodu): `USB: inserted` → `mounted` → `scanned`, wyjęcie → `no media`, ponowne włożenie kilka razy, wyjęcie w trakcie skanu, oba nośniki naraz, zapas stosu `usbScan`, led3; nie działa → 9.7.
-3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu.
-4. **Fizyczne klawisze** VOL / EQU (krótkie, długie EQ).
-5. **SDIO bez zewnętrznych rezystorów podciągających – DOPIERO, gdy MP3 z karty SD już gra** (użytkownik 2026-12-25, przypomnieć wtedy): wylutować fizyczne rezystory podciągające z linii SDIO (R25–R29, R31 – 9.7) i sprawdzić, czy karta nadal działa: detekcja, montowanie, skan, odtwarzanie, wyjęcie / ponowne włożenie. Wewnętrzne podciąganie STM32 jest już włączone na CMD i D0–D3 (`sdmmc.c`, `GPIO_PULLUP`), CLK bez podciągania. Gdy nie działa – wlutować z powrotem na CMD / D0–D3.
-6. **`ReturnInit` po zawieszeniu STM32 i powrocie keep-alive** (użytkownik 2026-12-26) – najpóźniej, gdy MP3 już gra; można sprawdzić wcześniej na BT. Zatrzymać STM32 debuggerem na ponad 5 s i wznowić (`resume`, bez resetu).
+3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu (razem z 9.10 „ZOSTAŁO” pkt 4).
+4. **SDIO bez zewnętrznych rezystorów podciągających – MP3 z SD już gra, więc można robić; PRZYPOMNIEĆ użytkownikowi** (2026-12-25): wylutować fizyczne rezystory podciągające z linii SDIO (R25–R29, R31 – 9.7) i sprawdzić, czy karta nadal działa: detekcja, montowanie, skan, odtwarzanie, wyjęcie / ponowne włożenie. Wewnętrzne podciąganie STM32 jest już włączone na CMD i D0–D3 (`sdmmc.c`, `GPIO_PULLUP`), CLK bez podciągania. Gdy nie działa – wlutować z powrotem na CMD / D0–D3.
+5. **`ReturnInit` po zawieszeniu STM32 i powrocie keep-alive** (użytkownik 2026-12-26) – najpóźniej, gdy MP3 już gra; można sprawdzić wcześniej na BT. Zatrzymać STM32 debuggerem na ponad 5 s i wznowić (`resume`, bez resetu).
    - **Log ESP32:** `no KEEPALIVE from STM32` → DOWN, po wznowieniu `KEEPALIVE in link DOWN - no ACK, waiting for SYNC`. **Log STM32:** `KEEPALIVE_ACK missing (n/5)` → DOWN → SYNC → UP → `ESP32 link UP - ReturnInit of current device.` (~6 s od wznowienia).
    - **BT:** ESP32 przy DOWN wyłącza BT i ustawia I2S w high-Z; po UP `ReturnInit` ma włączyć BT ponownie: led3 wg stanu, telefon łączy się i gra, klawisze działają.
    - **SD (MP3):** diody i klawisze odtworzone, odtwarzacz gra dalej albo daje się wznowić; `ReturnInit` nie tworzy drugiego `audioFilesPlayer`; ESP32 nadal trzyma I2S w high-Z.
@@ -108,7 +98,7 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 | `Formaty/MIDI/` | `bach_prelude1.mid`, `venture.mid` | typ 1; 3 i 9 ścieżek |
 | `Formaty/WMA/` | `sample1.wma`, `sample2.wma` | WMA Standard (v2), 44,1 kHz stereo |
 
-- **Wynik skanu:** od 2026-12-29 lista rozszerzeń to tylko `mp3` → oczekiwane 5 plików w 3 katalogach (niesprawdzone na radiu); wcześniej `mp3`, `aac`, `wav`: 9 plików w 5 katalogach – potwierdzone w logu 2026-12-27. Każde nowe rozszerzenie w `audioFilesPlayerDecoderSwitch::extension` zwiększa te liczby.
+- **Wynik skanu 2026-12-29** (tylko rozszerzenie `mp3`, z katalogiem `Testy/`): 15 katalogów, 35 plików. Każde nowe rozszerzenie w `audioFilesPlayerDecoderSwitch::extension` zwiększa te liczby.
 - Pliki tylko do testów: licencje utworów niesprawdzone → nie dodawać do repo ani do produktu.
 
 #### Zasady menu / led3 potrzebne przy dalszych pracach
@@ -159,14 +149,14 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
   - Miejsce: istniejące `storageMedia::resume` w obiekcie nośnika (statyczny, przetrwa wyjście z menu; podgląd `radioStruct...pStorage[]`) – bez nowego pola w `radioMegaStruct`. Zerowanie przy wyjęciu jest w kodzie (`clearData()`).
   - Przed wznowieniem: plik istnieje i ma ten sam rozmiar; po power on także ten sam numer seryjny. Inaczej – od pierwszego pliku. Indeksy katalogu i pliku odszukać po ścieżce.
-  - Kolejność prac: powrót z innego źródła – zaraz po klawiszach, PRZED następnym kodekiem; NVS – osobny wątek.
+  - Powrót z innego źródła na SD: działa na radiu. NVS i USB: do zrobienia.
   - Zapis raz, na koniec grania na urządzeniu, nie na bieżąco (nie obciążać MCU). Czy to ten sam plik: numer karty + ścieżka + rozmiar, bez CRC32 i daty.
   - Wznowienie od MIEJSCA w utworze: przy zapisie odtwarzacz wpisuje `filePath` (katalog + nazwa), `fileOffset` (miejsce ramki, która GRA, nie `f_tell` – bufor pliku wyprzedza dźwięk nawet o ~2 s), `fileSize`. MP3/AAC: ponowna synchronizacja ramki, WAV: wyrównanie do bloku. `label` tylko do logów, nie do NVS.
   - Spójność pól `resume` (kilka tasków) – blokada, dodać razem z zapisem.
 
 **B. Odtwarzacz – część dynamiczna (`audioFilesPlayer`)**
 - Istnieje tylko w menu SD (docelowo też USB): powstaje w `Init`, znika w `DestroyInit`. Poza menu nic nie zostaje w pamięci; wyjątek: stałe bufory w `RAM_DMA`.
-- **Klawisze (w kodzie, niesprawdzone na radiu)** – bindowane w `ReturnInit`; BUT1 i BUT5 bez funkcji; szczegóły w komentarzach metod `audioFilesPlayer`:
+- **Klawisze (sprawdzone na radiu)** – bindowane w `ReturnInit`; BUT1 i BUT5 bez funkcji; szczegóły w komentarzach metod `audioFilesPlayer`:
 
 | Klawisz | Działanie | Metoda |
 |---|---|---|
@@ -190,11 +180,10 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
-- **I-Cache / D-Cache:** wyłączone (MPU włączone – region `RAM_DMA`); decyzja: włączamy, z obsługą wszystkich DMA → 9.8.
+- **I-Cache / D-Cache:** wyłączone; włączamy oba, po kolei, zaraz po testach ręcznych → 9.8.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `ENABLE_SCRATCH_BUFFER` (sekcja `enableScratchBuffer`) – IDMA SDMMC wymaga wyrównanych adresów, bufory FatFs nie muszą być wyrównane. USB ma to już w `usbh_diskio.c` (`scratch`).
-  - Przerwanie odczytu po wyjęciu karty – 9.11 pkt 1.
 
 ### 9.5 Formaty – życzenie użytkownika (2026-12-21): MP3, AAC, WAV + MP4/M4A, OGG, FLAC
 - **MP4 / M4A – to NIE tylko lekka zmiana w AAC:** MP4 to kontener. Audio AAC jest w środku jako surowe ramki (bez nagłówków ADTS), położenie ramek opisują tabele w atomie `moov` (`stsd` – parametry, `stsz` – rozmiary ramek, `stco`/`co64` – offsety bloków, `stts` – czas → przewijanie). `moov` bywa na KOŃCU pliku → potrzebny `f_lseek` i odczyt tabel (duże pliki – tabele czytać porcjami, nie całe do RAM).
@@ -227,7 +216,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 #### Plan dekoderów – tylko „swobodne” licencje (decyzja użytkownika 2026-12-26)
 **Bez Rockboxa (GPL) i Helixa (RPSL)** – część kodu ma być publikowana jako `.o`, a radio może być sprzedawane (freemium). Tabela formatów, licencje i analiza WMA: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`.
-1. **MP3 – `minimp3`** (CC0): w kodzie, niesprawdzone na radiu.
+1. **MP3 – `minimp3`** (CC0): gra na radiu.
 2. Potem: WAV (`dr_wav`) → FLAC (`dr_flac`) → OGG (`stb_vorbis` / Tremor) → AAC / M4A (FDK-AAC + `minimp4`; warunki licencji i patenty) → Opus. Reszta w miarę potrzeb.
 3. WMA na końcu: tylko LGPL (FFmpeg) albo wcale.
 
@@ -235,7 +224,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - **Przed BT On** sprawdzić, że `stm32I2sPinsState == STM32_I2S_PINS_HIGH_Z` (dodatkowa ochrona).
 - **Testy:** power off z włączonym I2S; reset samego STM32, gdy telefon naprawdę gra przez BT (2026-12-27 reset był przy włączonym BT, ale telefon był już rozłączony).
 
-**Zegar I2S – PLL2** (HSE 8 MHz, M = 1, P = 8). W CubeMX ustawione 48 kHz, sprawdzone na sprzęcie (zmierzone 1000,06 Hz dla tonu 1000 Hz); 44,1 kHz w kodzie (`i2sSetSampleRate()`), niesprawdzone na sprzęcie.
+**Zegar I2S – PLL2** (HSE 8 MHz, M = 1, P = 8). W CubeMX ustawione 48 kHz, sprawdzone na sprzęcie (zmierzone 1000,06 Hz dla tonu 1000 Hz); 44,1 kHz w kodzie (`i2sSetSampleRate()`), sprawdzone na radiu (9.10 D3).
 
 | Częstotliwości plików | N | FRACN | Zegar I2S1 |
 |---|---|---|---|
@@ -330,12 +319,24 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Clean / invalidate działa na liniach 32 B: bufor z cache musi mieć adres i rozmiar wyrównane do 32 B, inaczej invalidate niszczy sąsiednie zmienne. Dlatego nie robić tego na ramkach `pData` ze sterty.
 - `sd_diskio.c` przy `ENABLE_SD_DMA_CACHE_MAINTENANCE` wyrównuje tylko adres początku w dół – ten sam problem przy niewyrównanym buforze.
 
-**Kolejność (każdy krok: diff → akceptacja → test na sprzęcie):**
-1. I-Cache (bez ryzyka dla DMA) → test całego radia.
-2. D-Cache włączamy **dopiero, gdy wszystkie używane DMA są obsłużone** → test: I2C z ESP32 (BT, diody, silnik, wyłączanie), SD (skan, suma kontrolna pliku), granie; USB, gdy będzie przewód.
-3. Pomiar czasu dekodowania z cache i bez (log na końcu pliku, tylko Debug).
+**Po co, skoro nie ma QSPI:** kod idzie z wewnętrznego flasha z `FLASH_LATENCY_6` (6 dodatkowych taktów na odczyt przy 280 MHz), a pętle dekodera powtarzają się, więc w dużej części pójdą z cache. MP3 tego nie potrzebuje (najwyżej 27 %), zapas jest dla cięższych kodeków (Opus, HE-AAC, ew. WMA) i dla QSPI.
 
-CubeMX: Cortex_M7 → CPU ICache / DCache oraz region MPU ustawia użytkownik.
+**PLAN WŁĄCZENIA (użytkownik 2026-12-29: oba przed kodekami, najpierw I, potem D; nigdy oba naraz, bo nie byłoby wiadomo, który psuje):**
+1. Skończone testy ręczne (9.10 „ZOSTAŁO”). Punkt odniesienia bez cache: dekodowanie najwyżej 27 % (48 kHz stereo), najdłuższa ramka 8,5 ms.
+2. **I-Cache:** użytkownik w CubeMX (Cortex_M7 → CPU ICache) włącza i generuje kod. Claude: przejrzeć `git diff` po generowaniu (9.0 „Po każdym generowaniu z CubeMX”, `FLASH.ld`, `MPU_Config()`, sekcje USER CODE), kompilacja, wgranie.
+   - Test: start, klawisze, przejście przez wszystkie źródła, SD ↔ BT, wyjęcie karty, 15 min grania; D16. Commit i push.
+3. **Przed D-Cache, na kodzie po I-Cache:** jeszcze raz sprawdzić każdy bufor przekazywany do DMA (tabela wyżej, `grep DMA_NOCACHE`) i plik `.map`: wszystkie w `0x240F0000–0x240FFFFF`. Szczególnie `f_read()` do bufora podanego przez wywołującego: przy pełnych sektorach IDMA pisze wprost do niego. `MPU_Config()` ma się wykonać przed włączeniem D-Cache.
+4. **D-Cache:** użytkownik w CubeMX (CPU DCache). Claude: `git diff`, kompilacja, wgranie. `ENABLE_SD_DMA_CACHE_MAINTENANCE` zostaje wyłączone (bufory są poza cache).
+   - Test: I2C z ESP32 (BT, diody, silnik, power off), skan karty (15 katalogów, 35 plików), D2 (dane pliku = CRC z PC), D3, przewijanie, wyjęcie karty w graniu, pauzie i przewijaniu, wznowienie przez wszystkie źródła, D14, D16, na koniec D13 (1 h). Commit i push.
+   - Objawy błędu z cache: stare albo poszatkowane dane, szum, zła lista plików, błędne ramki I2C, często losowo. Wtedy wyłączyć tylko D-Cache i sprawdzić, czy objaw znika.
+   - Wstrzykiwanie przez debugger: najpierw sprawdzić na jednej zmiennej, że zapis z debuggera widzi program (przy D-Cache może trafić tylko do RAM), inaczej wyniki testów będą fałszywe.
+5. USB z D-Cache: dopiero, gdy będzie przewód (bufory USB już są w `RAM_DMA`, nietestowane).
+6. Wyniki wpisać tutaj i do 9.10 D16:
+
+| | bez cache | I-Cache | I + D-Cache |
+|---|---|---|---|
+| Dekodowanie MP3 48 kHz stereo, najwyżej | 27 % | – | – |
+| Najdłuższa ramka | 8,5 ms | – | – |
 
 ### 9.9 Testy obsługi nośnika dla KAŻDEGO formatu – po napisaniu dekoderów (użytkownik 2026-12-27)
 **Przebieg przy błędzie odczytu (także wyjęcie nośnika w czasie grania) – tak ma działać kod:**
@@ -362,8 +363,8 @@ CubeMX: Cortex_M7 → CPU ICache / DCache oraz region MPU ustawia użytkownik.
 - Błąd `f_read` bez wyjmowania karty sprawdzić także wstrzyknięciem przez debugger (bez kodu testowego).
 - Dźwięk sprawdzać mikrofonem i słuchem, high-Z w rejestrze `GPIOA MODER` (PA4 / PA5 / PA7 = `11`).
 
-### 9.10 PLAN TESTÓW AUTOMATYCZNYCH odtwarzacza SD (użytkownik 2026-12-29; NIEWYKONANE)
-Wykonuje Claude na komputerze **w domu**: ST-LINK na STM32, port COM z logiem (USART1, 115200), głośniki podłączone, mikrofon (kamera internetowa) przy PC. Na komputerze w pracy nie ma sprzętu. Użytkownik jest potrzebny do: przekładania karty, fizycznych klawiszy (E) i oceny słuchem (F, na końcu). Błąd: opisać tutaj, nie naprawiać bez zgody.
+### 9.10 TESTY odtwarzacza SD: plan i wyniki (automatyczne wykonane 2026-12-29, ręczne w trakcie)
+Wykonuje Claude na komputerze **w domu**: ST-LINK na STM32, port COM z logiem (USART1, 115200), głośniki podłączone, mikrofon (kamera internetowa) przy PC. Na komputerze w pracy nie ma sprzętu. Użytkownik jest potrzebny do: przekładania karty, fizycznych klawiszy (E) i oceny słuchem (F, na końcu). Plan zostaje, bo te same testy powtarza się po włączeniu cache (9.8) i dla każdego kodeka (9.12).
 
 **A. Przygotowanie**
 1. Sprawdzić: COM (log STM32, osobno ESP32), ST-LINK, mikrofon (`ffmpeg -list_devices true -f dshow -i dummy`), kompilacja Debug bez błędów. Wgranie programu do STM32 – zapytać przed pierwszym razem.
@@ -417,8 +418,8 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 **E. Z użytkownikiem (ręce)**
 - Fizyczne klawisze BUT2 / BUT3 / BUT4 krótko i długo (droga ESP32 → I2C → menu, powtarzanie co 750 ms), BUT1 i BUT5 nic nie robią.
 - Wyjmowanie karty wg tabeli 9.9, w tym w trakcie skanu, pauzy, przewijania i testu CRC32 (`TEST CRC32: ERROR`). Klawisz w trakcie CRC32 też daje `ERROR 0` – to nie błąd karty.
-- **Wyjęcie karty w trakcie testu CRC32 albo skanu i ponowne włożenie, 20 razy** (9.11 pkt 1). Gdy radio stanie: sprawdzić debuggerem, czy task `mediaDetect` stoi w `SD_SendSDStatus()` / `SD_FindSCR()`.
-- SD → BT → wymiana karty → SD: ma zagrać pierwszy plik nowej karty (9.11 pkt 2).
+- **Wyjęcie karty w trakcie skanu i ponowne włożenie, kilka razy** (błąd poprawiony, wymuszany dotąd debuggerem). Gdy radio stanie: sprawdzić debuggerem, czy task `mediaDetect` stoi w `SD_SendSDStatus()` / `SD_FindSCR()`.
+- SD → BT → wymiana karty → SD: ma zagrać pierwszy plik nowej karty.
 - SD → BT → SD oraz power off w środku utworu: piny I2S w high-Z, bez śmieci na szynie.
 - Led3: brak karty, skan, bez plików audio, same uszkodzone, gotowa po kolei / losowo; dobrać odcień `COLOR_GREEN_DARK`.
 
@@ -433,13 +434,13 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 | Nr | Wynik |
 |---|---|
 | D1 | OK: 15 katalogów, 35 plików |
-| D2 | OK 34 z 35; `Zażółć gęślą jaźń.mp3` się nie otwierał (strona kodowa 850, poprawione – 9.11 N3). CRC nie wykrywa błędu N1 (czyta od początku pliku) |
+| D2 | OK 34 z 35; `Zażółć gęślą jaźń.mp3` się nie otwierał (strona kodowa 850, poprawione). CRC nie wykrywa błędów po skoku (czyta od początku pliku) |
 | D3, D4 | OK: 16 / 22,05 / 32 / 44,1 / 48 kHz i mono: 1000 Hz, ok. 20 s, także bez MCLK |
 | D5, D6 | OK: 500 i 1500 Hz; kolejność jak w skanie, naturalny koniec → następny, po ostatnim pierwszy |
 | D7 | OK: pauza 5 s i 5 min, pozycja stoi, gra dalej |
-| D8, D9 | OK pozycja (także w pauzie, VBR, losowo); dźwięk po skoku był uszkodzony, poprawione – 9.11 N1 |
+| D8, D9 | OK pozycja (także w pauzie, VBR, losowo); dźwięk po skoku był uszkodzony, poprawione (9.11, odczyt od początku sektora) |
 | D10 | OK: 98 zmian, bez powtórki pod rząd, wszystkie 15 katalogów |
-| D11 | OK w obie strony, nośnik nie w `ERROR`; część plików była pomijana bez logu, poprawione (9.11 N5) |
+| D11 | OK w obie strony, nośnik nie w `ERROR`; część plików była pomijana bez logu, poprawione |
 | D12 | OK: 204 szybkie polecenia |
 | D13 | **OK 2026-12-29**, wersja `dbcef726`: 60 min, 43 utwory do końca, 0 `underruns`, 0 błędów DMA i łącza, sterta bez zmian (73928 B) |
 | D14 | sterta FreeRTOS 73928 / minimum 72408 B, stała; newlib nie rośnie po pierwszych przejściach; 8 pełnych obiegów SD → … → BT → SD bez resetu: sterta wraca do 73928 B (zaplanowanych 20 nie było) |
@@ -461,51 +462,31 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 5. Karta w PC: katalog „Święta” z plikiem `.mp3` (polskie znaki w nazwie katalogu), potem w radiu.
 6. Pozostałe punkty części E: wyjęcie w trakcie skanu, SD ↔ BT i power off w środku utworu, reszta stanów led3.
 
-Potem domknięcie MP3: I-Cache → D-Cache (9.8), powtórka D2, D3, D13, D16. Test D2 (CRC32) wymaga odtworzenia kodu z historii git albo porównania danych debuggerem.
+Potem I-Cache i D-Cache wg 9.8. Test D2 (CRC32) wymaga odtworzenia kodu z historii git albo porównania danych debuggerem.
 
-### 9.11 Przegląd kodu odtwarzacza (2026-12-29) – błędy i stan poprawek
-**Nowe błędy z drugiego przeglądu i z testów na radiu (2026-12-29):**
+### 9.11 Przeglądy kodu odtwarzacza (2026-12-29) – wynik
+Trzy przeglądy i testy na radiu. **Wycieków, zakleszczeń ani drogi do nadawania STM32 i ESP32 naraz nie znaleziono;** sterta stała (D14). Wszystkie znalezione błędy (pkt 1–5, N1–N9, L1–L4, SD-1, klawisze w korektorze, zmiana częstotliwości w środku pliku) są poprawione i sprawdzone na radiu. Pełne opisy: komentarze w kodzie, `git show 85025cd2:KONTEKST_MP3.md` (9.11). Niepoprawione celowo: `KONTEKST_ZNANE_BUGI.md`.
 
-| Nr | Błąd | Stan |
-|---|---|---|
-| N1 | Po FF / FR i przy ID3 większym niż bufor plik jest czytany od adresu niepodzielnego przez 4; DMA karty gubi 2 bity adresu → dane przesunięte do końca pliku (na radiu `skala_okladka.mp3`: 2072 ramki zamiast 2299) | **poprawione 2026-12-29** (`startFileReading()` czyta od początku sektora); na radiu 2299 ramek, `skala.mp3` po 15 skokach do końca bez dziury |
-| N2 | Katalog z nazwą spoza strony kodowej FatFs („Święta”) → `f_opendir` daje błąd 5 / 6 i cała karta w `ERROR` | **poprawione 2026-12-29** (`walkAudioFiles()` pomija taki katalog); na radiu błąd wstrzyknięty debuggerem: 14 katalogów, 33 pliki, gra dalej; z prawdziwym katalogiem do sprawdzenia, gdy karta będzie w PC |
-| N3 | Pliki z polskimi nazwami: `ERROR 4`; `_CODE_PAGE` 850 → 852 | **poprawione 2026-12-29** w `ffconf.h`; na radiu plik gra i ma pełną nazwę. **Użytkownik: ustawić w CubeMX FATFS → Code Page → Latin 2 (852)**, inaczej generowanie przywróci 850. Zostaje: polskie litery razem ze znakiem spoza 852 (np. długi myślnik) |
-| N4 | `SDMMC_DATATIMEOUT` w HAL = 0xFFFFFFFF: karta odpowiada, a dane nie przychodzą (źle włożona) → `mediaDetect` stoi z `ioMutex`; `SD_abortTransfer()` z pkt 1 tego nie usuwa | **poprawione 2026-12-29**: symbol `SDMMC_DATATIMEOUT=3000000U` w kompilatorze C (`.cproject`, Debug i Release). Na radiu: przed – `mediaDetect` stoi bez końca, po – wraca po ok. 8 s i gra. Zostaje: przy zegarze startowym 400 kHz limit trwa ok. 7,5 s i w tym czasie stoją taski o niższym priorytecie (menu); przy odczycie ok. 130 ms. Przed dodaniem ZAPISU na kartę sprawdzić, czy 130 ms wystarcza |
-| N5 | Śmieci / FLAC / WAV / AAC jako `.mp3`: pominięte bez logu, a niektóre grają szumem | **poprawione 2026-12-29**: `detectFormat()` odrzuca RIFF / fLaC / OggS / ftyp / ADTS, a plik bez ani jednej ramki ma log `no playable frame, file skipped`. Na radiu: `aac_jako`, `flac_jako`, `wav_jako`, śmieci, tekst i pusty pominięte z logiem, ucięty gra. Skutek uboczny: MP3 zapakowane w WAV (RIFF) też jest odrzucane |
-| N6 | BT → SD: zgubiona ramka BT OFF (łącze DOWN tylko po stronie STM32) → ESP32 trzyma I2S, SD milczy | **poprawione 2026-12-29**: `radioMenuAudioSd_ReturnInit()` wysyła BT OFF zamiast pytania o stan. Na radiu: BT włączony na siłę → SD milczy, po utracie łącza tylko w STM32 SD samo gra; w trakcie grania OFF nic nie przerywa |
-| N7 | Dwa znaczniki ID3 pod rząd, drugi z dużą okładką → plik pominięty | **poprawione 2026-12-29** (`skipId3Tag()` w pętli); na radiu znaczniki wstrzyknięte debuggerem (40 010 B i 110 B) ominięte co do bajtu, plik gra |
-| N9 | Karta wyjęta i włożona szybciej, niż skończył się zapas w `fileBuffer` (ok. 1 s, przy 64 kbit/s do 4 s) → odtwarzacz uznawał plik za zły i grał następny numer, może z innej karty | **poprawione 2026-12-29** (`fatfsMedia::isMediaChanged()` po każdym pliku); na radiu po takiej wymianie gra pierwszy plik |
-| N8 | Zmiana częstotliwości w środku pliku: reszta pomijana bez logu | **poprawione 2026-12-29** (`decodeFile()`: druga taka ramka z rzędu → `prepareI2s()`). Na radiu dane pliku podmienione debuggerem w trakcie grania: 44,1 → 48 i 48 → 44,1 kHz, potem FF, FR, pauza i wznowienie po przejściu przez wszystkie źródła działają; przed poprawką granie stawało |
+**Czego nie cofnąć przy dalszych zmianach:**
+- Odczyt karty zawsze od adresu podzielnego przez 4: `startFileReading()` czyta od początku sektora (DMA karty gubi 2 bity adresu).
+- `sd_diskio.c`, USER CODE: `SD_abortTransfer()`, własne `BSP_SD_Init()` (czas czekania ograniczony) i `BSP_SD_GetCardState()` (`osDelay(1)`). Bez nich karta wyjęta w złej chwili zawiesza `mediaDetect` albo menu.
+- Symbol `SDMMC_DATATIMEOUT=3000000U` w kompilatorze C (`.cproject`, Debug i Release).
+- `_CODE_PAGE 852` (CubeMX: FATFS → Code Page → Latin 2).
+- `radioMenuAudioSd_ReturnInit()` wysyła BT OFF, a nie samo pytanie o stan: inaczej po zgubionej ramce ESP32 trzyma I2S i SD milczy.
+- `audioDecode` powstaje tylko po udanym `fileRead` (inaczej `stopTasks()` może czekać bez końca).
+- `menuFunction_equButShortPressed()` odpina klawisze audio, `ReturnInit` je przywraca.
 
-**Trzeci przegląd (po poprawkach, 2026-12-29), wyścigi:** zakleszczeń ani drogi do nadawania STM32 i ESP32 naraz nie znaleziono. Poprawione i sprawdzone na radiu: wyjście z SD w trakcie skoku FF / FR, wznawiania albo cofania do poprzedniego katalogu nie gubi miejsca. Wznowienie na samym końcu utworu: patrz L1. Po BT OFF SD pyta dodatkowo o stan pinów; na radiu bez wcześniejszego potwierdzenia i ze zgubioną odpowiedzią na OFF gra po odpowiedzi na drugie pytanie, a gdy zginą wszystkie – cisza do następnego `ReturnInit` (np. wejście i wyjście z korektora). SD-1 (karta traci styk tuż przed końcem inicjalizacji → `HAL_SD_Init()` czekał 50 min, klawisze nie działały): **poprawione** własną `BSP_SD_Init()` w `sd_diskio.c`. Wymuszone na radiu debuggerem: przed poprawką stoi w tej pętli i nie reaguje na klawisz, po niej karta wraca po ok. 2 s.
+**Ograniczenia, które zostają:**
+- Karta odpowiada, ale nie daje danych (źle włożona): przy zegarze startowym menu może stać do ok. 7,5 s, przy odczycie ok. 130 ms. Przed dodaniem ZAPISU na kartę sprawdzić, czy 130 ms wystarcza.
+- Przejście do pliku na końcu bardzo dużej karty: ok. 0,5 ms na pozycję (5000 plików ≈ 2,5 s ciszy).
+- Wznowienie: przepada najwyżej ok. 0,14 s dźwięku. Po zmianie zawartości karty na PC numery `dirIdx` / `fileIdx` trzeba odszukać po ścieżce (ważne przy NVS).
+- Zgubione wszystkie odpowiedzi ESP32 o pinach I2S: cisza do następnego `ReturnInit` (np. wejście i wyjście z korektora).
+- Polskie litery razem ze znakiem spoza strony 852 (np. długi myślnik): plik się nie otworzy. MP3 zapakowane w WAV (RIFF) jest odrzucane.
+- Katalog o nazwie spoza strony kodowej jest pomijany; z prawdziwym katalogiem niesprawdzone (9.10 „ZOSTAŁO” pkt 5).
 
-**Trzeci przegląd, logika i pamięć (próby agenta na PC):** wycieków nie znaleziono. Poprawione, każdy przypadek wymuszony na radiu przed i po poprawce:
-- L1: wznowienie w miejscu bez żadnej ramki (duży znacznik na końcu pliku) przy karcie z jednym dobrym plikiem zatrzymywało granie; teraz gra następny plik.
-- L2: wznowienie od bajtu 0 czytało całą okładkę ID3 jako dźwięk; teraz zwykły start pliku.
-- L3: BUT2 „od początku” i zaraz wyjście z SD: po powrocie grało od środka; teraz od początku.
-- L4: FR cofał w okładkę ID3 i nie zerował licznika, gdy czas rozjechał się z miejscem w pliku (VBR po wielu FF). Teraz granicą jest początek dźwięku (`audioStart` z `playFile()`). Na radiu z rozjechanym licznikiem: przed poprawką 29 s na początku utworu, po niej 0 s.
-- L5: zostaje, `KONTEKST_ZNANE_BUGI.md` MP3-3.
+**Jak wymuszać błędy bez wyjmowania karty:** gdb zamienia CMD18 na CMD13 (karta odpowiada, danych nie ma) albo zły `hsd1.SdCard.RelCardAdd` (karta milczy = wyjęta). Nie odłączać PC12 (CLK): z tego pinu SDMMC bierze zegar odbiornika. Klawisze: do kolejki menu, z taska `i2cLink`.
 
-**Klawisze w korektorze (2026-12-29):** w pierwszej pozycji (Antena) BUT2 / BUT3 / BUT4 nadal sterowały SD i BT. Poprawione: `radioMenu::menuFunction_equButShortPressed()` odpina klawisze audio przy wejściu, `ReturnInit` audio przywraca je po powrocie. Na radiu: SD i BT (bez telefonu), powrót przez czas, długie EQU i VOL – dobrze.
-
-**Łącze STM32 ↔ ESP32 w trakcie grania (2026-12-29):** po 25 min jedna zła ramka (`RX frame length out of range: 255`) → link DOWN, po 1 s UP. Muzyka grała dalej bez przerwy. To zakłócenia SCL / SDA z `KONTEKST_I2C.md`, nie odtwarzacz.
-
-**Powtórka testów po poprawkach (2026-12-29; klawisze wkładane debuggerem do kolejki menu, karta „wyjmowana” zmianą RCA w RAM):** wszystkie klawisze SD (BUT2 / BUT3 / BUT4 krótko i długo, losowo, VOL przez 7 źródeł, EQU i powrót); 29 z 29 dobrych plików po kolei; FF do następnego pliku, FR do początku; po 10 skokach dane całe do końca pliku; 281 szybkich poleceń; złe pliki w obie strony; błąd `f_read` i DMA → high-Z; wyjęcie karty w graniu, pauzie, przewijaniu i losowo. Sterta stała 73928 B.
-- Gdy log z COM5 się urywa, a STM32 się resetuje: 2026-12-29 raz zniknął z Windowsa port COM5 (ST-LINK) i mniej więcej w tej samej chwili STM32 się zresetował. Podejrzenie: kabel / port USB albo zasilanie; **przyczyna niepotwierdzona**, bo flagi w `RCC_RSR` (0x58024530) nie były wcześniej kasowane. Przy powtórce: odczytać `RCC_RSR` przed kolejnym resetem.
-
-**Pierwszy przegląd (dwóch agentów, tylko czytanie); drugi przegląd potwierdził punkty 1–5:**
-**Wycieki: nie znaleziono.** Sterta, taski, semafory, mutexy i pliki są zwalniane na każdej ścieżce, także przy błędach; po `delete` odtwarzacza żaden task ani przerwanie go nie używa. Do potwierdzenia pomiarem (9.10 D14).
-
-**Do poprawy – każda zmiana osobny diff i akceptacja:**
-1. **POPRAWIONE 2026-12-29 – niedokończony odczyt karty nie był przerywany.** Potwierdzone na radiu: po wyjęciu karty w trakcie odczytu i włożeniu `mediaDetect` stawał na zawsze w `SD_SendSDStatus()` z zajętym `ioMutex`. Poprawka: `SD_abortTransfer()` (`sd_diskio.c`, USER CODE) wołane przed `BSP_SD_Init()` w `sdCardMedia::isMediaPresent()`. Ten sam test po poprawce: karta wraca, radio gra dalej.
-   - Test bez wyjmowania karty: gdb zamienia CMD18 na CMD13 (karta odpowiada, danych nie ma), potem zły `hsd1.SdCard.RelCardAdd` (karta milczy = wyjęta). Nie odłączać PC12 (CLK): z tego pinu SDMMC bierze zegar odbiornika.
-2. **POPRAWIONE 2026-12-29 – zły plik po wymianie karty, razem ze WZNOWIENIEM SD → inne źródło → SD.** Wyjście z menu zapisuje miejsce w `storageMedia::resume` (`audioFilesPlayer::saveResumePoint()` → `fatfsMedia::saveResumePoint()`), powrót gra dalej (`resumeFile()`), wyjęcie karty zeruje punkt, a konstruktor bierze z niego `dirIdx` / `fileIdx`. Punkt zapisuje `audioDecodeTask` na samym końcu. Jest jednorazowy, liczy się tylko przy tej samej ścieżce i rozmiarze.
-   - Radio (klawisze wkładane debuggerem do kolejki menu): przejście przez 7 źródeł → ten sam plik i miejsce; wyjście w pauzie → gra od miejsca pauzy; „następny” po wznowieniu trafia dobrze; karta wymieniona, gdy gra inne źródło → pierwszy plik. Sterta po 3 obiegach bez zmian (73928 B).
-   - Zostaje: zapis punktu do NVS przy power off (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md` pkt 7); do `resumePoint_t` doszły `dirIdx`, `fileIdx`, `playedSamples` – po zmianie zawartości karty na PC numery trzeba będzie odszukać po ścieżce. Przepada najwyżej ok. 0,14 s dźwięku.
-3. **POPRAWIONE 2026-12-29 – wyjście z SD czekało na koniec szukania pliku.** Zmierzone: ostatni plik obecnej karty (ok. 200 pozycji) 93 ms, czyli ok. 0,5 ms na pozycję (5000 plików ≈ 2,5 s). `stopTasks()` woła `fatfsMedia::cancelSearch(true)`; na radiu szukanie przerwane po 3 ms. Wyjście w trakcie szukania następnego pliku: po powrocie gra ten następny od początku. Zostaje: samo przejście do pliku na końcu bardzo dużej karty nadal trwa ok. 0,5 ms na pozycję (cisza).
-4. **POPRAWIONE 2026-12-29 – `SD_read()` odpytywał kartę bez oddawania procesora** (do 1 s bez karty stało menu, klawisze czekały). Własna `BSP_SD_GetCardState()` (`sd_diskio.c`, USER CODE, zastępuje `__weak`) robi `osDelay(1)` przy zajętej karcie. Na radiu, odczyt bez karty przez 1000 ms: `mediaDetect` zadziałał 8 razy, przedtem 0.
-5. **POPRAWIONE 2026-12-29:** `audioDecode` powstaje tylko po udanym `fileRead` (inaczej `stopTasks()` mógł czekać bez końca). Na radiu wymuszony debuggerem brak pamięci na pierwszy i na drugi task: dochodzi do `assert` w `radioMenuAudioSd_Init()` (Debug, celowo), a po jego ominięciu obiekt usuwa się bez zawieszenia, menu działa, SD gra po ponownym wejściu.
+**Zgubiony log COM5 i reset STM32:** `KONTEKST_ZNANE_BUGI.md`, obserwacja resetów. Pojedyncza zła ramka I2C w trakcie grania (link DOWN na 1 s) nie przerywa muzyki: `KONTEKST_I2C.md`.
 
 **Zbędne i zdublowane:**
 - Parametr `pFileSize` w `startFileReading()` i lokalne `fileSize` (`seekFile()`, `skipId3Tag()`, `playFile()`) – ta sama wartość jest w `fileData.fileSize`.
@@ -521,8 +502,8 @@ Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może p
 Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus; reszta wg listy w 9.5. Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na radiu i jest w commicie.
 
 **A. Warunki startu (domknięcie MP3)**
-1. Testy 9.10 przechodzą, ważne punkty 9.11 poprawione (na pewno pkt 1 i 2), wznowienie SD → BT → SD działa.
-2. I-Cache i D-Cache włączone (użytkownik w CubeMX), testy D2, D3, D13 powtórzone. Obciążenie MP3 zapisane jako punkt odniesienia.
+1. Testy 9.10 przechodzą (zostały ręczne: „ZOSTAŁO”).
+2. I-Cache i D-Cache włączone i sprawdzone wg 9.8, obciążenie MP3 zapisane jako punkt odniesienia.
 3. Rozszerzony wspólny interfejs dekodera: dziś dekoder dostaje gotowy kawałek pliku (`decodeFrame()`), a część bibliotek sama prosi o dane (`dr_wav`, `dr_flac`). Jeden osobny diff, po nim powtórka testów MP3.
 4. Próby na PC (punkt B) można robić wcześniej, bez radia.
 
@@ -554,7 +535,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 
 | Kodek | Biblioteka, wersja | Próba na PC | Flash / RAM / stos | Obciążenie na STM32 | Przewijanie | Słuch |
 |---|---|---|---|---|---|---|
-| MP3 | minimp3 | tak | stos ok. 17,5 KB | – | w kodzie | – |
+| MP3 | minimp3 | tak | stos ok. 17,5 KB | najwyżej 27 % bez cache | działa | do oceny (9.10) |
 
 **F. Do czego potrzebny jest użytkownik**
 - Przed pracą: podłączyć radio (ST-LINK, COM, głośniki, mikrofon), włożyć kartę do PC, potem do radia. Zgoda na wgrywanie programu do STM32.
