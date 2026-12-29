@@ -28,9 +28,13 @@ void radioMenuAudioSd_Init(void *context) {
 	pPrintf->feedPrintf("SD Init");
 	//inicjuj urządzenie (w tym antena i active antena oraz i2s)
 	if (pAudioFilesPlayer == nullptr) {
-		pAudioFilesPlayer = new (std::nothrow) audioFilesPlayer(&radioStruct.audioDevices.mp3Player);
-		if (pAudioFilesPlayer == nullptr) {	//brak pamięci - radio działa dalej, bez odtwarzania
+		pAudioFilesPlayer = new (std::nothrow) audioFilesPlayer(&radioStruct.audioDevices.mp3Player, fatfsMedia::getDevice(fatfsMedia::MEDIA_SD));
+		const bool isPlayerReady = (pAudioFilesPlayer != nullptr) && pAudioFilesPlayer->isReady();
+		if (!isPlayerReady) {	//brak pamięci na obiekt albo jego taski
 			pPrintf->feedPrintf("SD Init: audioFilesPlayer - out of memory");
+			assert(isPlayerReady);	//debug: stop tutaj; z NDEBUG radio działa dalej bez odtwarzania, led3 czerwona
+			delete pAudioFilesPlayer;
+			pAudioFilesPlayer = nullptr;
 		}
 	}
 
@@ -53,8 +57,9 @@ void radioMenuAudioSd_ReturnInit(void *context) {
 	//pytanie o stan pinów I2S ESP32 (wspólna szyna I2S -> DAC): odpowiedź asynchronicznie w radioStruct.audioDevices.bluetooth.highZstateState;
 	//obiekt chwilowy - poza menu BT pEsp32BtControl nie istnieje. ReturnInit wykonuje się też po link UP, więc pytanie zgubione przy łączu DOWN jest ponawiane
 	esp32BtControl(&radioStruct.audioDevices.bluetooth, pi2cMaster->getTransmitQueue()).getAllStates();
+	//I2S STM32 włącza sam odtwarzacz (audioDecodeTask), gdy ESP32 potwierdzi high-Z i karta ma pliki
 	if (pAudioFilesPlayer != nullptr) {
-		pAudioFilesPlayer->i2sOn();	//start radia: łącze DOWN - odmowa; włączy ponowny ReturnInit po link UP
+		fatfsMedia::getDevice(fatfsMedia::MEDIA_SD)->wakePlayer();	//ReturnInit wykonuje się też po link UP - niech spróbuje od nowa
 	}
 	//bindowanie klawiatury
 	menu->appendButtonArrayWithFunctionPointer( { LED3REFRESH_VIRTUAL_KEYBOARD },	//led3 - funkcja TEGO urządzenia; klawisz wkłada parserFunction::led3RefreshToRadioMenu(), odpina czyszczenie przy zmianie urządzenia
@@ -133,8 +138,8 @@ void radioMenuAudioSd_Led3Refresh(void *context) {
 		return;
 	}
 	const fatfsMedia::mediaState_t state = pMedia->state;	//jeden odczyt - stan zmienia mediaScanTask; późniejsza zmiana = nowe zgłoszenie led3
-	if ((state == fatfsMedia::MEDIA_STATE_NO_MEDIA) || (state == fatfsMedia::MEDIA_STATE_REMOVED)) {
-		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_NOT_INSERTED);	//brak nośnika - czerwony ciągły
+	if ((pAudioFilesPlayer == nullptr) || (state == fatfsMedia::MEDIA_STATE_NO_MEDIA) || (state == fatfsMedia::MEDIA_STATE_REMOVED)) {
+		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_NOT_INSERTED);	//brak nośnika albo odtwarzacz nie powstał (SD Init) - czerwony ciągły
 	} else if (pMedia->isAudioReady()) {
 		pHmiLeds->setLed(ledsController::errorLed, COLOR_MEDIA_CONNECTED);		//są pliki audio - zielony ciągły
 	} else if ((state == fatfsMedia::MEDIA_STATE_SCANNED) || (state == fatfsMedia::MEDIA_STATE_ERROR)) {

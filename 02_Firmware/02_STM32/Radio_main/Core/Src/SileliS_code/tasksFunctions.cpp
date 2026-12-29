@@ -28,7 +28,6 @@ static TaskHandle_t taskHandle_PrintfTask = nullptr;//uchwyt do taska kontroluj�
 static TaskHandle_t taskHandle_i2cLinkSupervisor = nullptr;	//uchwyt taska nadzoru łącza z ESP32 (DOWN -> SYNC, UP -> KEEPALIVE)
 static TaskHandle_t taskHandle_mediaDetect = nullptr;	//uchwyt taska wykrywania nośników USB / SD
 static TaskHandle_t taskHandle_mediaScan[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//uchwyty tasków montowania i skanu (osobny dla USB i SD) - budzi je mediaDetectTask
-static fatfsMedia *pMediaDevices[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };	//obiekty nośników USB / SD (metody) - dla mediaDetectTask; dane do odczytu: radioStruct.audioDevices.mp3Player.pStorage[]
 
 i2cMaster *pi2cMaster = nullptr; //wsyaźnik do obiektu służącego do komunikacji stm32 po i2c jako master
 static esp32_i2cComunicationDriver *pESP32 = nullptr; //wsyaźnik do obiektu obsługującego komunikację z ESP32
@@ -243,6 +242,65 @@ static void i2cLinkSupervisor(void *pNothing) {
 	}
 }
 
+#if TEST_FILE_CRC32
+/********************************************************************
+ * @brief  TEST CRC32 - USUNĄĆ: suma kontrolna wszystkich plików audio
+ *
+ * PO CO: ta sama suma na komputerze = odczyt z karty (SDMMC, DMA, FatFs,
+ * getFilePath(), readFile()) nie gubi i nie przekłamuje bajtów.
+ *
+ * Log na plik: CRC32 (jak zlib / 7-Zip), rozmiar, prędkość odczytu.
+ *
+ * @param  [pMedia] [fatfsMedia*] przeskanowany nośnik
+ *
+ * @return NONE
+ *
+ * @note   Task mediaScanTask. Otwiera pliki przez openFile(), więc nie
+ * 			może działać razem z odtwarzaczem (jeden plik naraz).
+ *******************************************************************/
+static void testFilesCrc32(fatfsMedia *pMedia) {
+	static const uint32_t crcTable[16] = { 0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
+			0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C, 0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C };
+	DMA_NOCACHE static uint8_t buffer[4096];
+	static char path[256];
+	for (uint16_t dirIdx = 0; dirIdx < pMedia->getData().audioFiles.totalAudioDirs; dirIdx++) {
+		for (uint16_t fileIdx = 0;; fileIdx++) {
+			uint64_t fileSize = 0;
+			uint64_t totalRead = 0;
+			size_t bytesRead = 0;
+			uint32_t crc = 0xFFFFFFFF;
+			FRESULT result = pMedia->getFilePath(dirIdx, fileIdx, path, sizeof(path));
+			if (result == FR_NO_FILE) {
+				break;	//koniec katalogu
+			}
+			if (result == FR_OK) {
+				result = pMedia->openFile(path, &fileSize);
+			}
+			const TickType_t startTick = xTaskGetTickCount();
+			while (result == FR_OK) {
+				result = pMedia->readFile(buffer, sizeof(buffer), &bytesRead);
+				for (size_t i = 0; i < bytesRead; i++) {
+					crc = crcTable[(crc ^ buffer[i]) & 0x0F] ^ (crc >> 4);
+					crc = crcTable[(crc ^ (buffer[i] >> 4)) & 0x0F] ^ (crc >> 4);
+				}
+				totalRead += bytesRead;
+				if (bytesRead < sizeof(buffer)) {
+					break;	//koniec pliku
+				}
+			}
+			const uint32_t timeMs = (xTaskGetTickCount() - startTick) * portTICK_PERIOD_MS + 1;
+			pMedia->closeFile();
+			if ((result != FR_OK) || (totalRead != fileSize)) {
+				pPrintf->feedPrintf("TEST CRC32: ERROR %d, read %lu of %lu B, %s", (int) result, (unsigned long) totalRead, (unsigned long) fileSize, path);
+				return;
+			}
+			pPrintf->feedPrintf("TEST CRC32: %08lX, %lu B, %lu kB/s, %s", (unsigned long) ~crc, (unsigned long) fileSize, (unsigned long) (fileSize / timeMs), path);
+		}
+	}
+	pPrintf->feedPrintf("TEST CRC32: end");
+}
+#endif
+
 /********************************************************************
  * @brief  Task montowania i skanu JEDNEGO nośnika ("usbScan" / "sdScan")
  *
@@ -272,6 +330,7 @@ static void mediaScanTask(void *pMediaObject) {
 	while (1) {
 		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 		while (pMedia->processNextStep()) {
+			pMedia->wakePlayer();	//odtwarzacz: karta gotowa / wyjęta
 			const fatfsMedia::storageMedia &media = pMedia->getData();
 			pPrintf->feedPrintf("%s: %s, label \"%s\", audio dirs: %u, files: %u (FatFs error: %d)", pMedia->getName(),
 					pMedia->getStateName(), media.label, (unsigned) media.audioFiles.totalAudioDirs,
@@ -280,6 +339,11 @@ static void mediaScanTask(void *pMediaObject) {
 					(pMedia->getSource() == fatfsMedia::MEDIA_USB) ? radioDeviceEnumToName::RADIO_DEVICE_USB
 							: radioDeviceEnumToName::RADIO_DEVICE_SD));	//każda zmiana stanu; kolor wybiera xxx_Led3Refresh()
 		}
+#if TEST_FILE_CRC32
+		if (pMedia->getState() == fatfsMedia::MEDIA_STATE_SCANNED) {	//TEST CRC32 - USUNĄĆ
+			testFilesCrc32(pMedia);
+		}
+#endif
 	}
 }
 
@@ -294,13 +358,13 @@ static void mediaScanTask(void *pMediaObject) {
  *
  * @return NONE (task nie kończy się)
  *
- * @note   Tworzony po obiektach nośników (pMediaDevices) i po taskach
+ * @note   Tworzony po obiektach nośników (fatfsMedia::getDevice) i po taskach
  * 			mediaScanTask (uchwyty) - initTaskFunctions().
  *******************************************************************/
 static void mediaDetectTask(void *pNothing) {
 	while (1) {
 		for (uint8_t i = 0; i < fatfsMedia::MEDIA_COUNT; i++) {
-			if (pMediaDevices[i]->detectChange()) {
+			if (fatfsMedia::getDevice(static_cast<fatfsMedia::mediaSource_t>(i))->detectChange()) {
 				xTaskNotifyGive(taskHandle_mediaScan[i]);
 			}
 		}
@@ -346,8 +410,6 @@ static void initTaskFunctions(void) {
 	//Konstruktory pasywne (tylko wpis pStorage) - bez FatFs / HAL. mediaDetectTask zostaje PO radioMenu (zgłasza led3 do kolejki menu).
 	static usbMedia usbMediaObject;	//static KONIECZNE: jak wyżej (task usuwa się sam); konstruktor podpina podgląd danych w radioStruct (pStorage[MEDIA_USB])
 	static sdCardMedia sdCardMediaObject;	//jak wyżej (pStorage[MEDIA_SD])
-	pMediaDevices[fatfsMedia::MEDIA_USB] = &usbMediaObject;
-	pMediaDevices[fatfsMedia::MEDIA_SD] = &sdCardMediaObject;
 
 	BaseType_t taskCreated;	//wynik xTaskCreate - operacja zawsze poza makrem asercji, makro tylko sprawdza wynik
 	//tworzenie taska czytającego dane po I2C ze slave
@@ -374,9 +436,9 @@ static void initTaskFunctions(void) {
 	taskCreated = xTaskCreate(peripheryMenuTimeoutFunction, "periTimeout", 2*128, pRadioMenu, tskIDLE_PRIORITY, &pRadioMenu->peripheryMenu_taskHandle);
 	configASSERT(taskCreated == pdPASS);
 	//taski montowania i skanu nośników - PO radioMenu (led3RefreshToRadioMenu() -> kolejka menu), PRZED mediaDetectTask (budzi je przez uchwyty)
-	taskCreated = xTaskCreate(mediaScanTask, "usbScan", 5*128, pMediaDevices[fatfsMedia::MEDIA_USB], tskIDLE_PRIORITY, &taskHandle_mediaScan[fatfsMedia::MEDIA_USB]);	//+0: długi skan nie może opóźniać łącza z ESP32
+	taskCreated = xTaskCreate(mediaScanTask, "usbScan", 5*128, fatfsMedia::getDevice(fatfsMedia::MEDIA_USB), tskIDLE_PRIORITY, &taskHandle_mediaScan[fatfsMedia::MEDIA_USB]);	//+0: długi skan nie może opóźniać łącza z ESP32
 	configASSERT(taskCreated == pdPASS);
-	taskCreated = xTaskCreate(mediaScanTask, "sdScan", 5*128, pMediaDevices[fatfsMedia::MEDIA_SD], tskIDLE_PRIORITY, &taskHandle_mediaScan[fatfsMedia::MEDIA_SD]);	//jak wyżej
+	taskCreated = xTaskCreate(mediaScanTask, "sdScan", 5*128, fatfsMedia::getDevice(fatfsMedia::MEDIA_SD), tskIDLE_PRIORITY, &taskHandle_mediaScan[fatfsMedia::MEDIA_SD]);	//jak wyżej
 	configASSERT(taskCreated == pdPASS);
 	//task detekcji nośników (obiekty nośników utworzone wyżej, przed radioMenu)
 	taskCreated = xTaskCreate(mediaDetectTask, "mediaDetect", 3*128, NULL, tskIDLE_PRIORITY + 1, &taskHandle_mediaDetect);	//+1: wykrycie wyjęcia nośnika nie może czekać za menu/printf

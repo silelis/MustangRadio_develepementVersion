@@ -26,6 +26,8 @@
 16. **Każda nowa struktura ramki `i2cFrame_*`** – `static_assert(sizeof(...) <= I2C_FRAME_MAX_LEN)` pod definicją.
 17. **Priorytety tasków** zawsze `tskIDLE_PRIORITY + N`, nigdy `configMAX_PRIORITIES - N`.
 18. **Testy ścieżek błędów – wstrzykiwanie debuggerem** (gdb / OpenOCD), bez tymczasowego kodu testowego.
+19. **Oszczędzać tokeny, pracować na oryginalnym repo (użytkownik 2026-12-29):** bez kopiowania projektu; diff raz w czacie → akceptacja → zapis w repo → kompilacja w repo. Czytać tylko potrzebne fragmenty plików. Diffa sprzed kompilacji nie opisywać jako sprawdzonego.
+20. **Nieudany Init urządzenia (użytkownik 2026-12-29) – jedna zasada dla wszystkich (audio i peryferia):** log, potem `assert` (debug: radio staje); z `NDEBUG` (release): usunąć obiekt, wskaźnik `nullptr`, led3 **czerwona** (`COLOR_RED`), zostać w tym menu – bez samoczynnego przejścia dalej. Kolor ustawia tylko `xxx_Led3Refresh()` (obiekt nie istnieje → czerwona); `ReturnInit` i klawisze muszą działać przy braku obiektu. Wzór: SD (`menu_radioMenu_audio_sd.cpp`). DO ZROBIENIA: `NDEBUG` w konfiguracji Release STM32 (dziś brak, `assert` staje zawsze); BT – ma tylko `assert`, a `Led3Refresh` bez obiektu nie zmienia diody.
 
 ---
 

@@ -47,6 +47,8 @@
 - Tuner = nowy `case` adresu w `i2cMaster::i2cErrorHandler()` (`KONTEKST_I2C.md`, sekcja 3).
 - Długie transfery (obrazy Si468x) porcjami, z oddawaniem mutexu szyny – nie blokować łącza z ESP32 (keep-alive co 1 s, DOWN po 5 s, power off po 30 s w Release).
 
+- **Nieudany Init → led3 czerwona, zostajemy w menu:** wspólna zasada, `KONTEKST_I2C.md` sekcja 0 pkt 20. Dotyczy FM, AM, DAB+ (np. tuner nie odpowiada na I2C, brak pamięci); `Led3Refresh` tych urządzeń nie ustawia jeszcze żadnego koloru.
+
 ### 3.4 Kolejność kroków (propozycja)
 1. Ustalenia: lista obsługiwanych tunerów; interfejs tunera; wspólny `radio_audio_peryferia_setup.h` (z wątkiem audio).
 2. Przeniesienie / przepisanie sterownika Si468x ze starego projektu za interfejsem; ładowanie obrazów porcjami.

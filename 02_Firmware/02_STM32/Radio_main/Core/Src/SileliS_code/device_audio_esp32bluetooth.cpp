@@ -9,6 +9,7 @@
 #include "myPrintfTask/myPrintfTask.h"
 #include "comunication_calculate_checksum.h"
 #include <SileliS_code/comunication_esp32i2cComunicationDriver.h>	//parserFunction::led3RefreshToRadioMenu()
+#include <SileliS_code/device_fatfs.h>	//fatfsMedia::wakePlayer()
 #include <new>	//std::nothrow
 
 extern myPrintfTask *pPrintf;
@@ -110,6 +111,12 @@ void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudio
 	case BT_SUBCOMMAND_STATE_I2S_PINS:
 		btAudioStateData->highZstateState = btAudioFrame->btAudioData.btAudioUnion.highZstateState;
 		pPrintf->feedPrintf("%s i2s pins state: %d", TAG, (int) btAudioStateData->highZstateState);
+		for (uint8_t i = 0; i < fatfsMedia::MEDIA_COUNT; i++) {	//odtwarzacz SD / USB może czekać na high-Z ESP32
+			fatfsMedia *pDevice = fatfsMedia::getDevice(static_cast<fatfsMedia::mediaSource_t>(i));
+			if (pDevice != nullptr) {
+				pDevice->wakePlayer();
+			}
+		}
 		break;
 	default:
 		pPrintf->feedPrintf("%s unknown btAudioSubcommand value: 0x%x", TAG, btAudioFrame->btAudioData.btAudioSubcommand);

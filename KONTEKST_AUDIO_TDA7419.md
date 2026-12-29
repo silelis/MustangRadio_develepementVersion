@@ -50,6 +50,8 @@
 
 ---
 
+- **Nieudany Init → led3 czerwona, zostajemy w menu:** wspólna zasada, `KONTEKST_I2C.md` sekcja 0 pkt 20. Dotyczy AUX i peryferiów korektora (np. procesor audio nie odpowiada na I2C).
+
 ## 4. DO USTALENIA przy starcie wątku
 1. Jakie konkretne nowsze procesory audio wchodzą w grę (karty katalogowe, dostępność).
 2. **SPOSÓB WYBORU UKŁADU – DO POSTANOWIENIA (użytkownik 2026-12-07)** – trzy warianty (można łączyć):

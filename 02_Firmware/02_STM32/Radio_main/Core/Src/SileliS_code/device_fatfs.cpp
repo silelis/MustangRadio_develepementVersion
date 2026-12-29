@@ -5,8 +5,10 @@
  * (opis: device_fatfs.h).
  */
 #include <SileliS_code/device_fatfs.h>
+#include <SileliS_code/device_audioFilesPlayer_decoder.h>	//lista rozszerzeń plików audio
 #include <SileliS_code/menu_radioMegaStruct.h>	//radioStruct - podgląd danych nośnika (pStorage)
 #include <assert.h>
+#include <stdio.h>	//snprintf
 #include <string.h>
 #include <strings.h>	//strcasecmp
 
@@ -14,6 +16,8 @@ extern "C" ApplicationTypeDef Appli_state;	//usb_host.c - stan hosta USB (ustawi
 extern SD_HandleTypeDef hsd1;	//sdmmc.c - uchwyt karty SD (kasowanie zapamiętanego błędu HAL)
 extern USBH_HandleTypeDef hUsbHostHS;	//usb_host.c - uchwyt hosta USB (task USB: pole thread)
 extern radioMegaStruct radioStruct;	//tasksFunctions.cpp - podgląd danych nośnika (pStorage[])
+
+fatfsMedia *fatfsMedia::pDevices[fatfsMedia::MEDIA_COUNT] = { nullptr, nullptr };
 
 /********************************************************************
  * @brief  Konstruktor nośnika: zapamiętuje źródło i nazwę, podpina
@@ -36,7 +40,29 @@ fatfsMedia::fatfsMedia(mediaSource_t source, const char *name, FATFS *pFileSyste
 		source(source), name(name), pFileSystem(pFileSystem), pDrivePath(pDrivePath) {
 	ioMutex = xSemaphoreCreateMutex();
 	assert(ioMutex != nullptr);
+	walkMutex = xSemaphoreCreateMutex();
+	assert(walkMutex != nullptr);
+	playerWakeSemaphore = xSemaphoreCreateBinary();
+	assert(playerWakeSemaphore != nullptr);
 	radioStruct.audioDevices.mp3Player.pStorage[source] = &data;	//podgląd w radioStruct (tylko odczyt) - jak radioMenu / pExecutableButtonsArray
+	pDevices[source] = this;
+}
+
+/********************************************************************
+ * @brief  Obiekt nośnika USB / SD
+ *
+ * PO CO: taski nośników i odtwarzacz potrzebują metod (lockIo, odczyt
+ * pliku), a radioStruct...pStorage[] daje tylko dane do odczytu.
+ *
+ * @param  [source] [mediaSource_t] MEDIA_USB / MEDIA_SD
+ *
+ * @return [fatfsMedia*] nośnik; nullptr - zły indeks albo obiekt
+ * 			jeszcze nieutworzony (przed initTaskFunctions())
+ *
+ * @note   Obiekty static - wskaźnik ważny do wyłączenia radia.
+ *******************************************************************/
+fatfsMedia *fatfsMedia::getDevice(mediaSource_t source) {
+	return (source < MEDIA_COUNT) ? pDevices[source] : nullptr;
 }
 
 /********************************************************************
@@ -124,6 +150,44 @@ bool fatfsMedia::processNextStep(void) {
 }
 
 /********************************************************************
+ * @brief  Budzi task dekodera odtwarzacza
+ *
+ * PO CO: odtwarzacz nie musi co chwilę sprawdzać stanu karty i ESP32 -
+ * śpi, a ten, kto coś zmienił, go budzi.
+ *
+ * PO CO semafor tutaj, a nie w odtwarzaczu: odtwarzacz istnieje tylko w
+ * menu SD / USB, a nośnik zawsze. Inne taski nigdy nie sięgną więc do
+ * usuniętego obiektu.
+ *
+ * KTO WOŁA: mediaScanTask (zmiana stanu nośnika), parser I2C (stan pinów
+ * I2S ESP32), ReturnInit menu (powrót łącza), stopTasks() (wyjście z menu).
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Dowolny task, nie z przerwania. Gdy nikt nie czeka, semafor
+ * 			zostaje dany: następne waitForWake() wróci od razu, a dekoder
+ * 			tylko raz więcej sprawdzi stan. Zdarzenie nie ginie.
+ *******************************************************************/
+void fatfsMedia::wakePlayer(void) {
+	xSemaphoreGive(playerWakeSemaphore);
+}
+
+/********************************************************************
+ * @brief  Usypia task dekodera, aż ktoś zawoła wakePlayer()
+ *
+ * @param  NONE
+ *
+ * @return NONE - po powrocie zawsze sprawdzić stan od nowa
+ *
+ * @note   Tylko audioDecodeTask.
+ *******************************************************************/
+void fatfsMedia::waitForWake(void) {
+	xSemaphoreTake(playerWakeSemaphore, portMAX_DELAY);
+}
+
+/********************************************************************
  * @brief  Zajęcie nośnika przed wywołaniem FatFs
  *
  * PO CO: komenda sprawdzająca obecność karty SD nie może wejść w trakcie
@@ -186,7 +250,7 @@ FRESULT fatfsMedia::mount(void) {
  * @param  [fileName] [const char*] nazwa pliku
  *
  * @return [bool]
- * @retval [true] rozszerzenie z listy supportedAudioFiles::extension
+ * @retval [true] rozszerzenie z listy audioFilesPlayerDecoder::extension
  * @retval [false] inne rozszerzenie albo brak
  *
  * @note   Wielkość liter bez znaczenia (.MP3 = .mp3).
@@ -196,8 +260,8 @@ bool fatfsMedia::isAudioFile(const char *fileName) {
 	if (pDot == nullptr) {
 		return false;
 	}
-	for (uint8_t i = 0; i < supportedAudioFiles::count; i++) {
-		if (strcasecmp(pDot + 1, supportedAudioFiles::extension[i]) == 0) {
+	for (uint8_t i = 0; i < audioFilesPlayerDecoder::extensionCount; i++) {
+		if (strcasecmp(pDot + 1, audioFilesPlayerDecoder::extension[i]) == 0) {
 			return true;
 		}
 	}
@@ -207,39 +271,95 @@ bool fatfsMedia::isAudioFile(const char *fileName) {
 /********************************************************************
  * @brief  Skan nośnika: liczba katalogów z muzyką i plików audio
  *
- * Bez rekurencji (stos taska). Pomija: pliki / katalogi ukryte i
- * systemowe, nazwy od kropki, ścieżki dłuższe niż bufor, katalogi
- * głębsze niż maxScanDepth.
- *
- * WYJĘCIE NOŚNIKA: przed każdym wpisem sprawdza isChangePending(); w
- * środku odczytu - błąd FatFs. W obu przypadkach skan kończy się sam.
- *
  * @param  NONE
  *
  * @return [FRESULT] FR_OK - cały nośnik policzony; inaczej błąd FatFs /
  * 			FR_NOT_READY (nośnik wyjęty)
  *
- * @note   Prywatna - woła processNextStep(). Po przerwaniu katalogów nie
- * 			trzeba zamykać (_FS_LOCK = 0 - f_closedir nic nie zwalnia).
+ * @note   Prywatna - woła processNextStep().
  *******************************************************************/
 FRESULT fatfsMedia::scanAudioFiles(void) {
-	bool dirHasAudio[maxScanDepth] = { };
+	xSemaphoreTake(walkMutex, portMAX_DELAY);
+	const FRESULT result = walkAudioFiles(nullptr);
+	xSemaphoreGive(walkMutex);
+	return result;
+}
+
+/********************************************************************
+ * @brief  Pełna ścieżka pliku audio o podanym indeksie
+ *
+ * @param  [dirIdx] [uint16_t] katalog z muzyką, 0 … totalAudioDirs-1
+ * @param  [fileIdx] [uint16_t] plik w katalogu, od 0
+ * @param  [pPath] [char*] bufor na ścieżkę (np. "0:/Muzyka/a.mp3")
+ * @param  [pathSize] [size_t] rozmiar bufora (256 mieści każdą ścieżkę
+ * 			policzoną przez skan)
+ *
+ * @return [FRESULT] FR_OK; FR_NO_FILE - nie ma takiego pliku;
+ * 			FR_NOT_READY - nośnik wyjęty / nieprzeskanowany; błąd FatFs
+ *
+ * @note   Task odtwarzacza (czyta kartę - nie wołać z taska menu).
+ *******************************************************************/
+FRESULT fatfsMedia::getFilePath(uint16_t dirIdx, uint16_t fileIdx, char *pPath, size_t pathSize) {
+	assert(pPath);
+	const audioFileSearch_t search = { dirIdx, fileIdx, pPath, pathSize };
+	xSemaphoreTake(walkMutex, portMAX_DELAY);
+	const FRESULT result = walkAudioFiles(&search);
+	xSemaphoreGive(walkMutex);
+	if ((result != FR_NO_FILE) && (result != FR_NOT_READY)) {	//po wyjęciu nośnika nie zgłaszać - błąd trafiłby na nośnik włożony później
+		reportIoError(result);	//FR_OK - nic nie robi
+	}
+	return result;
+}
+
+/********************************************************************
+ * @brief  Przejście katalogów nośnika: skan albo szukanie po indeksie
+ *
+ * PO CO JEDNA FUNKCJA: skan i wybór pliku muszą pomijać te same pliki i
+ * iść w tej samej kolejności, inaczej indeksy się rozjadą.
+ *
+ * Bez rekurencji (stos taska). Pomija: pliki / katalogi ukryte i
+ * systemowe, nazwy od kropki, ścieżki dłuższe niż bufor, katalogi
+ * głębsze niż maxScanDepth. Katalog dostaje indeks przy pierwszym
+ * pliku audio.
+ *
+ * WYJĘCIE NOŚNIKA: przed każdym wpisem porównuje changeId z wartością z
+ * początku; w środku odczytu - błąd FatFs. Funkcja kończy się sama.
+ *
+ * @param  [pSearch] [const audioFileSearch_t*] nullptr - skan (liczniki
+ * 			w data.audioFiles); inaczej szukanie pliku (wynik: pPath)
+ *
+ * @return [FRESULT] FR_OK - policzone / znalezione; FR_NO_FILE - brak
+ * 			takiego indeksu; FR_NOT_READY - nośnik wyjęty; błąd FatFs
+ *
+ * @note   Prywatna, wołać z zajętym walkMutex. Po przerwaniu katalogów
+ * 			nie trzeba zamykać (_FS_LOCK = 0 - f_closedir nic nie zwalnia).
+ *******************************************************************/
+FRESULT fatfsMedia::walkAudioFiles(const audioFileSearch_t *pSearch) {
+	const uint32_t startChangeId = handledChangeId;	//przed odczytem stanu - późniejsza zmiana nośnika zostanie zauważona
+	uint16_t filesInDir[maxScanDepth] = { };
+	uint16_t dirIndex[maxScanDepth] = { };	//ważny, gdy filesInDir > 0
+	uint16_t totalDirs = 0;
+	uint16_t totalFiles = 0;
 	uint8_t level = 0;
 	FRESULT result;
 
-	data.audioFiles.totalAudioDirs = 0;
-	data.audioFiles.totalAudioFiles = 0;
+	if (pSearch == nullptr) {
+		data.audioFiles.totalAudioDirs = 0;
+		data.audioFiles.totalAudioFiles = 0;
+	} else if (data.state != MEDIA_STATE_SCANNED) {
+		return FR_NOT_READY;
+	}
 	strncpy(scanPath, pDrivePath, sizeof(scanPath) - 1);
 	scanPath[sizeof(scanPath) - 1] = '\0';
 	scanPathLength[0] = strlen(scanPath);
-	if (!lockIo()) {
+	if ((changeId != startChangeId) || !lockIo()) {
 		return FR_NOT_READY;
 	}
 	result = f_opendir(&scanDirs[0], scanPath);
 	unlockIo();
 
 	while (result == FR_OK) {
-		if (isChangePending() || !lockIo()) {
+		if ((changeId != startChangeId) || !lockIo()) {
 			return FR_NOT_READY;
 		}
 		result = f_readdir(&scanDirs[level], &scanFileInfo);
@@ -248,11 +368,11 @@ FRESULT fatfsMedia::scanAudioFiles(void) {
 			break;
 		}
 		if (scanFileInfo.fname[0] == '\0') {	//koniec katalogu - powrót do nadrzędnego
-			if (dirHasAudio[level]) {
-				data.audioFiles.totalAudioDirs = data.audioFiles.totalAudioDirs + 1;
+			if ((pSearch != nullptr) && (filesInDir[level] > 0) && (dirIndex[level] == pSearch->dirIdx)) {
+				return FR_NO_FILE;	//w tym katalogu jest mniej plików
 			}
 			if (level == 0) {
-				return FR_OK;
+				return (pSearch == nullptr) ? FR_OK : FR_NO_FILE;
 			}
 			level--;
 			scanPath[scanPathLength[level]] = '\0';
@@ -265,7 +385,7 @@ FRESULT fatfsMedia::scanAudioFiles(void) {
 		const bool needSeparator = (scanPath[parentLength - 1] != '/');
 		const size_t nameLength = strlen(scanFileInfo.fname);
 		if (parentLength + (needSeparator ? 1 : 0) + nameLength >= sizeof(scanPath)) {
-			continue;	//ścieżka za długa - ta sama reguła musi być przy wyborze pliku do grania
+			continue;	//ścieżka za długa
 		}
 		if (scanFileInfo.fattrib & AM_DIR) {
 			if (level + 1 >= maxScanDepth) {
@@ -278,16 +398,170 @@ FRESULT fatfsMedia::scanAudioFiles(void) {
 			memcpy(&scanPath[length], scanFileInfo.fname, nameLength + 1);
 			level++;
 			scanPathLength[level] = length + nameLength;
-			dirHasAudio[level] = false;
+			filesInDir[level] = 0;
 			if (!lockIo()) {
 				return FR_NOT_READY;
 			}
 			result = f_opendir(&scanDirs[level], scanPath);
 			unlockIo();
-		} else if (isAudioFile(scanFileInfo.fname) && (data.audioFiles.totalAudioFiles < UINT16_MAX)) {
-			data.audioFiles.totalAudioFiles = data.audioFiles.totalAudioFiles + 1;
-			dirHasAudio[level] = true;
+		} else if (isAudioFile(scanFileInfo.fname) && (totalFiles < UINT16_MAX)) {
+			if (filesInDir[level] == 0) {
+				dirIndex[level] = totalDirs++;
+			}
+			if ((pSearch != nullptr) && (dirIndex[level] == pSearch->dirIdx) && (filesInDir[level] == pSearch->fileIdx)) {
+				const int length = snprintf(pSearch->pPath, pSearch->pathSize, "%s%s%s", scanPath, needSeparator ? "/" : "", scanFileInfo.fname);
+				return ((length > 0) && ((size_t) length < pSearch->pathSize)) ? FR_OK : FR_INVALID_NAME;
+			}
+			filesInDir[level]++;
+			totalFiles++;
+			if (pSearch == nullptr) {
+				data.audioFiles.totalAudioDirs = totalDirs;
+				data.audioFiles.totalAudioFiles = totalFiles;
+			}
 		}
+	}
+	return result;
+}
+
+/********************************************************************
+ * @brief  Otwarcie pliku do odczytu
+ *
+ * @param  [pPath] [const char*] pełna ścieżka (getFilePath())
+ * @param  [pFileSize] [uint64_t*] wynik: rozmiar pliku [B] (zapis tylko
+ * 			przy FR_OK)
+ *
+ * @return [FRESULT] FR_OK; FR_NO_FILE / FR_NO_PATH - nie ma pliku;
+ * 			FR_NOT_READY - nośnik wyjęty / nieprzeskanowany; błąd FatFs
+ *
+ * @note   Jeden plik naraz: poprzedni zostaje zamknięty.
+ *******************************************************************/
+FRESULT fatfsMedia::openFile(const char *pPath, uint64_t *pFileSize) {
+	assert(pPath);
+	assert(pFileSize);
+	closeFile();
+	fileChangeId = handledChangeId;	//przed odczytem stanu - późniejsza zmiana nośnika zostanie zauważona
+	if ((data.state != MEDIA_STATE_SCANNED) || !lockFile()) {
+		return FR_NOT_READY;
+	}
+	const FRESULT result = f_open(&audioFile, pPath, FA_READ);
+	unlockIo();
+	if (result == FR_OK) {
+		isFileOpen = true;
+		*pFileSize = f_size(&audioFile);
+	}
+	return checkFileResult(result);
+}
+
+/********************************************************************
+ * @brief  Odczyt następnych bajtów otwartego pliku
+ *
+ * @param  [pBuffer] [uint8_t*] bufor; dla DMA karty SD adres wyrównany
+ * 			do 4 B
+ * @param  [size] [size_t] ile bajtów przeczytać
+ * @param  [pBytesRead] [size_t*] wynik: ile przeczytano; przy błędzie 0
+ *
+ * @return [FRESULT]
+ * @retval [FR_OK] odczytane; *pBytesRead < size = koniec pliku
+ * @retval [FR_NOT_READY] nośnik wyjęty
+ * @retval [inne] błąd FatFs - danych z bufora nie używać, także gdy
+ * 			część bajtów została odczytana
+ *
+ * @note   Najszybciej, gdy size i miejsce w pliku są wielokrotnością
+ * 			512 B: FatFs czyta wtedy prosto do pBuffer, bez kopiowania.
+ * 			Karta może zatrzymać task do SD_TIMEOUT (1 s).
+ *******************************************************************/
+FRESULT fatfsMedia::readFile(uint8_t *pBuffer, size_t size, size_t *pBytesRead) {
+	assert(pBuffer);
+	assert(pBytesRead);
+	UINT bytesRead = 0;
+	*pBytesRead = 0;
+	if (!isFileOpen) {
+		return FR_INVALID_OBJECT;
+	}
+	if (!lockFile()) {
+		return FR_NOT_READY;
+	}
+	const FRESULT result = f_read(&audioFile, pBuffer, size, &bytesRead);
+	unlockIo();
+	if (result == FR_OK) {
+		*pBytesRead = bytesRead;
+	}
+	return checkFileResult(result);
+}
+
+/********************************************************************
+ * @brief  Ustawienie miejsca odczytu w otwartym pliku
+ *
+ * @param  [offset] [uint64_t] bajt od początku pliku; za końcem pliku -
+ * 			ustawia koniec
+ *
+ * @return [FRESULT] FR_OK; FR_NOT_READY - nośnik wyjęty; błąd FatFs
+ *
+ * @note   Po zmianie miejsca wyczyścić bufor pliku i zsynchronizować
+ * 			dekoder.
+ *******************************************************************/
+FRESULT fatfsMedia::seekFile(uint64_t offset) {
+	if (!isFileOpen) {
+		return FR_INVALID_OBJECT;
+	}
+	if (!lockFile()) {
+		return FR_NOT_READY;
+	}
+	const FRESULT result = f_lseek(&audioFile, offset);
+	unlockIo();
+	return checkFileResult(result);
+}
+
+/********************************************************************
+ * @brief  Zamknięcie pliku
+ *
+ * @note   Bezpieczne także, gdy plik nie jest otwarty albo nośnik
+ * 			wyjęto (FatFs nie jest wtedy wołany). Wynik f_close() pominięty:
+ * 			plik tylko do odczytu, nic nie jest zapisywane.
+ *******************************************************************/
+void fatfsMedia::closeFile(void) {
+	if (isFileOpen && lockFile()) {
+		(void) f_close(&audioFile);
+		unlockIo();
+	}
+	isFileOpen = false;
+}
+
+/********************************************************************
+ * @brief  Zajęcie nośnika do pracy na otwartym pliku
+ *
+ * PO CO: po szybkim wyjęciu i włożeniu karty lockIo() znów się udaje,
+ * ale plik należy do poprzedniego montowania.
+ *
+ * @return [bool]
+ * @retval [true] nośnik zajęty - po FatFs unlockIo()
+ * @retval [false] nośnik wyjęty albo zmieniony - nie wołać FatFs
+ *
+ * @note   Prywatna.
+ *******************************************************************/
+bool fatfsMedia::lockFile(void) {
+	return (changeId == fileChangeId) && lockIo();
+}
+
+/********************************************************************
+ * @brief  Zgłoszenie błędu nośnika z operacji na pliku
+ *
+ * Brak pliku albo zła ścieżka to nie błąd nośnika - bez zgłoszenia,
+ * inaczej cały nośnik przeszedłby w ERROR.
+ *
+ * @param  [result] [FRESULT] wynik f_open / f_read / f_lseek
+ *
+ * @return [FRESULT] result bez zmian; FR_NOT_READY - nośnik wyjęto w
+ * 			trakcie (bez zgłoszenia: błąd trafiłby na nośnik włożony później)
+ *
+ * @note   Prywatna. Wołać po unlockIo().
+ *******************************************************************/
+FRESULT fatfsMedia::checkFileResult(FRESULT result) {
+	if (changeId != fileChangeId) {
+		return FR_NOT_READY;
+	}
+	if ((result != FR_NO_FILE) && (result != FR_NO_PATH) && (result != FR_INVALID_NAME)) {
+		reportIoError(result);	//FR_OK - nic nie robi
 	}
 	return result;
 }
@@ -338,17 +612,16 @@ const char *fatfsMedia::getStateName(void) const {
  * Odmontowuje nośnik, kasuje zgłoszony błąd FatFs, zeruje wynik skanu (liczba katalogów
  * i plików audio), etykietę nośnika i punkt wznowienia (resume,
  * także numer seryjny), ustawia stan MEDIA_STATE_NO_MEDIA.
- * Punkt wznowienia MUSI być zapisany do NVS PRZED clearData()
- * (KONTEKST_NVS pkt 7) - po włożeniu odczytywany z NVS.
+ * PO CO zerowany punkt wznowienia: po wyjęciu nie wiadomo, co się działo
+ * z nośnikiem - po ponownym włożeniu granie zaczyna się od początku.
  *
  * @param  NONE
  *
  * @return NONE
  *
  * @note   Prywatna - woła tylko processNextStep() (mediaScanTask).
- * 			Z odtwarzaczem: zapis punktu wznowienia do NVS przed
- * 			kasowaniem (przy wyjściu z menu USB / SD punkt zostaje -
- * 			clearData() woła tylko wyjęcie nośnika).
+ * 			Przy wyjściu z menu USB / SD punkt wznowienia zostaje -
+ * 			clearData() woła tylko wyjęcie nośnika.
  *******************************************************************/
 void fatfsMedia::clearData(void) {
 	xSemaphoreTake(ioMutex, portMAX_DELAY);	//wprost, nie lockIo(): nośnika już nie ma; f_mount(NULL) go nie czyta
@@ -357,7 +630,7 @@ void fatfsMedia::clearData(void) {
 	data.lastIoError = FR_OK;
 	data.audioFiles.totalAudioDirs = 0;
 	data.audioFiles.totalAudioFiles = 0;
-	data.resume = resumePoint_t();	//wartości domyślne ze struktury (serial 0 = brak punktu); zapis do NVS - wcześniej (KONTEKST_NVS pkt 7)
+	data.resume = resumePoint_t();	//wartości domyślne ze struktury (serial 0 = brak punktu)
 	data.label[0] = '\0';						//pusta etykieta
 	data.state = MEDIA_STATE_NO_MEDIA;
 }
