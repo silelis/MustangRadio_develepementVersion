@@ -59,6 +59,10 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### STAN NA KONIEC 2026-12-30 – od tego zacząć w nowej sesji (nowe konto)
+- **NIE SPRAWDZAĆ PONOWNIE działających formatów i plików (użytkownik 2026-12-30).** Po wznowieniu prac testować tylko nowy albo zmieniony kodek. Wyniki poniżej i w tabeli E są ważne. Powtórzyć tylko, gdy jest potrzeba:
+  - zmiana w kodzie wspólnym (`device_audioFilesPlayer`, `decoderSwitch`, `_decoderFile`, `_decoderTimeline`, `_oggContainer`, nośnik, bufory) – wtedy po jednym pliku z formatów, których dotyczy;
+  - włączenie I-Cache albo D-Cache (9.8), zmiana kompilatora lub jego opcji;
+  - zgłoszony błąd albo polecenie użytkownika.
 - **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `9f7307b7`. WMA na razie nie piszemy (użytkownik 2026-12-30): znalezione dekodery są na LGPL, warunki użycia w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
 - **Testy na radiu z plikami `Testy2` – ZROBIONE 2026-12-30** (18 plików po ok. 5 s, bez cache; powtórzyć po włączeniu I-Cache i D-Cache, 9.8):
 
@@ -100,7 +104,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 Robić dopiero, gdy użytkownik uzna kodeki za skończone (także po decyzji o Amidze / SID / grach).
 - **A. Raport dla użytkownika:** jakie są znane bugi i jakich funkcji nie ma, z poważnością i oceną, czy da się naprawić (punkt startu: KODEKI-1, tabela K1–K11).
 - **B. Audyt kodu** (niżej): wycieki pamięci, niepotrzebne zmienne, wyścigi, błędy.
-- **C. Sprawdzić, czy wszystkie funkcje odtwarzacza są przetestowane na każdym kodeku,** i uzupełnić braki. Tabela kodek × funkcja: granie, pauza, następny, poprzedni, początek utworu, FF, FR, losowo, automatyczne przejście do następnego pliku, powrót z innego źródła, wyjęcie karty (granie, pauza, przewijanie), uszkodzony plik, fizyczne klawisze, słuch. Stan na dziś: początek 9.0.
+- **C. Sprawdzić, czy wszystkie funkcje odtwarzacza są przetestowane na każdym kodeku,** i uzupełnić tylko braki (tego, co już zaliczone, nie powtarzać). Tabela kodek × funkcja: granie, pauza, następny, poprzedni, początek utworu, FF, FR, losowo, automatyczne przejście do następnego pliku, powrót z innego źródła, wyjęcie karty (granie, pauza, przewijanie), uszkodzony plik, fizyczne klawisze, słuch. Stan na dziś: początek 9.0.
 
 **B. Audyt – 2 agenty** (użytkownik; tylko czytają kod, każdy bez wiedzy o wynikach drugiego): (1) wycieki pamięci i błędy, (2) wyścigi i niepotrzebne zmienne. Każde znalezisko Claude sprawdza sam w kodzie, zanim trafi na listę.
 Zakres: odtwarzacz (`device_audioFilesPlayer*`, `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer`) i wszystkie nasze klasy w `device_audioFilesPlayer_codecs/`. Przeglądy z 9.11 były PRZED kodekami, więc klas kodeków nie obejmują.
@@ -555,7 +559,7 @@ Radio_main/
 **Testy nowego kodeka**
 1. Bibliotekę pobrać z oficjalnego źródła POZA repo, zapisać wersję, przeczytać licencję w źródle.
 2. PC (narzędzia `pc\` w 9.0): zgodność z `ffmpeg`, skoki, pliki uszkodzone i ucięte, plik o złym rozszerzeniu. Sprawdzić też rozmiar we flash, RAM i stos.
-3. Radio: D1–D6, D8, D9, D11, D13 (15 min), D14–D16 z 9.10; przełączanie między formatami i częstotliwościami, MP3 nadal gra.
+3. Radio: D1–D6, D8, D9, D11, D13 (15 min), D14–D16 z 9.10; przełączanie między formatami i częstotliwościami, MP3 nadal gra (jeden plik). Pozostałych działających formatów nie sprawdzać ponownie (wyjątki: początek 9.0).
 4. Pliki testowe w `Testy/<format>/`: ton 1000 Hz w 44,1 i 48 kHz, `lr`, mono, `skala`, plik o największym strumieniu, ucięty, ze śmieciami. Plików muzycznych nie commitować.
 5. Użytkownik na końcu: słuch (prawdziwy utwór, mono, pstryknięcia) i wyjęcie karty w graniu, pauzie i przewijaniu (9.9).
 
