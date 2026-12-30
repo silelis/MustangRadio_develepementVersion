@@ -2,6 +2,7 @@
 
 //task to core assigment
 #define TASK_TO_CORE1		1
+#define I2C_SLAVE_CORE		TASK_TO_CORE1	//rdzeń CAŁEGO I2C slave: przerwanie sterownika + taski "I2C slave rx" / "I2C slave tx" - muszą być na tym samym rdzeniu (opis: i2cSlaveDriverInstallTask, i2c_engine_slave.cpp); na rdzeniu 0 pracuje BT
 
 //Please set your hardware details - BEGINNING
 #define I2C_MASTER_PORT					1

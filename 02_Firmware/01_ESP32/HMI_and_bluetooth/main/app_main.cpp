@@ -92,9 +92,9 @@ extern "C" void app_main(void)
 	
 	BaseType_t taskCreated;	//wynik xTaskCreate - operacja zawsze poza makrem asercji, makro tylko sprawdza wynik
 	//configASSERT(xTaskCreate(i2cSlaveTransmit, "I2C slave tx", 128 * 8, NULL, tskIDLE_PRIORITY+1, &handlerTask_i2cSlaveTransmit));
-	taskCreated = xTaskCreate(i2cSlaveReceive, "I2C slave rx", 128 * 32, NULL, tskIDLE_PRIORITY + 3, &handlerTask_i2cSlaveReceive);	// +3: najwyższy z tasków I2C - po ISR od razu ponowne uzbrojenie odbioru (i2c_slave_receive), skraca okno z KONTEKST 3.5 do µs
+	taskCreated = xTaskCreatePinnedToCore(i2cSlaveReceive, "I2C slave rx", 128 * 32, NULL, tskIDLE_PRIORITY + 3, &handlerTask_i2cSlaveReceive, I2C_SLAVE_CORE);	// +3: najwyższy z tasków I2C - po ISR od razu ponowne uzbrojenie odbioru (i2c_slave_receive), skraca okno z KONTEKST 3.5 do µs
 	configASSERT(taskCreated == pdPASS);
-	taskCreated = xTaskCreate(i2cSlaveTransmit, "I2C slave tx", 128 * 32, NULL, tskIDLE_PRIORITY + 2, &handlerTask_i2cSlaveTransmit);
+	taskCreated = xTaskCreatePinnedToCore(i2cSlaveTransmit, "I2C slave tx", 128 * 32, NULL, tskIDLE_PRIORITY + 2, &handlerTask_i2cSlaveTransmit, I2C_SLAVE_CORE);	//rx i tx na rdzeniu przerwania I2C - NIE odpinać (i2cSlaveDriverInstallTask, i2c_engine_slave.cpp)
 	configASSERT(taskCreated == pdPASS);
 	
 	

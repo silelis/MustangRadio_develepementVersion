@@ -292,6 +292,31 @@ esp_err_t i2cEngin_slave::i2cTxWaitForFifoLoaded(void)
 }
 
 /*---------------------------------------------------------------
+ * Jednorazowy task: instaluje sterownik I2C slave na rdzeniu
+ * I2C_SLAVE_CORE (przerwanie działa na rdzeniu, na którym wywołano
+ * i2c_new_slave_device()), budzi konstruktor i sam się usuwa.
+ * PO CO: błąd sterownika IDF 5.2 (i2c_slave.c). s_i2c_handle_complete()
+ * najpierw budzi task odbioru (callback, slv_rx_mux), a DOPIERO POTEM
+ * wyłącza przerwania odbioru. Task na drugim rdzeniu zdążył w tym
+ * czasie uzbroić odbiór (i2c_slave_receive) i przerwania zostawały
+ * wyłączone na stałe: int_ena = 0, RX FIFO pełne, NACK na każdą ramkę,
+ * łącze DOWN aż do resetu ESP32 (2026-12-30). Do tego zmiany int_ena
+ * w sterowniku (odczyt-zapis) nie są chronione między rdzeniami.
+ * Gdy przerwanie i oba taski I2C slave są na jednym rdzeniu, task nie
+ * działa w trakcie przerwania i wyścigu nie ma.
+ * Parameters:
+ * void *installerTask		- uchwyt taska czekającego na instalację
+ * Returns:
+ * NONE
+ *---------------------------------------------------------------*/
+static void i2cSlaveDriverInstallTask(void *installerTask)
+{
+	ESP_ERROR_CHECK(i2c_new_slave_device(&i2c_config_slave, &handler_i2c_dev_slave));
+	xTaskNotifyGive((TaskHandle_t)installerTask);
+	vTaskDelete(NULL);
+}
+
+/*---------------------------------------------------------------
  * Konstruktor klasy odpwiadającej za komunikację ESP32 po i2c z
  * urządzeniami i2c master.
  * Parameters:
@@ -334,7 +359,9 @@ i2cEngin_slave::i2cEngin_slave(i2c_port_num_t i2c_port, gpio_num_t sda_io_num, g
 	// this->interruptRequestReset();
 	pPrintf->feedPrintf("%s bus interrupt request GPIO has been initialised on GPIO_num_%d.", this->TAG, this->i2cSlave_intRequestPin);
 
-	ESP_ERROR_CHECK(i2c_new_slave_device(&i2c_config_slave, &handler_i2c_dev_slave));
+	BaseType_t taskCreated = xTaskCreatePinnedToCore(i2cSlaveDriverInstallTask, "I2C install", 128 * 32, xTaskGetCurrentTaskHandle(), tskIDLE_PRIORITY + 3, nullptr, I2C_SLAVE_CORE);
+	configASSERT(taskCreated == pdPASS);
+	ulTaskNotifyTake(pdTRUE, portMAX_DELAY);	// czekanie na koniec instalacji - dalej potrzebny handler_i2c_dev_slave
 	// Filtr zakłóceń SCL/SDA (7 cykli APB, ok. 87 ns). Sterownik slave z IDF 5.2 go nie włącza - bez niego NACK, błędy CRC i DOWN/UP łącza. Mimo "master" w nazwie ustawia wspólne rejestry I2C.
 	i2c_ll_master_set_filter(&I2C0, 7);
 

@@ -455,11 +455,16 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 - OK – wznowienie po przejściu przez wszystkie źródła: ten sam utwór od tego samego miejsca.
 - OK – wyjęcie karty: w trakcie grania 2 razy, w pauzie, gdy gra inne źródło, w trakcie przewijania. Cisza, I2S w high-Z; po włożeniu na SD gra sam pierwszy plik (ok. 0,2 s od wykrycia).
 
-**ZOSTAŁO – od tego zacząć (użytkownik: jutro, 2026-12-30):**
-1. Korektor na fizycznych klawiszach: BUT2 / BUT3 / BUT4 nic nie robią, po wyjściu (czas, długie EQU) znowu działają. Nie kręcić VOL: `assert`.
+**2026-12-30:**
+- OK – korektor na fizycznych klawiszach: BUT3 / BUT4 (także BUT5, BUT1) nic nie robią, po wyjściu (czas, długie EQU) znowu działają. BUT2 nie było w logu (to samo odpięcie klawiszy).
+- OK – telefon na BT: po przejściu przez wszystkie źródła łączy się bez parowania; BUT3 pauza / granie (log).
+- Znaleziony i poprawiony błąd: ESP32 przestawał odbierać I2C (`KONTEKST_I2C.md`, sekcja 3, zasada jednego rdzenia).
+
+**ZOSTAŁO – od tego zacząć:**
+1. Nie kręcić VOL: `assert`.
 2. Inna karta; karta bez muzyki (led3 czerwony / zielony na zmianę).
 3. 10 min słuchania: trzaski w utworze, przy zmianie pliku, pauzie i przewijaniu; czy skok 3 s jest wygodny.
-4. Telefon na BT: led3, klawisze, korektor nie steruje telefonem, SD ↔ BT 3 razy.
+4. Telefon na BT (na ESP32 z poprawką z 2026-12-30): led3, BUT2 / BUT4, korektor nie steruje telefonem, SD ↔ BT 3 razy, kilkanaście minut grania z telefonu bez rozłączenia.
 5. Karta w PC: katalog „Święta” z plikiem `.mp3` (polskie znaki w nazwie katalogu), potem w radiu.
 6. Pozostałe punkty części E: wyjęcie w trakcie skanu, SD ↔ BT i power off w środku utworu, reszta stanów led3.
 
