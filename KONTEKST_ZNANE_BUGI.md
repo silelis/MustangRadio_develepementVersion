@@ -3,7 +3,7 @@
 > **Dla Claude:** lista znanych, świadomie niepoprawionych błędów (objaw, przyczyna, dlaczego nie poprawione, możliwe rozwiązanie). Zasady pracy: `KONTEKST_I2C.md`, sekcja 0. Przy poprawieniu błędu – przenieść wpis do historii gita (usunąć stąd).
 > **Każdy wpis musi mieć** (wymaganie użytkownika 2026-12-29): objaw; **miejsce w kodzie** – układ (STM32 / ESP32), pełna ścieżka pliku, klasa i metoda, konkretny warunek / zmienna; przebieg krok po kroku; przyczynę; dlaczego nie poprawione; **jak naprawić** (co i w której metodzie zmienić); jak wymusić i sprawdzić. Szukać po nazwach metod i warunkach, nie po numerach linii (przesuwają się).
 > Skróty ścieżek: **STM** = `02_Firmware/02_STM32/Radio_main/Core/`, **ESP** = `02_Firmware/01_ESP32/HMI_and_bluetooth/main/`.
-> Stan na **2026-12-29**.
+> Stan na **2026-12-30**.
 
 ---
 
@@ -21,6 +21,22 @@
 - **Dlaczego nie z AVRC PLAYING:** telefon wysyła FAŁSZYWE PLAYING 0,6–0,9 s po każdej pauzie (muzyka stoi) – nieodróżnialne od prawdziwego wznowienia. Filtr czasowy (PLAYING > 1,2 s po PAUSED = prawdziwe) – zrobiony i **odrzucony przez użytkownika** (2026-12-16).
 - **Możliwe rozwiązanie:** sygnał „gra” z pozycji utworu (`onPlayPosCallback`, co 1 s – pozycja rośnie tylko przy graniu); najpierw sprawdzić, czy telefon wysyła pozycję także w pauzie. Zmiana w `onPlayPosCallback()`: gdy `play_pos` jest większe od poprzedniego `playPosMs` (porównać przed zapisem) → `playPauseTogglePlaying = true`. Uważać na pozycję wysłaną tuż po pauzie i na zmianę utworu.
 - **Jak sprawdzić:** telefon gra przez BT; pauza i wznowienie na telefonie w ciągu ok. 1 s; BUT3 raz. W logu ESP32 powinno być `PlayPauseToggle -> pause`, dziś jest `-> play`. Powtórzyć ze wznowieniem po 5 s i z samą pauzą.
+
+---
+
+## BT-2: znany telefon nie łączy się z radiem, dopóki nie „zapomni” się go w telefonie (2026-12-30, 1 raz)
+
+- **Objaw:** telefon był wcześniej sparowany z „SileliS Radio”. BT w radiu włączony i widoczny, a telefon się nie łączy. Po „Zapomnij urządzenie” i sparowaniu od nowa działa.
+- **Log:** w czasie nieudanych prób ESP32 nie wypisał nic (nawet `onConnCallback: ... CONNECTING`), czyli połączenie A2DP się nie zaczęło. Po nowym parowaniu od razu CONNECTING → CONNECTED (0,05 s).
+- **Przyczyna: NIEUSTALONA.** Podejrzenie: telefon ma klucz parowania, którego radio już nie ma (albo mają różne). Radio trzyma klucze w partycji `nvs` ESP32 (0x9000, 24 KB).
+- **Miejsce w kodzie (ESP32) – co może skasować klucze:**
+  - `ESP/NVSeeprom/NVSeeprom.cpp`, `NVS::ereaseAndInit()` (`nvs_flash_erase()` całej partycji): wołane z konstruktora przy `ESP_ERR_NVS_NO_FREE_PAGES` / `NEW_VERSION_FOUND` oraz z klawiszy `{'b', 0xa3}` (BUT2+BUT3+BUT4+EQU) w `tasksFunctions.cpp`, `keyboardQueueParameters_isEmergencyResetRequired()`;
+  - biblioteka: `BluetoothA2DPCommon::init_nvs()` – to samo przy tych samych błędach;
+  - wgrywanie esptool z `--erase-all`. Zwykłe wgrywanie (`program_esp_bins`: 0x1000, 0x8000, 0x10000) partycji `nvs` nie obejmuje, więc samo nie powinno kasować parowania – niesprawdzone.
+  - Nie winne: `clean_last_connection()` przy BT Off kasuje tylko adres ostatniego telefonu, nie klucz.
+- **Dlaczego nie poprawione:** przyczyna nieznana; obejście: zapomnieć radio w telefonie i sparować ponownie.
+- **Jak sprawdzić (po kolei, bez parowania na nowo):** (1) rozłączyć i połączyć telefon; (2) BT → inne źródło → BT i połączyć; (3) wyłączyć i włączyć radio, połączyć; (4) wgrać ten sam ESP32, połączyć. Pierwszy krok, po którym się nie połączy, wskazuje winnego. Liczbę zapamiętanych telefonów daje `esp_bt_gap_get_bond_device_num()`.
+- **Jak naprawić:** zależnie od wyniku. Gdy radio gubi klucz przez błąd NVS – nie kasować całej partycji bez logu; gdy klucze są różne – w obsłudze `ESP_BT_GAP_AUTH_CMPL_EVT` przy nieudanym uwierzytelnieniu usunąć stary klucz (`esp_bt_gap_remove_bond_device()`), żeby telefon mógł sparować się od nowa.
 
 ---
 
