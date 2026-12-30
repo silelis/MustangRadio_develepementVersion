@@ -40,6 +40,9 @@
 #if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")
 #define AUDIO_CODEC_OGG_VORBIS
 #endif
+#if __has_include("../../../Middlewares/Third_Party/opus/include/opus.h") && __has_include("../../../Middlewares/Third_Party/libogg/include/ogg/ogg.h")
+#define AUDIO_CODEC_OPUS
+#endif
 #if __has_include("../../../Middlewares/Third_Party/pvaac/pvmp4audiodecoder_api.h")
 #define AUDIO_CODEC_AAC
 #endif
@@ -69,6 +72,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_OGG_VORBIS
 			"ogg", "oga",
+#endif
+#ifdef AUDIO_CODEC_OPUS
+			"opus",
 #endif
 #ifdef AUDIO_CODEC_AAC
 			"aac",

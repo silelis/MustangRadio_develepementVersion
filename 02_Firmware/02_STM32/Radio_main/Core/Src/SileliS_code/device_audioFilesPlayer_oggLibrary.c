@@ -15,7 +15,7 @@
  * optymalizację można włączyć tutaj - bez zmian w bibliotece i w projekcie.
  */
 
-#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")
+#if __has_include("../../../Middlewares/Third_Party/libogg/include/ogg/ogg.h")
 
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize ("O2")	//także w Debug (-O0): bez optymalizacji dekodowanie może nie nadążyć za graniem
@@ -32,9 +32,11 @@
 #define __inline__ __inline__ __attribute__((always_inline))	//w Debug (-O0) GCC nie wstawia zwykłych inline - mnożenia byłyby osobnymi funkcjami
 #endif
 
+
 #include "../../../Middlewares/Third_Party/libogg/src/bitwise.c"
 #include "../../../Middlewares/Third_Party/libogg/src/framing.c"
 
+#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")	//Vorbis; samego libogg używa też Opus
 //Te same nazwy funkcji lokalnych (static) w kilku plikach biblioteki - każdy plik dostaje własną.
 #define ilog ilog_block
 #include "../../../Middlewares/Third_Party/tremor/block.c"
@@ -85,4 +87,5 @@ void oggLibraryFreeTemp(void) {
 #include "../../../Middlewares/Third_Party/tremor/sharedbook.c"
 #undef bitreverse
 
-#endif
+#endif /* tremor */
+#endif /* libogg */

@@ -119,7 +119,7 @@ void audioFilesPlayerDecoderStream::decodeFrame(const uint8_t *pData, size_t siz
 			return;
 		}
 	}
-	const size_t limit = isLastPart ? size : (size - LAST_PART_SIZE);
+	const size_t limit = (size > LAST_PART_SIZE) ? (size - LAST_PART_SIZE) : 1;	//także na końcu pliku: gdy odtwarzacz nie ma już bajtów, kończy grać, a biblioteka może mieć jeszcze dźwięk
 	pFrame->bytesUsed = (copiedAhead < limit) ? copiedAhead : limit;
 	if ((pFrame->samples == 0) && (copiedAhead < limit)) {
 		pFrame->bytesUsed = 1;	//resztę odda razem z dźwiękiem: odtwarzacz liczy długość skoku (FF / FR) tylko z wywołań z dźwiękiem

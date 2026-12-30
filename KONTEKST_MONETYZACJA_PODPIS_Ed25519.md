@@ -62,6 +62,7 @@
 | minimp3 (STM32, `Middlewares/Third_Party/minimp3`) | CC0 | OK; dekoder MP3, commit `928adbca`, pliki bez zmian |
 | PacketVideo aacdec (STM32, `Middlewares/Third_Party/pvaac`) | Apache 2.0; w części plików także nota ISO/IEC MPEG | OK, bez obowiązku pokazywania kodu; do programu dołączyć tekst Apache 2.0 i `NOTICE`, not w plikach nie usuwać; nota ISO: darmowo tylko w produktach zgodnych z MPEG. **Patenty na AAC / HE-AAC to osobna sprawa – licencja kodu ich nie obejmuje; sprawdzić przed sprzedażą.** Android 4.0, commit `df331873`; trzy pliki zmienione i oznaczone na początku (`get_tns.cpp`, `extractframeinfo.cpp`, `sbr_reset_dec.cpp`), reszta bez zmian |
 | Apple ALAC (STM32, `Middlewares/Third_Party/alac`) | Apache 2.0 | OK; `LICENSE` w katalogu; tylko dekoder, commit `c38887c5`, pliki bez zmian; tekst licencji dołączyć do programu |
+| libopus (STM32, `Middlewares/Third_Party/opus`) | BSD (Xiph.Org i inni) | OK; `COPYING` w katalogu, patenty bezpłatne (opis tamże); tylko pliki dekodera, bez zmian, commit `02ba31e1`; tekst licencji dołączyć do programu |
 | Tremor (STM32, `Middlewares/Third_Party/tremor`) | BSD (Xiph.Org) | OK; `COPYING` w katalogu; commit `820fb323`, pliki bez zmian; tekst licencji dołączyć też do programu w postaci binarnej |
 | libogg (STM32, `Middlewares/Third_Party/libogg`) | BSD (Xiph.Org) | jak Tremor; commit `06a5e026`; `config_types.h` nasz |
 | dr_flac (STM32, `Middlewares/Third_Party/dr_libs`) | domena publiczna albo MIT-0 | OK; ten sam `LICENSE` co dr_wav; v0.13.5, commit `dfbebc36`, pliki bez zmian |

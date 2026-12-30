@@ -13,6 +13,7 @@
 #include <SileliS_code/device_audioFilesPlayer_wav.h>
 #include <SileliS_code/device_audioFilesPlayer_flac.h>
 #include <SileliS_code/device_audioFilesPlayer_ogg.h>
+#include <SileliS_code/device_audioFilesPlayer_opus.h>
 #include <SileliS_code/device_audioFilesPlayer_aac.h>
 #include <SileliS_code/device_audioFilesPlayer_m4a.h>
 #include <assert.h>
@@ -49,6 +50,9 @@ audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::dete
 	}
 	if ((size >= 35) && (memcmp(pData, "OggS", 4) == 0) && (memcmp(&pData[28], "\x01vorbis", 7) == 0)) {	//pierwsza strona OGG: 27 B, 1 długość i nagłówek kodeka
 		return AUDIO_FORMAT_OGG_VORBIS;
+	}
+	if ((size >= 36) && (memcmp(pData, "OggS", 4) == 0) && (memcmp(&pData[28], "OpusHead", 8) == 0)) {
+		return AUDIO_FORMAT_OPUS;
 	}
 	if ((size >= 2) && (pData[0] == 0xFF) && ((pData[1] & 0xF6) == 0xF0)) {	//ADTS
 		return AUDIO_FORMAT_AAC;
@@ -115,6 +119,11 @@ audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audi
 		pDecoder = new (std::nothrow) audioFilesPlayerDecoderM4a();
 #endif
 		break;
+	case AUDIO_FORMAT_OPUS:
+#ifdef AUDIO_CODEC_OPUS
+		pDecoder = new (std::nothrow) audioFilesPlayerDecoderOpus();
+#endif
+		break;
 	case AUDIO_FORMAT_UNKNOWN:
 		break;	//nieznany plik - log w playFile(), plik pominięty
 	case AUDIO_FORMAT_COUNT:
@@ -153,7 +162,8 @@ const audioFilesPlayerDecoderSwitch::formatInfo_t &audioFilesPlayerDecoderSwitch
 			{ AUDIO_FORMAT_FLAC,	"FLAC",		true,	true,	true },
 			{ AUDIO_FORMAT_OGG_VORBIS,	"OGG",		true,	true,	true },
 			{ AUDIO_FORMAT_AAC,		"AAC",		true,	true,	true },
-			{ AUDIO_FORMAT_M4A,		"M4A",		true,	true,	true }
+			{ AUDIO_FORMAT_M4A,		"M4A",		true,	true,	true },
+			{ AUDIO_FORMAT_OPUS,	"OPUS",		true,	true,	true }
 	};
 	static_assert((sizeof(formats) / sizeof(formats[0])) == AUDIO_FORMAT_COUNT, "getFormatInfo(): brak wiersza dla formatu z audioFormat_t");
 	static_assert([] {	//wykonuje się podczas kompilacji, w programie tego nie ma

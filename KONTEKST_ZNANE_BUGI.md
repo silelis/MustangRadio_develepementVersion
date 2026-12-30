@@ -62,6 +62,7 @@
 - **Miejsce:** `device_audioFilesPlayer_ogg.cpp`, `restartStream()` i `decodeStream()`.
 - **Przyczyna:** po skoku dekoder musi czekać na początek następnej strony OGG (zwykle ok. 4 KB) i gubi stronę, którą miał w buforze; do tego zmienny bitrate.
 - **Pomysł:** strony mają zapisany dokładny czas (`granulepos`), ale kodek nie może dziś poprawić `playedSamples` bez zmiany w `device_audioFilesPlayer.cpp`.
+- **Dotyczy też Opus (2026-12-30):** plik mowy 12 kbit/s ląduje na PC do ok. 4 s za daleko na jeden skok, więc FR może tam nie cofać; `skala.opus` (typowy bitrate) na radiu przewija poprawnie w obie strony. Miejsce: `device_audioFilesPlayer_oggContainer.cpp`, klasa `audioFilesPlayerDecoderOggContainer` (strona OGG trwa ok. 1 s, a bufor trzyma dane na zapas). Pomysł: czytać strony samemu przez `audioFilesPlayerDecoderFile` i brać czas ze strony, jak w `device_audioFilesPlayer_m4a.cpp`.
 
 ## KODEKI-1: czego odtwarzacz nie gra i czego nie sprawdzono (2026-12-30)
 Do przejrzenia z użytkownikiem zaraz po zakończeniu kodeków (`KONTEKST_MP3.md` 9.0).
