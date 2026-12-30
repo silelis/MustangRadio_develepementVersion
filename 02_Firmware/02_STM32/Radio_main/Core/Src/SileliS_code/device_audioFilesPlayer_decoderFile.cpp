@@ -24,6 +24,7 @@ extern radioMegaStruct radioStruct;	//tasksFunctions.cpp
 
 //Jeden na radio: gra tylko jeden plik naraz. BEZ CACHE: DMA karty pisze sektory do bufora w FIL (jak audioFileMemory w device_fatfs.cpp).
 DMA_NOCACHE static FIL headerFileMemory;
+DMA_NOCACHE alignas(32) static uint8_t readBuffer[audioFilesPlayerDecoderFile::READ_BUFFER_SIZE];	//używać tylko w read()
 static bool isHeaderFileUsed = false;
 
 /********************************************************************
@@ -40,7 +41,7 @@ static fatfsMedia *getPlayingDevice(void) {
  * @note   Po nieudanym otwarciu isOpen() = false, a read() zwraca 0.
  *******************************************************************/
 audioFilesPlayerDecoderFile::audioFilesPlayerDecoderFile(void) :
-		isFileOpen(false), fileSize(0), audioStart(0) {
+		isFileOpen(false), fileSize(0), audioStart(0), bufferOffset(0), bufferFill(0) {
 	assert(!isHeaderFileUsed);	//drugi obiekt naraz zniszczyłby uchwyt pierwszego
 	fatfsMedia *pDevice = getPlayingDevice();
 	if ((pDevice == nullptr) || (pDevice->getState() != fatfsMedia::MEDIA_STATE_SCANNED) || !pDevice->lockIo()) {
@@ -76,9 +77,9 @@ audioFilesPlayerDecoderFile::~audioFilesPlayerDecoderFile(void) {
 /********************************************************************
  * @brief  Czyta dane z dowolnego miejsca pliku
  *
- * PO CO kawałki po pół sektora: cały sektor FatFs czytałby przez DMA
- * wprost do pBuffer, a ten nie musi być wyrównany ani bez cache. Mniejszy
- * kawałek zawsze przechodzi przez bufor w FIL.
+ * PO CO własny bufor: całe sektory FatFs czyta przez DMA wprost do podanej
+ * pamięci, a pBuffer nie musi być wyrównany ani bez cache. Do readBuffer idzie
+ * naraz 8 sektorów - dużo szybciej niż po jednym przez bufor w FIL.
  *
  * @param  [offset] [uint64_t] od początku pliku [B]
  * @param  [pBuffer] [void*] wynik; dowolna pamięć
@@ -87,27 +88,32 @@ audioFilesPlayerDecoderFile::~audioFilesPlayerDecoderFile(void) {
  * @return [size_t] ile przeczytano; mniej niż size - koniec pliku albo błąd
  *******************************************************************/
 size_t audioFilesPlayerDecoderFile::read(uint64_t offset, void *pBuffer, size_t size) {
-	static constexpr size_t PART_SIZE = _MIN_SS / 2;
 	uint8_t *pOut = static_cast<uint8_t*>(pBuffer);
 	size_t done = 0;
 	fatfsMedia *pDevice = getPlayingDevice();
 	while (isFileOpen && (done < size) && (offset < fileSize)) {
-		const size_t toPartEnd = PART_SIZE - (size_t) (offset % PART_SIZE);
-		const size_t part = ((size - done) < toPartEnd) ? (size - done) : toPartEnd;
-		UINT bytesRead = 0;
-		if (!pDevice->lockIo()) {
-			break;
+		const size_t place = (size_t) (offset % READ_BUFFER_SIZE);
+		if ((offset - place != bufferOffset) || (place >= bufferFill)) {	//tego kawałka pliku nie ma w buforze
+			UINT bytesRead = 0;
+			bufferFill = 0;
+			bufferOffset = offset - place;
+			if (!pDevice->lockIo()) {
+				break;
+			}
+			FRESULT result = (f_tell(&headerFileMemory) == bufferOffset) ? FR_OK : f_lseek(&headerFileMemory, bufferOffset);
+			if (result == FR_OK) {
+				result = f_read(&headerFileMemory, readBuffer, READ_BUFFER_SIZE, &bytesRead);
+			}
+			pDevice->unlockIo();
+			if ((result != FR_OK) || (bytesRead <= place)) {
+				break;
+			}
+			bufferFill = bytesRead;
 		}
-		FRESULT result = (f_tell(&headerFileMemory) == offset) ? FR_OK : f_lseek(&headerFileMemory, offset);
-		if (result == FR_OK) {
-			result = f_read(&headerFileMemory, &pOut[done], part, &bytesRead);
-		}
-		pDevice->unlockIo();
-		if ((result != FR_OK) || (bytesRead == 0)) {
-			break;
-		}
-		done += bytesRead;
-		offset += bytesRead;
+		const size_t part = ((size - done) < (bufferFill - place)) ? (size - done) : (bufferFill - place);
+		memcpy(&pOut[done], &readBuffer[place], part);
+		done += part;
+		offset += part;
 	}
 	return done;
 }

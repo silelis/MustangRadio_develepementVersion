@@ -21,33 +21,29 @@
 #define DR_FLAC_IMPLEMENTATION	//drugie dołączenie dr_flac.h: teraz z kodem dekodera
 #include "../../../Middlewares/Third_Party/dr_libs/dr_flac.h"
 #include <SileliS_code/device_audioFilesPlayer_flac.h>
-#include <assert.h>
 
 /********************************************************************
  * @brief  Konstruktor: czyta nagłówek (STREAMINFO) i omija okładkę
  *
- * PAMIĘĆ: dekoder trzyma cały blok (zwykle 4096 próbek x kanały x 4 B), a
- * bufor wejściowy musi pomieścić największą ramkę: z nagłówka, a gdy go tam
- * nie ma - nieskompresowaną. Nie większy: skok (FF / FR) gubi zawartość bufora,
- * przy cichym albo prostym dźwięku 20 KB to ponad 1 s.
+ * PAMIĘĆ: dekoder trzyma cały blok (zwykle 4096 próbek x kanały x 4 B).
  *
  * @note   Plik uszkodzony albo brak pamięci: isReady() = false.
  *******************************************************************/
 audioFilesPlayerDecoderFlac::audioFilesPlayerDecoderFlac(void) :
-		pFlac(nullptr), isHeaderOk(false), headerPosition(file.getAudioStart()), maxBlockSamples(0), maxFrameBytes(0) {
+		pFlac(nullptr), position(file.getAudioStart()) {
 	if (!file.isOpen()) {
 		return;
 	}
-	pFlac = drflac_open_with_metadata(readCallback, seekCallback, tellCallback, metadataCallback, this, NULL);
+	pFlac = drflac_open(readCallback, seekCallback, tellCallback, this, NULL);
 	if (pFlac == nullptr) {
 		return;
 	}
-	headerSize = pFlac->firstFLACFramePosInBytes;
-	size_t maxFrameSize = (size_t) maxBlockSamples * pFlac->channels * ((pFlac->bitsPerSample + 7) / 8) + 64;
-	if ((maxFrameBytes > 0) && (maxFrameBytes < maxFrameSize)) {
-		maxFrameSize = maxFrameBytes;
+	if (pFlac->totalPCMFrameCount == 0) {	//długości nie podano
+		pFlac->totalPCMFrameCount = findTotalSamples();
 	}
-	isHeaderOk = (maxBlockSamples > 0) && allocateInput(maxFrameSize + DR_FLAC_BUFFER_SIZE);
+	sampleRate = pFlac->sampleRate;
+	channels = (pFlac->channels > 1) ? 2 : 1;
+	totalSamples = pFlac->totalPCMFrameCount;
 }
 
 audioFilesPlayerDecoderFlac::~audioFilesPlayerDecoderFlac(void) {
@@ -55,90 +51,82 @@ audioFilesPlayerDecoderFlac::~audioFilesPlayerDecoderFlac(void) {
 }
 
 /********************************************************************
- * @brief  Nowe miejsce w pliku: biblioteka sama znajdzie następną ramkę
- * 			(znacznik synchronizacji i CRC nagłówka)
+ * @brief  Długość utworu z numeru ostatniej ramki - gdy nie ma jej w nagłówku
+ * 			(plik zapisany na żywo, np. ze strumienia)
+ *
+ * @return [uint64_t] próbki na kanał; 0 - nie ma żadnej dobrej ramki
  *******************************************************************/
-void audioFilesPlayerDecoderFlac::restartStream(void) {
-	(void) drflac__seek_to_first_frame(pFlac);	//tylko zerowanie: seekCallback() niczego nie przesuwa
+uint64_t audioFilesPlayerDecoderFlac::findTotalSamples(void) {
+	static constexpr uint64_t END_PART = 65536;	//[B]; mieści zwykle kilka ostatnich ramek
+	const uint64_t first = pFlac->firstFLACFramePosInBytes;
+	const uint64_t size = file.getSize() - file.getAudioStart();
+	uint64_t offset = (size > first + END_PART) ? (size - END_PART) : first;
+	uint64_t samples = 0;
+	if (drflac__seek_to_approximate_flac_frame_to_byte(pFlac, offset, first, size, &offset)) {
+		do {
+			drflac_uint64 lastSample = 0;
+			drflac__get_pcm_frame_range_of_current_flac_frame(pFlac, NULL, &lastSample);
+			samples = lastSample + 1;
+		} while (drflac__read_and_decode_next_flac_frame(pFlac));
+	}
+	(void) drflac__seek_to_first_frame(pFlac);
+	return samples;
+}
+
+/********************************************************************
+ * @brief  Skok co do próbki: tabela miejsc z pliku albo połowienie - wszystko
+ * 			robi biblioteka
+ *******************************************************************/
+bool audioFilesPlayerDecoderFlac::seekTo(uint64_t sample) {
+	return drflac_seek_to_pcm_frame(pFlac, sample) != DRFLAC_FALSE;
 }
 
 /********************************************************************
  * @brief  Dekoduje następny kawałek; 24 bity obcina do 16
  *
  * Więcej niż 2 kanały: gra dwa pierwsze (lewy i prawy przód).
- *
- * Najwyżej JEDNA nowa ramka na wywołanie - na tyle danych jest bufor. Bloki
- * bywają krótsze niż PCM_SAMPLES, więc najpierw 1 próbka (biblioteka czyta
- * ramkę), a potem nie więcej, niż z tej ramki zostało.
  *******************************************************************/
-void audioFilesPlayerDecoderFlac::decodeStream(int16_t *pPcm, frame_t *pFrame) {
-	const uint32_t channels = pFlac->channels;
-	const uint32_t maxSamples = PCM_SAMPLES / ((channels > 2) ? channels : 2);
-	uint32_t samples = (uint32_t) drflac_read_pcm_frames_s16(pFlac, 1, pPcm);
-	if (samples > 0) {
-		const uint32_t rest = pFlac->currentFLACFrame.pcmFramesRemaining;
-		samples += (uint32_t) drflac_read_pcm_frames_s16(pFlac, (rest < maxSamples) ? rest : (maxSamples - 1), &pPcm[channels]);
+size_t audioFilesPlayerDecoderFlac::decodePart(int16_t *pPcm, size_t maxSamples) {
+	const size_t fileChannels = pFlac->channels;
+	const size_t limit = PCM_SAMPLES / fileChannels;	//w pPcm muszą się na chwilę zmieścić wszystkie kanały
+	size_t samples = 0;
+	uint32_t endCount = 0;
+	for (uint32_t i = 0; (samples == 0) && (i < MAX_BAD_FRAMES) && (endCount < 2); i++) {	//0 próbek = koniec pliku albo uszkodzona ramka; następne wywołanie szuka dalej
+		samples = (size_t) drflac_read_pcm_frames_s16(pFlac, (maxSamples < limit) ? maxSamples : limit, pPcm);
+		endCount += (position >= file.getSize()) ? 1 : 0;
 	}
-	if (channels > 2) {
-		for (uint32_t i = 0; i < samples; i++) {
-			pPcm[2 * i] = pPcm[i * channels];
-			pPcm[2 * i + 1] = pPcm[i * channels + 1];
+	if (fileChannels > 2) {
+		for (size_t i = 0; i < samples; i++) {
+			pPcm[2 * i] = pPcm[i * fileChannels];
+			pPcm[2 * i + 1] = pPcm[i * fileChannels + 1];
 		}
 	}
-	pFrame->samples = (uint16_t) samples;
-	pFrame->channels = (channels > 2) ? 2 : (uint8_t) channels;
-	pFrame->sampleRate = pFlac->sampleRate;
+	return samples;
 }
 
-/********************************************************************
- * @brief  Biblioteka prosi o dane: nagłówek z pliku, dźwięk z bufora
- *******************************************************************/
 size_t audioFilesPlayerDecoderFlac::readCallback(void *pUserData, void *pBufferOut, size_t bytesToRead) {
 	audioFilesPlayerDecoderFlac &decoder = *static_cast<audioFilesPlayerDecoderFlac*>(pUserData);
-	if (decoder.isHeaderOk) {
-		return decoder.readInput(pBufferOut, bytesToRead);
-	}
-	const size_t count = decoder.file.read(decoder.headerPosition, pBufferOut, bytesToRead);
-	decoder.headerPosition += count;
+	const size_t count = decoder.file.read(decoder.position, pBufferOut, bytesToRead);
+	decoder.position += count;
 	return count;
 }
 
-/********************************************************************
- * @brief  Biblioteka zmienia miejsce czytania - naprawdę tylko w nagłówku
- *******************************************************************/
 drflac_bool32 audioFilesPlayerDecoderFlac::seekCallback(void *pUserData, int offset, drflac_seek_origin origin) {
 	audioFilesPlayerDecoderFlac &decoder = *static_cast<audioFilesPlayerDecoderFlac*>(pUserData);
-	if (decoder.isHeaderOk) {
-		return DRFLAC_TRUE;	//z restartStream(): dane w buforze są już z nowego miejsca
-	}
 	const int64_t fileStart = (int64_t) decoder.file.getAudioStart();
-	const int64_t base = (origin == DRFLAC_SEEK_SET) ? fileStart : (origin == DRFLAC_SEEK_CUR) ? (int64_t) decoder.headerPosition : (int64_t) decoder.file.getSize();
-	const int64_t position = base + offset;
-	if ((position < fileStart) || (position > (int64_t) decoder.file.getSize())) {
+	const int64_t base = (origin == DRFLAC_SEEK_SET) ? fileStart : (origin == DRFLAC_SEEK_CUR) ? (int64_t) decoder.position : (int64_t) decoder.file.getSize();
+	const int64_t newPosition = base + offset;
+	if ((newPosition < fileStart) || (newPosition > (int64_t) decoder.file.getSize())) {
 		return DRFLAC_FALSE;
 	}
-	decoder.headerPosition = (uint64_t) position;
+	decoder.position = (uint64_t) newPosition;
 	return DRFLAC_TRUE;
 }
 
-/********************************************************************
- * @brief  Biblioteka pyta o miejsce czytania (tylko nagłówek)
- *******************************************************************/
 drflac_bool32 audioFilesPlayerDecoderFlac::tellCallback(void *pUserData, drflac_int64 *pCursor) {
 	const audioFilesPlayerDecoderFlac &decoder = *static_cast<audioFilesPlayerDecoderFlac*>(pUserData);
-	*pCursor = (drflac_int64) (decoder.headerPosition - decoder.file.getAudioStart());
+	*pCursor = (drflac_int64) (decoder.position - decoder.file.getAudioStart());
 	return DRFLAC_TRUE;
-}
-
-/********************************************************************
- * @brief  Biblioteka przeczytała blok nagłówka - potrzebny tylko STREAMINFO
- *******************************************************************/
-void audioFilesPlayerDecoderFlac::metadataCallback(void *pUserData, drflac_metadata *pMetadata) {
-	if (pMetadata->type == DRFLAC_METADATA_BLOCK_TYPE_STREAMINFO) {
-		audioFilesPlayerDecoderFlac &decoder = *static_cast<audioFilesPlayerDecoderFlac*>(pUserData);
-		decoder.maxBlockSamples = pMetadata->data.streaminfo.maxBlockSizeInPCMFrames;
-		decoder.maxFrameBytes = pMetadata->data.streaminfo.maxFrameSizeInPCMFrames;	//mimo nazwy: bajty
-	}
 }
 
 #endif /* dr_flac_h */

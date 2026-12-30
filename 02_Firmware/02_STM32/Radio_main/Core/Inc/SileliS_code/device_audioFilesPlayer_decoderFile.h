@@ -16,6 +16,8 @@
 //Opis: device_audioFilesPlayer_decoderFile.cpp.
 class audioFilesPlayerDecoderFile {
 public:
+	static constexpr size_t READ_BUFFER_SIZE = 4096;				//[B]; wielokrotność sektora
+
 	audioFilesPlayerDecoderFile(void);								//otwiera nowPlaying.filePath
 	~audioFilesPlayerDecoderFile(void);
 	audioFilesPlayerDecoderFile(const audioFilesPlayerDecoderFile&) = delete;
@@ -33,6 +35,8 @@ private:
 	bool isFileOpen;
 	uint64_t fileSize;
 	uint64_t audioStart;
+	uint64_t bufferOffset;											//miejsce w pliku, z którego są dane w readBuffer
+	size_t bufferFill;												//ile ich jest [B]; 0 = nic
 };
 
 #endif /* INC_SILELIS_CODE_DEVICE_AUDIOFILESPLAYER_DECODERFILE_H_ */
