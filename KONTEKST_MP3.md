@@ -42,6 +42,8 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 | `sklejony.opus` | 11 % | początek gra; przejścia między częściami na radiu nie sprawdzono (Opus zawsze 48 kHz) |
 
 - **Klawisze po zmianie czytania karty na 4 KB (udawane debuggerem) – ZROBIONE 2026-12-30** na jednym pliku każdego formatu (`klawisze.sh`): FF, FR, początek utworu, poprzedni, następny, pauza działają w MP3, AAC, HE-AAC, M4A, ALAC, WAV, AIFF, FLAC, OGG, Opus, Speex, MIDI, WavPack, Musepack, TTA, APE; pliki nie zmieniają się same, miejsce w utworze się zgadza. Cisza po skoku: K2 i K7 w `KONTEKST_ZNANE_BUGI.md`.
+- **Powrót z innego źródła do tego samego miejsca – ZROBIONE 2026-12-30** (`wznow.py`: krótki VOL przez wszystkie źródła aż do SD; 7 naciśnięć na format): MP3, AAC, HE-AAC, M4A, ALAC, AIFF, WAV, FLAC, OGG, Opus, Speex, MIDI, WavPack, Musepack SV7 i SV8, TTA, APE – ten sam plik, to samo miejsce, 0 braków.
+- **Zostało na kodekach innych niż MP3 (potrzebny użytkownik):** wyjęcie karty w graniu, pauzie i przewijaniu (9.9), najważniejsze w kodekach, które same czytają plik (FLAC, OGG, Opus, Speex, WavPack, Musepack, TTA, APE, M4A, MIDI); ocena słuchem.
 - **Nadal brak plików:** HE-AAC v2, hybrydowy WavPack, długi Musepack SV7.
 - **Pytania bez odpowiedzi użytkownika:** czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; czy zworka GPIO16 → diody jest zdjęta i czy R43 = 1 kΩ (BSS138 i rezystory wlutowane 2026-12-30).
 - **`README.md` repo (użytkownik 2026-12-30):** ma listę funkcji odtwarzacza z klawiszami oraz tabelę rozszerzeń, formatów i dekoderów z licencjami. **Na koniec prac ZAKTUALIZOWAĆ** (też po każdym nowym lub usuniętym kodeku): funkcje, klawisze, USB, ograniczenia, datę.
