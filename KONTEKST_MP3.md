@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – odtwarzacz plików audio (MP3 / AAC / MP4 / WAV / WMA / FLAC …) – „jukebox”
 
-> Utworzony 2026-12-13, uporządkowany 2026-12-29 (rzeczy wdrożone i opisy poprawionych błędów: kod i historia gita, pełny opis poprawek: commit `85025cd2`; poradnik Rockbox / Helix: commit `b8501282`). Stan: **MP3 z karty SD gra na radiu**, testy automatyczne i godzina grania zaliczone; zostało kilka testów ręcznych, potem I-Cache i D-Cache. **Zacząć od 9.0**; wyniki testów 9.10; dekodery 9.5; testy nośnika 9.9.
+> Utworzony 2026-12-13, uporządkowany 2026-12-29 (rzeczy wdrożone i opisy poprawionych błędów: kod i historia gita, pełny opis poprawek: commit `85025cd2`; poradnik Rockbox / Helix: commit `b8501282`). Stan: **MP3 z karty SD gra na radiu**, testy automatyczne i godzina grania zaliczone; kodeki napisane 2026-12-30 (tabela E w 9.12), zostały testy plików `Testy2`, przegląd kodu z użytkownikiem i testy ręczne, potem I-Cache i D-Cache. **Zacząć od 9.0**; wyniki testów 9.10; dekodery 9.5; testy nośnika 9.9.
 > Zasady pracy jak w `KONTEKST_I2C.md`, sekcja 0 (małe kroki, diff → akceptacja → zmiana, test na sprzęcie).
 
 ## 1. Cel
@@ -19,9 +19,33 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
-> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane; od 2026-12-30 nic jej nie używa – zapytać użytkownika, czy usunąć), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG; skoki według czasu zapisanego w stronach, granice części pliku sklejonego), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
+> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane; od 2026-12-30 nic jej nie używa, opis w 9.0), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG; skoki według czasu zapisanego w stronach, granice części pliku sklejonego), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
+
+#### STAN NA KONIEC 2026-12-30 – od tego zacząć w nowej sesji (nowe konto)
+- **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `d039c35a`. WMA pominięte: jedyny znaleziony dekoder (ffmpeg) jest na LGPL.
+- **Najpierw – testy na radiu z plikami `Testy2`** (karta ma już ten katalog, sumy sprawdzone; użytkownik musi ją przełożyć z PC do radia). Wyniki dopisać do tabeli E (9.12) i do KODEKI-1:
+
+| Katalog w `Testy2/` | Po co |
+|---|---|
+| `APE/` | poziomy 1000–5000 i 96 kHz / 24 bit: które nadążają z dekodowaniem (High i wyższe prawdopodobnie nie) |
+| `TTA/`, `WAVPACK/` | 96 kHz / 24 bit: czy nadążają |
+| `FLAC/` | `duzy_blok`: bloki po 16384 próbek (dawny błąd FLAC-1), `bez_dlugosci`: plik bez długości w nagłówku |
+| `ZMIANA_HZ/` | zmiana częstotliwości w środku pliku (MP3, AAC, OGG) i sklejony Opus: na PC działa, na radiu niesprawdzone |
+| `AAC/` | HE-AAC (klawisze niesprawdzone) i sklejony 44 → 22 → 96 kHz |
+
+- **Potem, po ostatniej zmianie czytania karty (4 KB, `_decoderFile`):** zagrać WAV i AAC `.aac` oraz powtórzyć FF / FR / pauzę / następny / poprzedni w kodekach innych niż FLAC. Zwykłe granie pozostałych sprawdzone, klawisze po tej zmianie tylko na FLAC.
+- **Nadal brak plików:** HE-AAC v2, hybrydowy WavPack, długi Musepack SV7.
+- **Pytania bez odpowiedzi użytkownika:** czy usunąć nieużywaną klasę `audioFilesPlayerDecoderStream` (opis niżej); czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; czy zworka GPIO16 → diody jest zdjęta i czy R43 = 1 kΩ (BSS138 i rezystory wlutowane 2026-12-30).
+- **Samodzielność Claude (użytkownik 2026-12-30):** kodeki i błędy kodeków pisze, sprawdza, wgrywa, commituje i wypycha sam. Każda inna zmiana kodu: diff z numerami linii i czekanie na zgodę. Do gita zawsze wszystkie zmiany, bez muzyki i sekretów.
+
+**Do czego są `device_audioFilesPlayer_decoderStream.h/.cpp`:** klasa pośrednia dla bibliotek, które same proszą o dane albo potrzebują więcej niż 4096 B naraz. Zbiera kawałki od odtwarzacza we własnym buforze i podaje je bibliotece. Powstała 2026-12-30 dla FLAC, OGG i Opus. Miała wadę: po przewinięciu biblioteka szukała następnej ramki, więc skoki były niedokładne (FLAC-1, OGG-1). Dlatego te kodeki przeszły na `audioFilesPlayerDecoderTimeline` (biblioteka sama czyta plik i skacze co do próbki). **Dziś nic jej nie używa.** Radio jej nie potrzebuje; przydałaby się tylko bibliotece, która umie czytać dane wyłącznie po kolei.
+
+**Narzędzia i pliki poza repo (dysk D:):**
+- `D:\MustangRadio_narzedzia_testowe_2026-12-30\` – skrypty Claude, uruchamiać w tym katalogu z Git Bash. Najpierw `build.sh` (kompilacja), `flash.sh` (wgranie STM32), `cleanchk.sh <biblioteka>` (Clean bez biblioteki i z nią; na chwilę przenosi jej katalog; wtedy nie uruchamiać skryptów radia). Radio przez ST-LINK i COM5 (PuTTY na COM5 zamknięte): `radio.py WZORZEC SEK d,f RAZEM` (gra pliki po kolei: braki, obciążenie), `ops.py WZORZEC d,f` (FF, FR, następny, poprzedni, pauza), `endlog.py d,f SEK` (stos), `mem.py d,f` (sterta), `pcmchk.py WZORZEC d,f wzorzec.raw` (porównuje bufor I2S z dźwiękiem z `ffmpeg`), `prof.py` (gdzie idzie czas procesora). `d,f` = numer katalogu i pliku, PO którym zacząć; numery wypisuje `radio.py`, po dodaniu `Testy2` mogą być inne.
+- W podkatalogu `pc\`: `b.sh` (dekodery radia jako `host.exe` z AddressSanitizerem), `cmp.py` (zgodność z `ffmpeg`), `seek9.py` (skoki), `fuzz.py N SEK pliki` (uszkodzone pliki). `apesdk\mac.exe` – koder APE.
+- `D:\MustangRadio_SD_do_dogrania_2026-12-30\` – oryginał `Testy2`; `D:\MustangRadio_SD_kopia_2026-12-29\` – kopia karty sprzed `Testy2`.
 
 #### ZARAZ PO ZAKOŃCZENIU KODEKÓW (użytkownik 2026-12-30) – przed wszystkim innym
 1. **Przejrzeć z użytkownikiem pliki i diffy tego, co Claude napisał samodzielnie (kodeki audio):** lista plików dodanych i zmienionych (`git diff --name-status 36ea69b2..HEAD`), a dla zmienionych pełny diff (`git diff 36ea69b2..HEAD -- <plik>`). `36ea69b2` = stan sprzed kodeków.
@@ -32,7 +56,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 2. **I-Cache**, test i pomiar, commit; potem **D-Cache**, test i pomiar, commit – 9.8. Nigdy oba naraz.
 3. Przegląd led3 (9.2 B „DO ZROBIENIA”).
 4. Wspólne menu SD / USB i granie z USB (gdy będzie przewód).
-5. Następne kodeki, jeden naraz, od WAV – 9.12.
+5. ~~Następne kodeki – 9.12.~~ Zrobione 2026-12-30.
 
 **ZARAZ PO TESTACH RĘCZNYCH (pkt 1), przed I-Cache (użytkownik 2026-12-30) – PRZYPOMNIEĆ UŻYTKOWNIKOWI:** na płytce HMI zrobić przesuwnik poziomu dla diod WS2812B (czasem pokazują złe kolory): zdjąć zworkę GPIO16 → diody, wlutować Q3 = BSS138, R42 = 10 kΩ, **R43 = 1 kΩ** (na schemacie, płytce i w BOM jest 10 kΩ). **UWAGA: przy zworce GPIO16 → diody NIE wlutowywać R43** – podałby +5 V na pin ESP32. Podprojekt `01 Hardware - developement/03b ESP32 bluetooth & HMI/`, `esp32 bluetooth.kicad_sch`. Opis: LED-1 w `KONTEKST_ZNANE_BUGI.md`.
 
@@ -45,7 +69,7 @@ Osobny wątek: zapis punktu wznowienia do NVS przy power off (9.2 A).
 - **Po każdym generowaniu z CubeMX, przed wgraniem:** sprawdzić, że w `main()` nie ma wywołania `MX_I2S1_Init()` („Do Not Generate Function Call”) – woła je tylko `audioFilesPlayer::i2sOn()`; w `FATFS/Target/ffconf.h` jest `_CODE_PAGE 852`.
 
 #### Odtwarzacz MP3 – postęp (gra na radiu)
-- **W kodzie:** wybór i odczyt pliku, `CircularBuffer`, `minimp3`, zegar 44,1 / 48 kHz, DMA I2S z obsługą błędu, taski `fileReadTask` / `audioDecodeTask`, granie po kolei, obsługa wyjęcia karty, bufory DMA (także USB) w `RAM_DMA` (56 z 64 KB), opis formatów z dozwolonymi operacjami, kolory led3. Opis przebiegu: konstruktor `audioFilesPlayer`. Co gra teraz: `radioStruct.audioDevices.mp3Player.nowPlaying`.
+- **W kodzie:** wybór i odczyt pliku, `CircularBuffer`, `minimp3`, zegar 44,1 / 48 kHz, DMA I2S z obsługą błędu, taski `fileReadTask` / `audioDecodeTask`, granie po kolei, obsługa wyjęcia karty, bufory DMA (także USB) w `RAM_DMA` (62 176 z 65 536 B), opis formatów z dozwolonymi operacjami, kolory led3. Opis przebiegu: konstruktor `audioFilesPlayer`. Co gra teraz: `radioStruct.audioDevices.mp3Player.nowPlaying`.
 - **Menu USB (użytkownik 2026-12-29):** `menu_radioMenu_audio_usb.cpp` NIE rozwijać. Po dokończeniu `menu_radioMenu_audio_sd.cpp` zrobić jeden wspólny plik `menu_radioMenu_audio_sd_usb.h/.cpp`, z warunkowym wyborem danych zależnie od nośnika (kolor led1, `pStorage[]`, enum, tekst logów). Wejście do USB zeruje dziś `isPlayError` i `audioPlayRandom` w `radioMenuAudioUsb_Init()` – przejmie to konstruktor odtwarzacza.
 - **Formaty tylko w dekoderze (użytkownik 2026-12-29):** `audioFilesPlayer` nie zna formatów. Nowy kodek zmienia tylko `device_audioFilesPlayer_decoderSwitch.h/.cpp` (biblioteka, `extension[]`, `audioFormat_t`, `getFormatInfo()`, `detectFormat()`, `createDecoder()`) i dodaje własne `device_audioFilesPlayer_<kodek>.h/.cpp`. Klasa bazowa: `audioFilesPlayerDecoderSwitch`. Wyjątek: formaty nieczytane po kolei (M4A – tabele na końcu pliku, MOD / SID – cały plik w RAM) wymagają rozszerzenia wspólnego interfejsu.
 - **Dozwolone operacje formatu:** pola `canPause`, `canSeekForward`, `canSeekBackward` w tabeli `getFormatInfo()`; klawisz niedozwolonej operacji nic nie robi (log). Przy każdym nowym kodeku sprawdzić w źródle biblioteki, co umie (SID: raczej bez przewijania).
@@ -106,6 +130,7 @@ Karta 16 GB, FAT32, włożona do radia. `Formaty/`: 26 typów po 2 pliki (173 MB
 | `Formaty/SID/` | `Alpha_Centauri.sid`, `Elvendance.sid` | PSID v2 |
 | `Formaty/MIDI/` | `bach_prelude1.mid`, `venture.mid` | typ 1; 3 i 9 ścieżek |
 | `Formaty/WMA/` | `sample1.wma`, `sample2.wma` | WMA Standard (v2), 44,1 kHz stereo |
+| `Testy2/` | 18 plików (50 MB) w `AAC`, `APE`, `FLAC`, `TTA`, `WAVPACK`, `ZMIANA_HZ` | dodane 2026-12-30, opis w 9.0; na radiu jeszcze niesprawdzone |
 
 - **Wynik skanu 2026-12-29** (tylko rozszerzenie `mp3`, z katalogiem `Testy/`): 15 katalogów, 35 plików. Każde nowe rozszerzenie w `audioFilesPlayerDecoderSwitch::extension` zwiększa te liczby.
 - Pliki tylko do testów: licencje utworów niesprawdzone → nie dodawać do repo ani do produktu.
@@ -321,7 +346,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 **Region MPU `RAM_DMA`** (64 KB, `0x240F0000`) jest w kodzie: `MPU_Config()`, `STM32H7A3RITX_FLASH.ld`. Rozmiar regionu MPU = potęga 2, adres wyrównany do rozmiaru.
 
-**Zajęte 56 z 64 KB.** Zasada: tylko to, czego dotyka DMA – `pData` kolejek I2C i pamięć dekodera NIE. Bufor: makro `DMA_NOCACHE` (`hwConfigFile.h`). Brak miejsca = błąd linkera → region 128 KB od `0x240E0000` (`.ld` i CubeMX).
+**Zajęte 62 176 z 65 536 B (2026-12-30).** Zasada: tylko to, czego dotyka DMA – `pData` kolejek I2C i pamięć dekodera NIE. Bufor: makro `DMA_NOCACHE` (`hwConfigFile.h`). Brak miejsca = błąd linkera → region 128 KB od `0x240E0000` (`.ld` i CubeMX).
 
 **Pułapki:**
 - Sekcja NOLOAD nie jest zerowana przy starcie → zerować jawnie przed użyciem.
@@ -593,7 +618,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 - Słuch, na końcu każdego kodeka: jeden prawdziwy utwór i mono; pstryknięcia przy zmianie formatu i przewijaniu.
 - Zmiany w CubeMX i ustawieniach projektu.
 
-**G. Próby na PC (punkt B) – stan 2026-12-29, komputer w pracy**
+**G. Próby na PC (punkt B) – stan 2026-12-29, komputer w pracy** – NIEAKTUALNE, tylko historia: próby i kodeki zrobione 2026-12-30, wyniki w tabeli E.
 Trzej agenci uruchomieni i **zatrzymani na polecenie użytkownika przed końcem – wyników NIE MA.** W domu uruchomić próby od nowa (praca tylko w katalogu tymczasowym, bez zmian w repo):
 1. `dr_wav`, `dr_flac` (github.com/mackron/dr_libs): PCM 8 / 16 / 24 / 32 bit, float, ADPCM, A-law / µ-law; FLAC 16 / 24 bit, 44,1 / 48 / 96 kHz, duża okładka. Zaproponować najmniejsze rozszerzenie interfejsu dekodera dla bibliotek, które same proszą o dane, razem z przewijaniem po czasie.
 2. OGG Vorbis: `stb_vorbis` (github.com/nothings/stb) czy Tremor (gitlab.xiph.org/xiph/tremor) – porównać; Opus: `libopus` (github.com/xiph/opus), wersja stało- i zmiennoprzecinkowa. Odporność `stb_vorbis` na uszkodzone pliki.
