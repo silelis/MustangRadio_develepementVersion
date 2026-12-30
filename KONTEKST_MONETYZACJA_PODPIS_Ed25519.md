@@ -82,6 +82,33 @@
 
 - Plik `LICENSE` w repo jest pusty → formalnie nikt nie ma praw do kodu. Licencję własnego kodu wybrać przed utworzeniem repo publicznego.
 
+### 4b. Kodeki STM32 – co zrobić, żeby zachować zgodność z licencjami (2026-12-30)
+Obecne kodeki pozwalają zamknąć nasz kod w `.o` (także Ed25519) i sprzedawać radio. Nie trzeba pokazywać naszych źródeł. Trzeba natomiast:
+
+**W repo (źródła):**
+1. Nie usuwać plików licencji (`LICENSE`, `COPYING`, `NOTICE`, `License.txt`, `AUTHORS`) ani nagłówków w plikach bibliotek.
+2. Zmieniony plik biblioteki oznaczyć na początku: co i kiedy zmieniono (Apache 2.0 tego wymaga, w pozostałych robimy tak samo).
+3. Własnej licencji repo nie rozciągać na `Middlewares/Third_Party/`: każda biblioteka zostaje na swojej.
+
+**Przy samym programie (plik firmware, sprzedane radio) – JESZCZE NIEZROBIONE:** przygotować plik `THIRD_PARTY_LICENSES` i dać go z firmware oraz w instrukcji albo na stronie wskazanej w menu „o radiu”. Zawartość:
+
+| Biblioteka | Formaty | Co wpisać |
+|---|---|---|
+| `opus`, `tremor`, `libogg`, `speex` | Opus, OGG Vorbis, Speex | autorzy i pełny tekst BSD z `COPYING` |
+| `wavpack`, `musepack` | WavPack, Musepack | autorzy i pełny tekst BSD z `COPYING` |
+| `libtta` | TTA | autorzy i tekst BSD z nagłówka `ttadec.c` (osobnego pliku nie ma) |
+| `monkeysaudio` | APE | autor i tekst BSD z `License.txt` |
+| `alac` | ALAC | tekst Apache 2.0 (`LICENSE`) |
+| `sonivox` | MIDI | tekst Apache 2.0 i `NOTICE` |
+| `pvaac` | AAC, M4A | tekst Apache 2.0, `NOTICE` i informacja, które 3 pliki zmieniono |
+| `minimp3`, `dr_libs` | MP3, WAV, FLAC | nic nie trzeba (CC0, domena publiczna / MIT-0); autorów i tak wpisać |
+
+- BSD 3-Clause: nie reklamować radia nazwami autorów bibliotek.
+- **Patenty:** licencje kodu nie dają praw do patentów na AAC / HE-AAC. Sprawdzić przed sprzedażą; w razie kłopotu usunąć `pvaac` (znikają AAC i M4A, także ALAC w M4A).
+- WMA: warunki w pkt 5. To nie jest porada prawna.
+
+**Usunięcie biblioteki = kodek znika z programu.** Sprawdzone 2026-12-30 pełną kompilacją (Clean): bez każdej z 13 bibliotek osobno i bez wszystkich naraz, 0 błędów. Lista, co znika: `KONTEKST_MP3.md` 9.12. **Samo usunięcie z repo nie kasuje historii gita:** stare wersje nadal zawierają bibliotekę, dlatego repo publiczne ma mieć nową historię (pkt 2).
+
 ## 4a. Wymagania licencji – co wolno zamknąć w `.o` i co trzeba dołączyć
 Skrót do pracy, nie zastępuje tekstu licencji. Sprawdzone w tekstach 2026-12-29: FDK-AAC (`NOTICE`), LGPL 2.1 pkt 6, SLA0044, FatFs, FreeRTOS. Pozostałe wiersze to ogólnie znane warunki: tekst przeczytać przy dodawaniu biblioteki. „Nasz kod” = własne pliki, które używają biblioteki.
 

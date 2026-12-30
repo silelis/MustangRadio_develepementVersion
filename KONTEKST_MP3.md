@@ -611,6 +611,28 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 
 **AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików w kawałkach (`moof`), uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
 
+**Licencje i usuwanie bibliotek (2026-12-30)**
+- **Zgodność z licencjami:** zostawić pliki licencji i nagłówki, oznaczać zmienione pliki, a do firmware dołączyć `THIRD_PARTY_LICENSES` (**jeszcze niezrobione**). Dokładna lista dla każdej biblioteki: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4b, WMA: pkt 5.
+- **Żeby wyłączyć kodek:** usunąć CAŁY katalog biblioteki z `Middlewares/Third_Party/` i zrobić Clean. Nic więcej nie zmieniać: rozszerzenie znika z listy skanu, a nasza klasa kompiluje się jako pusta.
+- **Sprawdzone pełną kompilacją (Clean):** bez każdej biblioteki osobno i bez wszystkich 13 naraz, 0 błędów. Na radiu tych wersji nie uruchamiano. Skrypt: `D:\MustangRadio_narzedzia_testowe_2026-12-30\bezbibliotek.sh`.
+
+| Usunięty katalog | Znikają formaty | Program mniejszy o |
+|---|---|---|
+| `minimp3` | MP3, MP2, MP1 | 19 KB |
+| `dr_libs` | WAV / AIFF / W64 i FLAC | 70 KB |
+| `tremor` | OGG Vorbis | 69 KB |
+| `opus` | Opus | 98 KB |
+| `speex` | Speex | 28 KB |
+| `libogg` | OGG Vorbis, Opus i Speex | 209 KB |
+| `pvaac` | AAC i całe M4A / MP4 (także ALAC) | 130 KB |
+| `alac` | całe M4A / MP4 (także z AAC); pliki `.aac` zostają | 16 KB |
+| `sonivox` | MIDI | 463 KB |
+| `wavpack` | WavPack | 28 KB |
+| `musepack` | Musepack | 28 KB |
+| `libtta` | TTA | 5 KB |
+| `monkeysaudio` | APE | 7 KB |
+| wszystkie | odtwarzacz nie gra niczego | 965 KB |
+
 **F. Do czego potrzebny jest użytkownik**
 - Przed pracą: podłączyć radio (ST-LINK, COM, głośniki, mikrofon), włożyć kartę do PC, potem do radia. Zgoda na wgrywanie programu do STM32.
 - Akceptacja każdego diffa i decyzje: licencje z warunkami (FDK-AAC, patenty AAC), rezygnacja z formatu, który nie zdąży się dekodować.
