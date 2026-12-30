@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – odtwarzacz plików audio (MP3 / AAC / MP4 / WAV / WMA / FLAC …) – „jukebox”
 
-> Stan 2026-12-30: **odtwarzacz gra z karty SD wszystkie tradycyjne formaty** (tabela E w 9.12); zostały testy plików `Testy2`, przegląd kodu z użytkownikiem i testy ręczne, potem I-Cache i D-Cache. **Zacząć od 9.0**; wyniki testów 9.10; nowy kodek 9.12; testy nośnika 9.9. Uporządkowany 2026-12-30: rzeczy zrobione usunięte, pełna poprzednia wersja: `git show 9f7307b7:KONTEKST_MP3.md`.
+> Stan 2026-12-30: **odtwarzacz gra z karty SD wszystkie tradycyjne formaty** (tabela E w 9.12); testy `Testy2` zrobione, został przegląd kodu z użytkownikiem i testy ręczne, potem I-Cache i D-Cache. **Zacząć od 9.0**; wyniki testów 9.10; nowy kodek 9.12; testy nośnika 9.9. Uporządkowany 2026-12-30: rzeczy zrobione usunięte, pełna poprzednia wersja: `git show 9f7307b7:KONTEKST_MP3.md`.
 > Zasady pracy jak w `KONTEKST_I2C.md`, sekcja 0 (małe kroki, diff → akceptacja → zmiana, test na sprzęcie).
 
 ## 1. Cel
@@ -25,31 +25,32 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 #### STAN NA KONIEC 2026-12-30 – od tego zacząć w nowej sesji (nowe konto)
 - **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `9f7307b7`. WMA na razie nie piszemy (użytkownik 2026-12-30): znalezione dekodery są na LGPL, warunki użycia w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
-- **Najpierw – testy na radiu z plikami `Testy2`** (18 plików, 50 MB; karta z tym katalogiem jest w radiu od 2026-12-30, sumy sprawdzone; na PC wszystkie dekodują się bez błędów). Wyniki dopisać do tabeli E (9.12) i do KODEKI-1:
+- **Testy na radiu z plikami `Testy2` – ZROBIONE 2026-12-30** (18 plików po ok. 5 s, bez cache; powtórzyć po włączeniu I-Cache i D-Cache, 9.8):
 
-| Katalog w `Testy2/` | Po co |
-|---|---|
-| `APE/` | poziomy 1000–5000 i 96 kHz / 24 bit: które nadążają z dekodowaniem (High i wyższe prawdopodobnie nie) |
-| `TTA/`, `WAVPACK/` | 96 kHz / 24 bit: czy nadążają |
-| `FLAC/` | `duzy_blok`: bloki po 16384 próbek (dawny błąd FLAC-1), `bez_dlugosci`: plik bez długości w nagłówku |
-| `ZMIANA_HZ/` | zmiana częstotliwości w środku pliku (MP3, AAC, OGG) i sklejony Opus: na PC działa, na radiu niesprawdzone |
-| `AAC/` | HE-AAC (klawisze niesprawdzone) i sklejony 44 → 22 → 96 kHz |
-
-  Jak sprawdzić (skrypty: „Narzędzia i pliki poza repo” niżej): `python radio.py "Testy2/" 4 d,f 90` – dla każdego pliku braki (underrun) i obciążenie; potem `ops.py` na jednym pliku z katalogu.
-  - **Dobrze:** braki 0 w zwykłym graniu, prawidłowa częstotliwość i kanały, po skoku ten sam plik, zapas stosu ok. 6 KB.
-  - **`ZMIANA_HZ/` i sklejony AAC:** plik musi przejść przez miejsce zmiany; sprawdzić, czy `nowPlaying.sampleRate` się zmienia i czy ton nie jest za wysoki / za niski (mikrofon).
-  - **Nie nadąża (APE wysokie poziomy, 96 kHz):** to nie błąd dekodera. Zapisać obciążenie w tabeli E i KODEKI-1, powtórzyć po włączeniu I-Cache i D-Cache (9.8).
+| Plik | Obciążenie | Wynik |
+|---|---|---|
+| APE 1000 (Fast) / 2000 (Normal), 44,1 kHz | 39 % / 58 % | gra |
+| APE 3000 (High), 44,1 kHz | 81 % | gra, 0 braków, mały zapas |
+| APE 4000 (Extra High), 44,1 kHz | 196 % | **rwie się** |
+| APE 5000 (Insane), 44,1 kHz | 803 % | **nie do słuchania** |
+| APE 1000, 96 kHz / 24 bit | 91 % | gra, 0 braków, prawie bez zapasu |
+| TTA 96 kHz / 24 bit | 101 % | **rwie się** (12 braków w 5 s) |
+| WavPack 96 kHz / 24 bit | 63 % | gra |
+| FLAC `duzy_blok`, `bez_dlugosci` | 11 % / 15 % | gra |
+| HE-AAC `.aac` 44,1 i 48 kHz | 37 % | gra |
+| Zmiana częstotliwości w pliku: MP3, AAC, OGG 48 → 22 kHz; OGG 44 → 48 → 22; AAC 44 → 22 → 96 | 22–29 % (przed zmianą) | działa: ten sam plik, zegar I2S zgodny do 0,5 % (próbki na sekundę), bez nowych braków. Skrypt `hz.py` |
+| `sklejony.opus` | 11 % | początek gra; przejścia między częściami na radiu nie sprawdzono (Opus zawsze 48 kHz) |
 
 - **Potem:** powtórzyć FF / FR / pauzę / następny / poprzedni w kodekach innych niż FLAC (po zmianie czytania karty na 4 KB sprawdzone tylko na FLAC; zwykłe granie wszystkich formatów sprawdzone 2026-12-30).
 - **Nadal brak plików:** HE-AAC v2, hybrydowy WavPack, długi Musepack SV7.
 - **Pytania bez odpowiedzi użytkownika:** czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; czy zworka GPIO16 → diody jest zdjęta i czy R43 = 1 kΩ (BSS138 i rezystory wlutowane 2026-12-30).
-- **`README.md` repo (użytkownik 2026-12-30):** ma listę funkcji odtwarzacza z klawiszami oraz tabelę rozszerzeń, formatów i dekoderów z licencjami. **Na koniec prac ZAKTUALIZOWAĆ** (też po każdym nowym lub usuniętym kodeku): funkcje, klawisze, USB, ograniczenia (wyniki `Testy2`), datę.
+- **`README.md` repo (użytkownik 2026-12-30):** ma listę funkcji odtwarzacza z klawiszami oraz tabelę rozszerzeń, formatów i dekoderów z licencjami. **Na koniec prac ZAKTUALIZOWAĆ** (też po każdym nowym lub usuniętym kodeku): funkcje, klawisze, USB, ograniczenia, datę.
 - **ZAMKNIĘTE (użytkownik 2026-12-30): redundantnych kodeków nie ma, żadnego nie usuwamy.** Nie wracać do tematu. Sprawdzone: każdy z 13 dekoderów podany na siłę plikom wszystkich formatów (35 plików, PC, `pc\krzyz.py`) zagrał tylko swój format. Biblioteki `pvaac` (AAC) i `alac` (ALAC) w plikach M4A sprawdzone osobno (`pc\km4a.py`, 4 pliki): każda przyjęła wszystkie swoje ramki i ani jednej ramki drugiej.
 - **ZAPYTAĆ UŻYTKOWNIKA po testach kodeków, testach ręcznych i cache:** czy robimy formaty z Amigi (MOD, XM, S3M, IT), SID (Commodore) i z gier (NSF, SPC, VGM...). Lista, biblioteki i pamięć: 9.5 (cały plik musi się zmieścić w RAM).
 - **Samodzielność Claude (użytkownik 2026-12-30):** kodeki i błędy kodeków pisze, sprawdza, wgrywa, commituje i wypycha sam. Każda inna zmiana kodu: diff z numerami linii i czekanie na zgodę. Do gita zawsze wszystkie zmiany, bez muzyki i sekretów.
 
 **Narzędzia i pliki poza repo (dysk D:):**
-- `D:\MustangRadio_narzedzia_testowe_2026-12-30\` – skrypty Claude, uruchamiać w tym katalogu z Git Bash. Najpierw `build.sh` (kompilacja), `flash.sh` (wgranie STM32), `cleanchk.sh <biblioteka>` (Clean bez biblioteki i z nią; na chwilę przenosi jej katalog; wtedy nie uruchamiać skryptów radia). Radio przez ST-LINK i COM5 (PuTTY na COM5 zamknięte): `radio.py WZORZEC SEK d,f RAZEM` (gra pliki po kolei: braki, obciążenie), `ops.py WZORZEC d,f` (FF, FR, następny, poprzedni, pauza), `endlog.py d,f SEK` (stos), `mem.py d,f` (sterta), `pcmchk.py WZORZEC d,f wzorzec.raw` (porównuje bufor I2S z dźwiękiem z `ffmpeg`), `prof.py` (gdzie idzie czas procesora). `d,f` = numer katalogu i pliku, PO którym zacząć; numery wypisuje `radio.py`, po dodaniu `Testy2` mogą być inne.
+- `D:\MustangRadio_narzedzia_testowe_2026-12-30\` – skrypty Claude, uruchamiać w tym katalogu z Git Bash. Najpierw `build.sh` (kompilacja), `flash.sh` (wgranie STM32), `cleanchk.sh <biblioteka>` (Clean bez biblioteki i z nią; na chwilę przenosi jej katalog; wtedy nie uruchamiać skryptów radia). Radio przez ST-LINK i COM5 (PuTTY na COM5 zamknięte): `radio.py WZORZEC SEK d,f RAZEM` (gra pliki po kolei: braki, obciążenie), `ops.py WZORZEC d,f` (FF, FR, następny, poprzedni, pauza), `endlog.py d,f SEK` (stos), `mem.py d,f` (sterta), `pcmchk.py WZORZEC d,f wzorzec.raw` (porównuje bufor I2S z dźwiękiem z `ffmpeg`), `prof.py` (gdzie idzie czas procesora), `hz.py d,f WZORZEC S1 [S2]` (przejście przez zmianę częstotliwości; S = sekunda tuż przed zmianą). `d,f` = numer katalogu i pliku, PO którym zacząć; numery wypisuje `radio.py`, po dodaniu `Testy2` mogą być inne.
 - W podkatalogu `pc\`: `b.sh` (dekodery radia jako `host.exe` z AddressSanitizerem), `cmp.py` (zgodność z `ffmpeg`), `seek9.py` (skoki), `fuzz.py N SEK pliki` (uszkodzone pliki). `apesdk\mac.exe` – koder APE.
 - `D:\MustangRadio_SD_do_dogrania_2026-12-30\` – oryginał `Testy2`; `D:\MustangRadio_SD_kopia_2026-12-29\` – kopia karty sprzed `Testy2`.
 
@@ -456,7 +457,7 @@ Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może p
 - Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na PC i na radiu (także FF, FR, następny / poprzedni) i jest w commicie.
 - `device_audioFilesPlayer.cpp` bez zmian: tylko klasa kodeka i wpis w `decoderSwitch`. Tylko biblioteki bez warunków otwarcia naszego kodu.
 
-**Do powrotu:** KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` – tabela K1–K11 z poważnością i trudnością naprawy, pliki nieobsługiwane i proponowana kolejność. Poważnych (klasa W) nie ma. Najpierw: testy `Testy2` (K3–K6), potem cache.
+**Do powrotu:** KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` – tabela K1–K11 z poważnością i trudnością naprawy, pliki nieobsługiwane i proponowana kolejność. Poważnych (klasa W) nie ma. Najpierw cache (K3, K4), potem powtórzyć `Testy2`.
 
 **Gdy coś nie działa i nie da się szybko naprawić (użytkownik 2026-12-30):** opisać tutaj i w `KONTEKST_ZNANE_BUGI.md` (plik, metoda, miejsce, objaw, co sprawdzono), iść dalej i wrócić później.
 

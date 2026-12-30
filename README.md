@@ -48,6 +48,6 @@ Stan na 2026-12-30, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.tta` | True Audio (TTA1) | libtta 1.2 | BSD |
 | `.ape` | Monkey's Audio 3.95 i nowsze | własny dekoder na podstawie Monkey's Audio SDK | BSD |
 
-Ograniczenia: AAC tylko mono i stereo; wyższe poziomy kompresji APE (High i dalej) oraz TTA 96 kHz mogą się rwać. WMA nie jest obsługiwane.
+Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA nie jest obsługiwane.
 
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.
