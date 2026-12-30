@@ -6,3 +6,48 @@ https://github.com/bakhshipoor/STM32H7-W25Q128-External-Loader/blob/main/LICENSE
 
 non-commertial software:
 https://github.com/bluekitchen/btstack/blob/master/LICENSE
+
+
+## Odtwarzacz plików audio (STM32)
+
+Stan na 2026-12-30, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcze niedostępne.
+
+### Funkcje
+
+| Funkcja | Klawisz |
+|---|---|
+| Pauza / graj dalej | BUT3 krótko |
+| Następny plik | BUT4 krótko |
+| Początek utworu, a w pierwszych 3 s poprzedni plik | BUT2 krótko |
+| Przewijanie w przód, skoki po 3 s | BUT4 długo |
+| Przewijanie w tył, skoki po 3 s | BUT2 długo |
+| Granie losowe / po kolei | BUT3 długo |
+
+- Wznowienie utworu od miejsca przerwania po powrocie z innego źródła i po ponownym włożeniu tej samej karty (nie po wyłączeniu radia).
+- Granie plików ze wszystkich katalogów na karcie.
+- Format rozpoznawany po zawartości pliku, nie po rozszerzeniu.
+- Uszkodzone i nieobsługiwane pliki są pomijane.
+- Wkładanie i wyjmowanie karty w czasie pracy; stan nośnika i odtwarzacza pokazuje dioda.
+- Mono i stereo, 8–96 kHz; dźwięk na wyjściu ma 16 bitów.
+
+### Obsługiwane pliki i użyte dekodery
+
+| Rozszerzenia | Format | Dekoder | Licencja dekodera |
+|---|---|---|---|
+| `.mp3` `.mp2` `.mp1` | MPEG Audio Layer III / II / I | minimp3 | CC0 |
+| `.wav` `.aif` `.aiff` `.aifc` `.w64` | WAV, AIFF, Wave64 | dr_wav | domena publiczna / MIT-0 |
+| `.flac` | FLAC | dr_flac | domena publiczna / MIT-0 |
+| `.ogg` `.oga` | OGG Vorbis | Tremor + libogg | BSD |
+| `.opus` | Opus | libopus + libogg | BSD |
+| `.spx` | Speex | libspeex + libogg | BSD |
+| `.aac` | AAC-LC, HE-AAC (ADTS) | PacketVideo aacdec | Apache 2.0 |
+| `.m4a` `.m4b` `.mp4` | AAC i ALAC w MP4 (z filmu sam dźwięk) | PacketVideo aacdec, Apple ALAC | Apache 2.0 |
+| `.mid` `.midi` | MIDI, wbudowane brzmienia | Sonivox EAS | Apache 2.0 |
+| `.wv` | WavPack | libwavpack | BSD |
+| `.mpc` | Musepack SV7 / SV8 | libmpcdec | BSD |
+| `.tta` | True Audio (TTA1) | libtta 1.2 | BSD |
+| `.ape` | Monkey's Audio 3.95 i nowsze | własny dekoder na podstawie Monkey's Audio SDK | BSD |
+
+Ograniczenia: AAC tylko mono i stereo; wyższe poziomy kompresji APE (High i dalej) oraz TTA 96 kHz mogą się rwać. WMA nie jest obsługiwane.
+
+Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.

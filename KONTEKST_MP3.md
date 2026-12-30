@@ -19,13 +19,13 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
-> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane; od 2026-12-30 nic jej nie używa, opis w 9.0), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG; skoki według czasu zapisanego w stronach, granice części pliku sklejonego), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
+> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek (od 2026-12-30 w podkatalogach `device_audioFilesPlayer_codecs/<kodek>/`, układ: 9.12 „Struktura katalogów”): `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG; skoki według czasu zapisanego w stronach, granice części pliku sklejonego), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### STAN NA KONIEC 2026-12-30 – od tego zacząć w nowej sesji (nowe konto)
 - **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `d039c35a`. WMA na razie nie piszemy (użytkownik 2026-12-30): znalezione dekodery są na LGPL, warunki użycia w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
-- **Najpierw – testy na radiu z plikami `Testy2`** (karta ma już ten katalog, sumy sprawdzone; użytkownik musi ją przełożyć z PC do radia). Wyniki dopisać do tabeli E (9.12) i do KODEKI-1:
+- **Najpierw – testy na radiu z plikami `Testy2`** (18 plików, 50 MB; karta z tym katalogiem jest w radiu od 2026-12-30, sumy sprawdzone; na PC wszystkie dekodują się bez błędów). Wyniki dopisać do tabeli E (9.12) i do KODEKI-1:
 
 | Katalog w `Testy2/` | Po co |
 |---|---|
@@ -35,12 +35,18 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 | `ZMIANA_HZ/` | zmiana częstotliwości w środku pliku (MP3, AAC, OGG) i sklejony Opus: na PC działa, na radiu niesprawdzone |
 | `AAC/` | HE-AAC (klawisze niesprawdzone) i sklejony 44 → 22 → 96 kHz |
 
+  Jak sprawdzić (skrypty: „Narzędzia i pliki poza repo” niżej): `python radio.py "Testy2/" 4 d,f 90` – dla każdego pliku braki (underrun) i obciążenie; potem `ops.py` na jednym pliku z katalogu.
+  - **Dobrze:** braki 0 w zwykłym graniu, prawidłowa częstotliwość i kanały, po skoku ten sam plik, zapas stosu ok. 6 KB.
+  - **`ZMIANA_HZ/` i sklejony AAC:** plik musi przejść przez miejsce zmiany; sprawdzić, czy `nowPlaying.sampleRate` się zmienia i czy ton nie jest za wysoki / za niski (mikrofon).
+  - **Nie nadąża (APE wysokie poziomy, 96 kHz):** to nie błąd dekodera. Zapisać obciążenie w tabeli E i KODEKI-1, powtórzyć po włączeniu I-Cache i D-Cache (9.8).
+
 - **Potem, po ostatniej zmianie czytania karty (4 KB, `_decoderFile`):** zagrać WAV i AAC `.aac` oraz powtórzyć FF / FR / pauzę / następny / poprzedni w kodekach innych niż FLAC. Zwykłe granie pozostałych sprawdzone, klawisze po tej zmianie tylko na FLAC.
 - **Nadal brak plików:** HE-AAC v2, hybrydowy WavPack, długi Musepack SV7.
-- **Pytania bez odpowiedzi użytkownika:** czy usunąć nieużywaną klasę `audioFilesPlayerDecoderStream` (opis niżej); czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; czy zworka GPIO16 → diody jest zdjęta i czy R43 = 1 kΩ (BSS138 i rezystory wlutowane 2026-12-30).
+- **Pytania bez odpowiedzi użytkownika:** czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; czy zworka GPIO16 → diody jest zdjęta i czy R43 = 1 kΩ (BSS138 i rezystory wlutowane 2026-12-30).
+- **`README.md` repo (użytkownik 2026-12-30):** ma listę funkcji odtwarzacza z klawiszami oraz tabelę rozszerzeń, formatów i dekoderów z licencjami. **Na koniec prac ZAKTUALIZOWAĆ** (też po każdym nowym lub usuniętym kodeku): funkcje, klawisze, USB, ograniczenia (wyniki `Testy2`), datę.
+- **ZAMKNIĘTE (użytkownik 2026-12-30): redundantnych kodeków nie ma, żadnego nie usuwamy.** Nie wracać do tematu. Sprawdzone: każdy z 13 dekoderów podany na siłę plikom wszystkich formatów (35 plików, PC, `pc\krzyz.py`) zagrał tylko swój format. Biblioteki `pvaac` (AAC) i `alac` (ALAC) w plikach M4A sprawdzone osobno (`pc\km4a.py`, 4 pliki): każda przyjęła wszystkie swoje ramki i ani jednej ramki drugiej.
+- **ZAPYTAĆ UŻYTKOWNIKA po testach kodeków, testach ręcznych i cache:** czy robimy formaty z Amigi (MOD, XM, S3M, IT), SID (Commodore) i z gier (NSF, SPC, VGM...). Lista, biblioteki i pamięć: 9.5 (cały plik musi się zmieścić w RAM).
 - **Samodzielność Claude (użytkownik 2026-12-30):** kodeki i błędy kodeków pisze, sprawdza, wgrywa, commituje i wypycha sam. Każda inna zmiana kodu: diff z numerami linii i czekanie na zgodę. Do gita zawsze wszystkie zmiany, bez muzyki i sekretów.
-
-**Do czego są `device_audioFilesPlayer_decoderStream.h/.cpp`:** klasa pośrednia dla bibliotek, które same proszą o dane albo potrzebują więcej niż 4096 B naraz. Zbiera kawałki od odtwarzacza we własnym buforze i podaje je bibliotece. Powstała 2026-12-30 dla FLAC, OGG i Opus. Miała wadę: po przewinięciu biblioteka szukała następnej ramki, więc skoki były niedokładne (FLAC-1, OGG-1). Dlatego te kodeki przeszły na `audioFilesPlayerDecoderTimeline` (biblioteka sama czyta plik i skacze co do próbki). **Dziś nic jej nie używa.** Radio jej nie potrzebuje; przydałaby się tylko bibliotece, która umie czytać dane wyłącznie po kolei.
 
 **Narzędzia i pliki poza repo (dysk D:):**
 - `D:\MustangRadio_narzedzia_testowe_2026-12-30\` – skrypty Claude, uruchamiać w tym katalogu z Git Bash. Najpierw `build.sh` (kompilacja), `flash.sh` (wgranie STM32), `cleanchk.sh <biblioteka>` (Clean bez biblioteki i z nią; na chwilę przenosi jej katalog; wtedy nie uruchamiać skryptów radia). Radio przez ST-LINK i COM5 (PuTTY na COM5 zamknięte): `radio.py WZORZEC SEK d,f RAZEM` (gra pliki po kolei: braki, obciążenie), `ops.py WZORZEC d,f` (FF, FR, następny, poprzedni, pauza), `endlog.py d,f SEK` (stos), `mem.py d,f` (sterta), `pcmchk.py WZORZEC d,f wzorzec.raw` (porównuje bufor I2S z dźwiękiem z `ffmpeg`), `prof.py` (gdzie idzie czas procesora). `d,f` = numer katalogu i pliku, PO którym zacząć; numery wypisuje `radio.py`, po dodaniu `Testy2` mogą być inne.
@@ -71,7 +77,7 @@ Osobny wątek: zapis punktu wznowienia do NVS przy power off (9.2 A).
 #### Odtwarzacz MP3 – postęp (gra na radiu)
 - **W kodzie:** wybór i odczyt pliku, `CircularBuffer`, `minimp3`, zegar 44,1 / 48 kHz, DMA I2S z obsługą błędu, taski `fileReadTask` / `audioDecodeTask`, granie po kolei, obsługa wyjęcia karty, bufory DMA (także USB) w `RAM_DMA` (62 176 z 65 536 B), opis formatów z dozwolonymi operacjami, kolory led3. Opis przebiegu: konstruktor `audioFilesPlayer`. Co gra teraz: `radioStruct.audioDevices.mp3Player.nowPlaying`.
 - **Menu USB (użytkownik 2026-12-29):** `menu_radioMenu_audio_usb.cpp` NIE rozwijać. Po dokończeniu `menu_radioMenu_audio_sd.cpp` zrobić jeden wspólny plik `menu_radioMenu_audio_sd_usb.h/.cpp`, z warunkowym wyborem danych zależnie od nośnika (kolor led1, `pStorage[]`, enum, tekst logów). Wejście do USB zeruje dziś `isPlayError` i `audioPlayRandom` w `radioMenuAudioUsb_Init()` – przejmie to konstruktor odtwarzacza.
-- **Formaty tylko w dekoderze (użytkownik 2026-12-29):** `audioFilesPlayer` nie zna formatów. Nowy kodek zmienia tylko `device_audioFilesPlayer_decoderSwitch.h/.cpp` (biblioteka, `extension[]`, `audioFormat_t`, `getFormatInfo()`, `detectFormat()`, `createDecoder()`) i dodaje własne `device_audioFilesPlayer_<kodek>.h/.cpp`. Klasa bazowa: `audioFilesPlayerDecoderSwitch`. Wyjątek: formaty nieczytane po kolei (M4A – tabele na końcu pliku, MOD / SID – cały plik w RAM) wymagają rozszerzenia wspólnego interfejsu.
+- **Formaty tylko w dekoderze (użytkownik 2026-12-29):** `audioFilesPlayer` nie zna formatów. Nowy kodek zmienia tylko `device_audioFilesPlayer_decoderSwitch.h/.cpp` (biblioteka, `extension[]`, `audioFormat_t`, `getFormatInfo()`, `detectFormat()`, `createDecoder()`) i dodaje własne `device_audioFilesPlayer_<kodek>.h/.cpp` w podkatalogu kodeka (9.12 „Struktura katalogów”). Klasa bazowa: `audioFilesPlayerDecoderSwitch`. Wyjątek: formaty nieczytane po kolei (M4A – tabele na końcu pliku, MOD / SID – cały plik w RAM) wymagają rozszerzenia wspólnego interfejsu.
 - **Dozwolone operacje formatu:** pola `canPause`, `canSeekForward`, `canSeekBackward` w tabeli `getFormatInfo()`; klawisz niedozwolonej operacji nic nie robi (log). Przy każdym nowym kodeku sprawdzić w źródle biblioteki, co umie (SID: raczej bez przewijania).
 - **ZASADA dla KAŻDEGO kodeka (użytkownik 2026-12-29) – kompilacja warunkowa:** usunięcie biblioteki z dysku (np. problem z licencją) nie może psuć kompilacji; dany format po prostu znika z programu.
   - `device_audioFilesPlayer_decoderSwitch.h`: `#if __has_include("…biblioteka….h")` → `#include` biblioteki i `#define AUDIO_CODEC_MP3` (**format** jest dostępny). Druga biblioteka tego samego formatu = `#elif` w tym samym bloku: na dysku obie → działa pierwsza, druga się nie kompiluje.
@@ -545,9 +551,35 @@ Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **M
 
 **Każdy kodek kończy się (użytkownik 2026-12-30):** testy na PC i na radiu, w tym szybkie przewijanie w przód i w tył oraz następny / poprzedni plik; wpis możliwości w `getFormatInfo()` i w tabeli E; commit i push wszystkiego. **Po ostatnim kodeku pokazać użytkownikowi:** listę plików dodanych i zmienionych, a dla zmienionych pełny diff `git diff 36ea69b2..HEAD` (`36ea69b2` = stan sprzed kodeków).
 
-**Do powrotu:** KODEKI-1 (czego nie gramy i czego nie sprawdzono) – `KONTEKST_ZNANE_BUGI.md`.
+**Do powrotu:** KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` – tabela K1–K11 z poważnością i trudnością naprawy, pliki nieobsługiwane i proponowana kolejność. Poważnych (klasa W) nie ma. Najpierw: pomiar ALAC (K1), testy `Testy2` (K3–K6), potem cache.
 
 **Gdy coś nie działa i nie da się szybko naprawić (użytkownik 2026-12-30):** opisać tutaj i w `KONTEKST_ZNANE_BUGI.md` (plik, metoda, miejsce, objaw, co sprawdzono), iść dalej i wrócić później.
+
+**Struktura katalogów – obowiązuje każdy następny kodek (użytkownik 2026-12-30)**
+```
+Radio_main/
+├── Core/Src/SileliS_code/                         (.cpp, .c)
+│   ├── device_audioFilesPlayer.cpp                odtwarzacz – nie zna formatów, przy nowym kodeku BEZ ZMIAN
+│   ├── device_audioFilesPlayer_decoderSwitch.cpp  rozpoznanie formatu i wybór dekodera
+│   └── device_audioFilesPlayer_codecs/
+│       ├── common/    decoderFile (czytanie pliku), decoderTimeline (klasa bazowa kodeków)
+│       ├── mp3/  wav/  flac/
+│       ├── ogg/       ogg, oggContainer (strony OGG – wspólne dla ogg, opus, speex), oggLibrary
+│       ├── opus/  speex/
+│       ├── aac/       aac, aacLibrary, aacLibraryTables
+│       ├── m4a/       m4a, m4aFile (tabele MP4), alac, alacLibrary
+│       └── midi/  wavpack/  musepack/  tta/  ape/
+├── Core/Inc/SileliS_code/                         (.h) – taki sam układ
+│   └── enums_structs/device_audioFilesPlayer_decoderSwitch_enums_structs.h   lista formatów
+└── Middlewares/Third_Party/<biblioteka>/          pliki autorów z licencją
+```
+**Nowy kodek krok po kroku:**
+1. Biblioteka z plikiem licencji → `Middlewares/Third_Party/<biblioteka>/`; wpis w licencjach (`KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4 i 4b). Biblioteka z plikami `.c/.cpp`: dopisać katalog do `excluding` w `.cproject` (Debug i Release).
+2. Nasza klasa → `device_audioFilesPlayer_codecs/<kodek>/device_audioFilesPlayer_<kodek>.cpp` (Src) i `.h` (Inc). Dziedziczy po `audioFilesPlayerDecoderTimeline` (biblioteka umie skoczyć do próbki) albo wprost po `audioFilesPlayerDecoderSwitch` (dostaje dane kawałkami, jak MP3).
+3. Kompilacja biblioteki → `device_audioFilesPlayer_<kodek>Library.c` w tym samym podkatalogu Src: dołącza pliki autorów, włącza `O2`, całość w `#if __has_include(...)`. Biblioteka z jednego nagłówka (`dr_flac`, `minimp3`) tego pliku nie potrzebuje.
+4. Ścieżki: nasz nagłówek `<SileliS_code/device_audioFilesPlayer_codecs/<kodek>/device_audioFilesPlayer_<kodek>.h>`; biblioteka `"../../../../../Middlewares/Third_Party/..."` (pięć poziomów w górę; w samym `decoderSwitch.h` trzy).
+5. `decoderSwitch.h` (`AUDIO_CODEC_...`, `extension[]`), `enums_structs` (`audioFormat_t`), `decoderSwitch.cpp` (`#include`, `detectFormat()`, `createDecoder()`, `getFormatInfo()`).
+6. Kompilacja (Clean) z biblioteką i bez niej, test na PC i na radiu, wynik do tabeli E, wiersz w `README.md`, commit i push.
 
 **Zasady dla klas kodeków (2026-12-30):**
 - Nagłówek i tabele czyta `audioFilesPlayerDecoderFile` (drugi uchwyt do tego samego pliku, `lockIo()`), bo po wznowieniu dekoder dostaje dane od środka pliku. Dane dźwięku zawsze z `decodeFrame()`.
@@ -613,7 +645,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 
 **Licencje i usuwanie bibliotek (2026-12-30)**
 - **Zgodność z licencjami:** zostawić pliki licencji i nagłówki, oznaczać zmienione pliki, a do firmware dołączyć `THIRD_PARTY_LICENSES` (**jeszcze niezrobione**). Dokładna lista dla każdej biblioteki: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4b, WMA: pkt 5.
-- **Żeby wyłączyć kodek:** usunąć CAŁY katalog biblioteki z `Middlewares/Third_Party/` i zrobić Clean. Nic więcej nie zmieniać: rozszerzenie znika z listy skanu, a nasza klasa kompiluje się jako pusta.
+- **Żeby wyłączyć kodek** (tylko z powodu licencji, patentów albo braku miejsca – jego pliki przestaną grać, inny kodek ich nie przejmie): usunąć CAŁY katalog biblioteki z `Middlewares/Third_Party/` i zrobić Clean. Nic więcej nie zmieniać: rozszerzenie znika z listy skanu, a nasza klasa kompiluje się jako pusta.
 - **Sprawdzone pełną kompilacją (Clean):** bez każdej biblioteki osobno i bez wszystkich 13 naraz, 0 błędów. Na radiu tych wersji nie uruchamiano. Skrypt: `D:\MustangRadio_narzedzia_testowe_2026-12-30\bezbibliotek.sh`.
 
 | Usunięty katalog | Znikają formaty | Program mniejszy o |

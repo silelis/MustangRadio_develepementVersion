@@ -9,19 +9,19 @@
  */
 
 #include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>
-#include <SileliS_code/device_audioFilesPlayer_mp3.h>
-#include <SileliS_code/device_audioFilesPlayer_wav.h>
-#include <SileliS_code/device_audioFilesPlayer_flac.h>
-#include <SileliS_code/device_audioFilesPlayer_ogg.h>
-#include <SileliS_code/device_audioFilesPlayer_opus.h>
-#include <SileliS_code/device_audioFilesPlayer_aac.h>
-#include <SileliS_code/device_audioFilesPlayer_m4a.h>
-#include <SileliS_code/device_audioFilesPlayer_midi.h>
-#include <SileliS_code/device_audioFilesPlayer_wavpack.h>
-#include <SileliS_code/device_audioFilesPlayer_musepack.h>
-#include <SileliS_code/device_audioFilesPlayer_tta.h>
-#include <SileliS_code/device_audioFilesPlayer_speex.h>
-#include <SileliS_code/device_audioFilesPlayer_ape.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/mp3/device_audioFilesPlayer_mp3.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/wav/device_audioFilesPlayer_wav.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/flac/device_audioFilesPlayer_flac.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/ogg/device_audioFilesPlayer_ogg.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/opus/device_audioFilesPlayer_opus.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/aac/device_audioFilesPlayer_aac.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/m4a/device_audioFilesPlayer_m4a.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/midi/device_audioFilesPlayer_midi.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/wavpack/device_audioFilesPlayer_wavpack.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/musepack/device_audioFilesPlayer_musepack.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/tta/device_audioFilesPlayer_tta.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/speex/device_audioFilesPlayer_speex.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/ape/device_audioFilesPlayer_ape.h>
 #include <assert.h>
 #include <string.h>	//memcmp
 #include <new>		//std::nothrow

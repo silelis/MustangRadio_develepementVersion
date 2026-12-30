@@ -53,6 +53,43 @@
 
 ## KODEKI-1: czego odtwarzacz nie gra i czego nie sprawdzono (2026-12-30)
 Do przejrzenia z użytkownikiem zaraz po zakończeniu kodeków (`KONTEKST_MP3.md` 9.0).
+
+### Podsumowanie z oceną (2026-12-30)
+Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają), **Ś** = średnia (słychać albo przeszkadza w obsłudze), **N** = niska (rzadkie pliki, prawie niesłyszalne). **Klasy W dziś nie ma.** Trudność naprawy to ocena z kodu, nie próba. Szczegóły i miejsca w kodzie: lista niżej.
+
+| Nr | Co | Poważność | Naprawa |
+|---|---|---|---|
+| K1 | ALAC: 41–44 % procesora w krótkim pomiarze (niecałe 2 s) po przeniesieniu plików, wcześniej 22 % (4 s); braków 0 | Ś, do wyjaśnienia | najpierw powtórzyć pomiar tak samo jak wcześniej |
+| K2 | APE: cisza po FF / FR ok. 1 s, w niektórych plikach kilka sekund | Ś | średnia: zapamiętywać stan dekodera co ok. 0,5 s (pomaga przy cofaniu; w przód trzeba liczyć dalej); I-Cache / D-Cache też skrócą |
+| K3 | APE High (3000) i wyższe: prawdopodobnie się rwą (niesprawdzone, `Testy2/APE`) | Ś | High: może wystarczy cache. Extra High i Insane: raczej nie do naprawy, za wolny procesor |
+| K4 | TTA, WavPack i APE 96 kHz: mogą się rwać (niesprawdzone, `Testy2`) | Ś | prawdopodobnie cache |
+| K5 | Zmiana częstotliwości w środku pliku: na radiu niesprawdzona | Ś, jeśli nie działa | najpierw test `Testy2/ZMIANA_HZ` |
+| K6 | HE-AAC: przewijanie i pauza niesprawdzone; HE-AAC v2, hybrydowy WavPack, długi Musepack SV7: brak plików | N | najpierw test |
+| K7 | OGG, Opus, Speex, WavPack, TTA: krótka cisza po skoku (ok. 0,1–0,5 s; TTA niezmierzone) | N | nie warto: dekoder musi się rozpędzić |
+| K8 | Opus 510 kbit/s: 2 braki na samym początku pliku (`max_510k.opus`) | N | prawdopodobnie łatwa: zdekodować więcej na zapas przed startem DMA, ale to zmiana w `device_audioFilesPlayer.cpp` (za zgodą użytkownika) |
+| K9 | HE-AAC: wysokie tony o ok. 1–2,5 dB głośniejsze niż w `ffmpeg` | N | trudna: wewnątrz biblioteki `pvaac` |
+| K10 | MIDI: bardzo krótkie pliki wznawiają się od początku; kilka nut na długi czas = plik urywa się za wcześnie; to samo robi sztuczny APE z samą ciszą | N | średnia: odtwarzacz liczy postęp w bajtach pliku, trzeba by zmienić jego zasadę |
+| K11 | APE: uszkodzona ramka może dać szum (suma kontrolna niesprawdzana) | N | łatwa: sprawdzać CRC ramki; mało dodatkowej pracy procesora |
+
+**Nieobsługiwane pliki** (pomijane, radio gra dalej; poważność N):
+
+| Co | Dodanie |
+|---|---|
+| MIDI w pliku RIFF (RMID) | łatwe: pominąć nagłówek |
+| M4A w kawałkach (`moof`) | średnie: rozbudowa naszego parsera |
+| AAC 5.1 | trudne: inna biblioteka |
+| WavPack powyżej 96 kHz | średnie: zmniejszanie częstotliwości, dużo pracy procesora |
+| WavPack DSD, TTA2, TTA z hasłem, APE sprzed 3.95, APE 32 bity i float | nie warto, bardzo rzadkie |
+| M4A ucięte (bez `moov`) | niemożliwe: w pliku nie ma tabeli miejsc |
+| WMA | licencja LGPL, warunki: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5 |
+
+FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko dwa (dodanie miksu na stereo: łatwe do średniego).
+
+**Brakujące funkcje odtwarzacza (nie błędy):** granie z USB, tytuł i wykonawca na wyświetlaczu, listy odtwarzania, wznowienie po wyłączeniu radia (NVS).
+
+**Proponowana kolejność:** testy `Testy2` (K3–K6) i pomiar ALAC (K1) → I-Cache i D-Cache (K3, K4) → APE: szybsze cofanie i CRC (K2, K11) → reszta tylko, gdy będzie przeszkadzać.
+
+### Szczegóły
 - **M4A / MP4 w kawałkach (`moof`) i ucięte bez `moov`:** plik pomijany, log „M4A: no decoder or out of memory”. Miejsce: `device_audioFilesPlayer_m4aFile.cpp`, klasa `audioFilesPlayerM4aFile` (parser nie czyta `moof` ani `stz2`). Sprawdzone: `kawalki.m4a` na PC, `uciety.m4a` na PC i radiu.
 - **AAC 5.1:** nie gra (na PC 0 próbek). Miejsce: `device_audioFilesPlayer_aac.cpp`, biblioteka `pvaac` obsługuje najwyżej 2 kanały.
 - **HE-AAC:** wysokie tony ok. 1–2,5 dB głośniejsze niż w `ffmpeg` (do ok. 6 dB przy 18–20 kHz w `sbr_48`) – cecha biblioteki `pvaac`. Na radiu gra (obciążenie do 34 %), klawisze na takim pliku niesprawdzone.
