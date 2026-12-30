@@ -25,6 +25,11 @@
 #include "../../../Middlewares/Third_Party/minimp3/minimp3.h"		//ścieżka względna - bez zmian w ustawieniach projektu CubeIDE
 #define AUDIO_CODEC_MP3
 #endif
+#if __has_include("../../../Middlewares/Third_Party/dr_libs/dr_wav.h")
+#define DR_WAV_NO_STDIO
+#include "../../../Middlewares/Third_Party/dr_libs/dr_wav.h"
+#define AUDIO_CODEC_WAV
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -38,7 +43,10 @@ public:
 	//Używa ich skan nośnika (fatfsMedia::isAudioFile()); prawdziwy format pliku rozpoznaje odtwarzacz po nagłówku.
 	static constexpr char extension[][5] = {						//[5] - zmieszczą się "flac", "opus"
 #ifdef AUDIO_CODEC_MP3
-			"mp3",
+			"mp3", "mp2", "mp1",
+#endif
+#ifdef AUDIO_CODEC_WAV
+			"wav", "aif", "aiff", "aifc", "w64",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka
@@ -52,6 +60,7 @@ public:
 	static const formatInfo_t &getFormatInfo(audioFormat_t format);	//nazwa i dozwolone operacje
 
 	virtual ~audioFilesPlayerDecoderSwitch() = default;
+	virtual bool isReady(void) const { return true; }				//false = zły nagłówek albo brak pamięci: createDecoder() usuwa taki dekoder
 	virtual void reset(void) = 0;									//nowy plik albo zmiana miejsca w pliku
 	virtual void decodeFrame(const uint8_t *pData, size_t size, int16_t *pPcm, frame_t *pFrame) = 0;
 																	//pPcm: getMaxPcmSamples() próbek

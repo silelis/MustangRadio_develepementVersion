@@ -17,7 +17,8 @@ class audioFilesPlayerDecoderSwitchTypes {
 public:
 	enum audioFormat_t : uint8_t {	//format rozpoznany po danych pliku; nowy kodek = nowa wartość
 		AUDIO_FORMAT_UNKNOWN = 0,
-		AUDIO_FORMAT_MP3,
+		AUDIO_FORMAT_MP3,			//także MP1 i MP2
+		AUDIO_FORMAT_WAV,			//także AIFF i W64
 		AUDIO_FORMAT_COUNT			//liczba formatów - zawsze ostatnie
 	};
 	struct formatInfo_t {			//opis formatu; nowy kodek = nowy wiersz w getFormatInfo() (pilnuje tego static_assert)

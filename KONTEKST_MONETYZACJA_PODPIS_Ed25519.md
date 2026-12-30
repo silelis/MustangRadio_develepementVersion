@@ -60,6 +60,7 @@
 | **arduino-audio-tools (ESP32)** | **GPLv3** | `I2SStream` jest używany w `bt_audio.cpp` → cały firmware ESP32 na GPLv3, źródła udostępniane (pkt 1a) |
 | ESP32-A2DP, espressif__led_strip | Apache 2.0 | OK |
 | minimp3 (STM32, `Middlewares/Third_Party/minimp3`) | CC0 | OK; dekoder MP3, commit `928adbca`, pliki bez zmian |
+| dr_wav (STM32, `Middlewares/Third_Party/dr_libs`) | domena publiczna albo MIT-0 | OK; `LICENSE` w katalogu; v0.14.7, commit `dfbebc36`, pliki bez zmian |
 | FreeRTOS (STM32) | MIT | OK |
 | FatFs | własna, w stylu BSD | OK |
 | USB Host (ST) | SLA0044 | tylko na układach ST; pkt 5 zabrania obejmowania jej licencją open source → własnej licencji repo nie rozciągać na ten katalog; wyklucza też GPL w STM32 |

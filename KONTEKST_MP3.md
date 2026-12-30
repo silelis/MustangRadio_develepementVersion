@@ -512,6 +512,14 @@ Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może p
 ### 9.12 PLAN: następne kodeki po domknięciu MP3 z SD (użytkownik 2026-12-29)
 Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **MIDI** (na pewno robimy, użytkownik 2026-12-27 i 29; Sonivox EAS, opis w 9.5; miejsce w kolejce można przesunąć, byle po WAV); reszta wg listy w 9.5. Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na radiu i jest w commicie.
 
+**ZMIANA KOLEJNOŚCI (użytkownik 2026-12-30):** kodeki TERAZ, przed resztą testów ręcznych i przed cache; tylko tradycyjne formaty muzyczne (bez MOD / SID itp.). Claude pisze i testuje sam, bez akceptacji diffów. `device_audioFilesPlayer.cpp` bez zmian: tylko klasa kodeka i wpis w `decoderSwitch`. Tylko biblioteki bez warunków otwarcia naszego kodu.
+
+**Zasady dla klas kodeków (2026-12-30):**
+- Nagłówek i tabele czyta `audioFilesPlayerDecoderFile` (drugi uchwyt do tego samego pliku, `lockIo()`), bo po wznowieniu dekoder dostaje dane od środka pliku. Dane dźwięku zawsze z `decodeFrame()`.
+- Miejsce w utworze: `audioFilesPlayerDecoderFile::getPlayedSamples()`, czytać dopiero w `decodeFrame()` (po `reset()` jest jeszcze stare).
+- Zły nagłówek albo brak pamięci: `isReady()` = false, `createDecoder()` usuwa dekoder, plik pominięty.
+- `bytesUsed` = 0 tylko na samym końcu pliku; `getMinInputSize()` najwyżej 4096.
+
 **A. Warunki startu (domknięcie MP3)**
 1. Testy 9.10 przechodzą (zostały ręczne: „ZOSTAŁO”).
 2. I-Cache i D-Cache włączone i sprawdzone wg 9.8, obciążenie MP3 zapisane jako punkt odniesienia.
@@ -546,7 +554,8 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 
 | Kodek | Biblioteka, wersja | Próba na PC | Flash / RAM / stos | Obciążenie na STM32 | Przewijanie | Słuch |
 |---|---|---|---|---|---|---|
-| MP3 | minimp3 | tak | stos ok. 17,5 KB | najwyżej 27 % bez cache | działa | do oceny (9.10) |
+| MP3, MP2, MP1 | minimp3 | tak | stos ok. 17,5 KB | najwyżej 27 % bez cache | działa | do oceny (9.10) |
+| WAV, AIFF, W64 (PCM 8–32 bit, float, A-law, µ-law, MS / IMA ADPCM) | dr_wav 0.14.7 | zgodne z `ffmpeg` co do bitu (float: ±1) | bez dużych buforów | PCM do 4 %, ADPCM do 12 % | działa, dokładne | do oceny |
 
 **F. Do czego potrzebny jest użytkownik**
 - Przed pracą: podłączyć radio (ST-LINK, COM, głośniki, mikrofon), włożyć kartę do PC, potem do radia. Zgoda na wgrywanie programu do STM32.

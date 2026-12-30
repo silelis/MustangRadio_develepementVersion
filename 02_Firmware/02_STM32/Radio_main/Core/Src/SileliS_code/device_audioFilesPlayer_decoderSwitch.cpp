@@ -10,6 +10,7 @@
 
 #include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>
 #include <SileliS_code/device_audioFilesPlayer_mp3.h>
+#include <SileliS_code/device_audioFilesPlayer_wav.h>
 #include <assert.h>
 #include <string.h>	//memcmp
 #include <new>		//std::nothrow
@@ -17,9 +18,11 @@
 /********************************************************************
  * @brief  Rozpoznaje format pliku po jego danych
  *
- * MP3: szuka początku ramki - 11 jedynek i niezerowe pole warstwy (zero
- * ma AAC). Zgodność następnych ramek sprawdza już sam dekoder.
- * Inny znany format (po pierwszych bajtach) odrzuca od razu.
+ * Najpierw formaty ze stałym podpisem na początku. MP3 na końcu: szuka
+ * początku ramki - 11 jedynek i niezerowe pole warstwy (zero ma AAC).
+ * Zgodność następnych ramek sprawdza już sam dekoder. Znany format bez
+ * dekodera odrzuca od razu: bajty podobne do ramki MP3 są w nim
+ * przypadkiem i grałyby szumem.
  *
  * PO CO: rozszerzenie nazwy może kłamać, dlatego decydują dane. Nowy
  * kodek = nowe rozpoznanie tutaj.
@@ -32,8 +35,13 @@
  * @return [audioFormat_t] format; AUDIO_FORMAT_UNKNOWN - nie do zagrania
  *******************************************************************/
 audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::detectFormat(const uint8_t *pData, size_t size) {
+	if ((size >= 12) && ((((memcmp(pData, "RIFF", 4) == 0) || (memcmp(pData, "RIFX", 4) == 0) || (memcmp(pData, "RF64", 4) == 0)) && (memcmp(&pData[8], "WAVE", 4) == 0))
+			|| (memcmp(pData, "riff\x2E\x91\xCF\x11", 8) == 0)	//W64: początek GUID
+			|| ((memcmp(pData, "FORM", 4) == 0) && (memcmp(&pData[8], "AIF", 3) == 0)))) {	//AIFF, AIFC
+		return AUDIO_FORMAT_WAV;
+	}
 	if ((size >= 8) && ((memcmp(pData, "RIFF", 4) == 0) || (memcmp(pData, "fLaC", 4) == 0) || (memcmp(pData, "OggS", 4) == 0) || (memcmp(&pData[4], "ftyp", 4) == 0)
-			|| ((pData[0] == 0xFF) && ((pData[1] & 0xF6) == 0xF0)))) {	//WAV, FLAC, OGG, MP4, AAC (ADTS): bajty podobne do ramki MP3 są w nich przypadkiem i grałyby szumem
+			|| ((pData[0] == 0xFF) && ((pData[1] & 0xF6) == 0xF0)))) {	//znane, ale bez dekodera
 		return AUDIO_FORMAT_UNKNOWN;
 	}
 	for (size_t i = 0; (i + 1) < size; i++) {
@@ -48,30 +56,42 @@ audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::dete
  * @brief  Tworzy dekoder podanego formatu
  *
  * PO CO: jedyne miejsce, które zna klasy wszystkich kodeków. Nowy
- * kodek = nowy case.
+ * kodek = nowy case. Dekoder, który nie poradził sobie z nagłówkiem
+ * pliku (isReady() = false), usuwa od razu.
  *
  * KTO WOŁA: audioFilesPlayer::playFile().
  *
  * @param  [format] [audioFormat_t] wynik detectFormat()
  *
  * @return [audioFilesPlayerDecoderSwitch*] dekoder, zwalnia wywołujący
- * 			(delete); nullptr - nieznany format, brak biblioteki albo pamięci
+ * 			(delete); nullptr - nieznany format, zły nagłówek, brak
+ * 			biblioteki albo pamięci
  *******************************************************************/
 audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audioFormat_t format) {
+	audioFilesPlayerDecoderSwitch *pDecoder = nullptr;
 	switch (format) {
 	case AUDIO_FORMAT_MP3:
 #ifdef MINIMP3_H
-		return new (std::nothrow) audioFilesPlayerDecoderMp3();
-#else
-		break;	//brak biblioteki dekodera MP3 - plik zostanie pominięty
+		pDecoder = new (std::nothrow) audioFilesPlayerDecoderMp3();
 #endif
+		break;	//bez biblioteki: nullptr - plik zostanie pominięty (tak samo w każdym formacie)
+	case AUDIO_FORMAT_WAV:
+#ifdef dr_wav_h
+		pDecoder = new (std::nothrow) audioFilesPlayerDecoderWav();
+#endif
+		break;
 	case AUDIO_FORMAT_UNKNOWN:
 		break;	//nieznany plik - log w playFile(), plik pominięty
 	case AUDIO_FORMAT_COUNT:
 		assert(0);	//to nie jest format - błąd w kodzie; z NDEBUG plik zostanie pominięty
 		break;
 	}
-	return nullptr;	//bez default: kompilator ostrzeże o formacie bez case
+	//bez default: kompilator ostrzeże o formacie bez case
+	if ((pDecoder != nullptr) && !pDecoder->isReady()) {
+		delete pDecoder;
+		pDecoder = nullptr;
+	}
+	return pDecoder;
 }
 
 /********************************************************************
@@ -93,7 +113,8 @@ const audioFilesPlayerDecoderSwitch::formatInfo_t &audioFilesPlayerDecoderSwitch
 	static constexpr formatInfo_t formats[] = {
 			//format				nazwa		pauza	w przód	w tył
 			{ AUDIO_FORMAT_UNKNOWN,	"unknown",	false,	false,	false },
-			{ AUDIO_FORMAT_MP3,		"MP3",		true,	true,	true }
+			{ AUDIO_FORMAT_MP3,		"MP3",		true,	true,	true },
+			{ AUDIO_FORMAT_WAV,		"WAV",		true,	true,	true }
 	};
 	static_assert((sizeof(formats) / sizeof(formats[0])) == AUDIO_FORMAT_COUNT, "getFormatInfo(): brak wiersza dla formatu z audioFormat_t");
 	static_assert([] {	//wykonuje się podczas kompilacji, w programie tego nie ma
