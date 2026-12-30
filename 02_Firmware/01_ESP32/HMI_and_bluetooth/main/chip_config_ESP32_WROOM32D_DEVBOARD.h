@@ -40,6 +40,21 @@
 #define EquRot_B	GPIO_NUM_5					//DO NOT CHANGE
 #define LED_DISPLAY_GPIO	GPIO_NUM_16
 
+//rodzaj diod RGB na taśmie (kolejność GRB): odkomentować DOKŁADNIE JEDEN; zmienia tylko czasy impulsów
+#define LED_TYPE_WS2812B			//starsza WS2812B: jedynka 0,9 / 0,3 us
+//#define LED_TYPE_WS2812B_V5		//WS2812B-V5, WS2813B-V5: jedynka 0,6 / 0,6 us
+//#define LED_TYPE_SK6812			//SK6812 RGB (nie RGBW): jedynka 0,6 / 0,6 us
+
+#if (defined(LED_TYPE_WS2812B) + defined(LED_TYPE_WS2812B_V5) + defined(LED_TYPE_SK6812)) != 1
+#error "Wybierz dokladnie jeden rodzaj diod LED_TYPE_..."
+#endif
+
+#ifdef LED_TYPE_WS2812B
+#define LED_DISPLAY_MODEL	LED_MODEL_WS2812
+#else
+#define LED_DISPLAY_MODEL	LED_MODEL_SK6812	//te same czasy pasują do WS2812B-V5
+#endif
+
 //stepper motor and optotransistor sensors connected to MCP23008
 #define SENSOR_EQU_SIDE_MASK		(1<<7)
 #define SENSOR_VOL_SIDE_MASK		(1<<6)

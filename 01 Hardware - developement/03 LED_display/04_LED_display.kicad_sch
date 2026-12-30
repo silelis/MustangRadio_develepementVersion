@@ -921,6 +921,17 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "D4-D6: zamienniki (5 V, RGB, kolejność GRB, 5050, 4 piny)\n- WS2812B (starsza): LED_TYPE_WS2812B\n- WS2812B-V5: LED_TYPE_WS2812B_V5\n- SK6812 RGB: LED_TYPE_SK6812, sprawdzić numerację pinów\nZmiana w programie ESP32: chip_config_ESP32_WROOM32D_DEVBOARD.h\nWszystkie diody na taśmie (także podświetlenie) tego samego rodzaju.\nWS2813B: 6 pinów, wymaga zmiany płytki (czasy jak V5).\nNIE pasują: SK6812 RGBW, WS2815 (12 V), APA102 / SK9822 (zegar)."
+		(exclude_from_sim no)
+		(at 20 120 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "7c1e5a52-3d0b-4b6e-9a41-5f2c8e60d914")
+	)
 	(text "LED2:\n(R)         - Antena\n(G)         - Treble\n(B)         - Middle\n(RG)        - Bass\n(RG_BLACK) - Subwoofer\n(RB)        - L_H_Boost\n(GB_WHITE) - Left-Right\n(GB_BLACK) - Front-Rear\n(RGB)       - Backlight On/Off--\n(WHITE_R) - Left stepper adjust\n(WHITE_B) - Right stepper adjust\n"
 		(exclude_from_sim no)
 		(at 171.45 96.52 0)
