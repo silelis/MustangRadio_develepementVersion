@@ -29,6 +29,7 @@ public:
 		AUDIO_FORMAT_MUSEPACK,
 		AUDIO_FORMAT_TTA,
 		AUDIO_FORMAT_SPEEX,
+		AUDIO_FORMAT_APE,
 		AUDIO_FORMAT_COUNT			//liczba formatów - zawsze ostatnie
 	};
 	struct formatInfo_t {			//opis formatu; nowy kodek = nowy wiersz w getFormatInfo() (pilnuje tego static_assert)

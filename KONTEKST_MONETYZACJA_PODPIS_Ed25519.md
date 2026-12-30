@@ -68,6 +68,7 @@
 | Musepack libmpcdec r495 (STM32, `Middlewares/Third_Party/musepack`) | BSD 3-Clause | OK; `COPYING` w katalogu; `common/crc32.c` – wzorcowy kod ze specyfikacji PNG (W3C); zmienione i oznaczone: `internal.h`, `mpc_demux.c`, `mpc_bits_reader.h`; tekst licencji dołączyć do programu |
 | libtta 1.2 (STM32, `Middlewares/Third_Party/libtta`) | BSD 3-Clause (True Audio Software 2004) | OK; tekst licencji jest w nagłówku każdego pliku; kopia z Rockboxa, bez jego plików GPL; zmienione i oznaczone: `ttadec.c`, `ttalib.h`, `filter.h`. NIE brać nowszej libtta (LGPL) ani libttaR (GPL 3) |
 | libspeex (STM32, `Middlewares/Third_Party/speex`, https://github.com/xiph/speex, commit `09b569d1`) | BSD 3-Clause (Xiph.Org) | OK; `COPYING` w katalogu; pliki biblioteki niezmienione, nasz jest tylko `include/speex/speex_config_types.h` |
+| Monkey's Audio (STM32, `Middlewares/Third_Party/monkeysaudio`) | BSD 3-Clause (Matthew T. Ashland) | OK; `License.txt` w katalogu; `apeDecoder.c/.h` to nasz dekoder w C napisany na podstawie SDK 13.74, oznaczony na początku plików; tekst licencji dołączyć do programu. NIE brać dekoderów APE z Rockboxa ani `ffmpeg` (GPL / LGPL) |
 | Tremor (STM32, `Middlewares/Third_Party/tremor`) | BSD (Xiph.Org) | OK; `COPYING` w katalogu; commit `820fb323`, pliki bez zmian; tekst licencji dołączyć też do programu w postaci binarnej |
 | libogg (STM32, `Middlewares/Third_Party/libogg`) | BSD (Xiph.Org) | jak Tremor; commit `06a5e026`; `config_types.h` nasz |
 | dr_flac (STM32, `Middlewares/Third_Party/dr_libs`) | domena publiczna albo MIT-0 | OK; ten sam `LICENSE` co dr_wav; v0.13.5, commit `dfbebc36`, pliki bez zmian |
@@ -121,7 +122,7 @@ Licencje sprawdzone w źródłach 2026-12-26, chyba że zaznaczono inaczej.
 | AAC, HE-AAC | FDK-AAC | własna: reszta kodu może być zamknięta, ale źródła dekodera ze zmianami udostępnić bezpłatnie; BEZ praw do patentów |
 | WavPack | libwavpack | BSD |
 | Musepack | libmpcdec | BSD |
-| APE | Monkey's Audio SDK | BSD (od 2023); duże wymagania CPU, przeniesienie na STM32 niesprawdzone |
+| APE | Monkey's Audio SDK | BSD (od 2023); na STM32 gra poziom Normal, wyższe wymagają więcej procesora |
 | TTA | libtta (kopia w Rockboxie) | BSD |
 | MOD, XM, S3M, IT | libxmp | MIT |
 | SID | cRSID (kopia w Rockboxie) | WTFPL |

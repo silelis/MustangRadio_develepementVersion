@@ -19,7 +19,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
-> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
+> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
@@ -253,7 +253,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 | AAC, HE-AAC, ALAC, M4A / MP4 | PacketVideo aacdec, Apple ALAC (Apache 2.0), własny parser MP4 | swobodna | gotowe |
 | Opus | libopus | swobodna | gotowe |
 | ALAC (M4A) | Apple ALAC | swobodna | gotowe (razem z M4A) |
-| APE | Monkey's Audio SDK | swobodna | do decyzji (duże wymagania CPU) |
+| APE (`.ape`) | nasz mały dekoder w C na podstawie Monkey's Audio SDK 13.74 (BSD) | swobodna | gotowe (poziomy Fast / Normal; wyższe – KODEKI-1) |
 | WavPack (`.wv`) | libwavpack | swobodna | gotowe |
 | Musepack (`.mpc`) | libmpcdec | swobodna | gotowe |
 | TTA (`.tta`) | libtta 1.2 (wersja BSD z Rockboxa; nowsza ma LGPL / GPL) | swobodna | gotowe |
@@ -581,6 +581,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 | Musepack (.mpc): SV7 i SV8, mono i stereo, 32–48 kHz | libmpcdec r495, `Middlewares/Third_Party/musepack` | zgodne z `ffmpeg` do ±1 (biblioteka poprawnie obcina 481 próbek opóźnienia filtru, `ffmpeg` nie); 1600 uszkodzonych plików bez błędu | 31 KB flasha, 6 KB RAM, ok. 65 KB sterty | do 19 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne, przy skoku krótka cisza (ok. 0,05 s) | do oceny |
 | TTA (.tta), TTA1: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | libtta 1.2, `Middlewares/Third_Party/libtta` | zgodne z `ffmpeg` co do bitu; 700 uszkodzonych plików bez błędu | 5 KB flasha, 5 KB RAM | 53 % przy 44,1 kHz (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne co do próbki, przy skoku krótka cisza (ok. 0,1–0,3 s) | do oceny |
 | SPEEX (.spx), mono i stereo, 8 / 16 / 32 kHz i nietypowe (48 kHz), także VBR i kilka ramek w pakiecie | libspeex (sam dekoder, liczby zmiennoprzecinkowe), `Middlewares/Third_Party/speex`; pojemnik OGG wspólny z Vorbis i Opus | zgodne z libspeex w `ffmpeg` do ±2; 1300 uszkodzonych plików bez błędu | 28 KB flasha | 17–26 % (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki za długie, zwykle 1,3–7,5 s (OGG-1) | do oceny |
+| APE (.ape), Monkey's Audio 3.95 i nowsze: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | nasz dekoder w C na podstawie SDK 13.74, `Middlewares/Third_Party/monkeysaudio` | zgodne z `ffmpeg` co do bitu na PC (poziomy 1000–5000); na radiu bufor I2S zgodny ze wzorcem; 1000 uszkodzonych plików bez błędu | 7 KB flasha | Normal 60–68 % (I-Cache wyłączony), na próbę z I-Cache 49 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne, ale z ciszą: zwykle do ok. 1 s, w plikach 3.95–3.97 do kilku sekund (KODEKI-1) | do oceny |
 
 **AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików w kawałkach (`moof`), uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
 
