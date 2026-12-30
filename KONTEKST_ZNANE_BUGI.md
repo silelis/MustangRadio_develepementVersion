@@ -60,7 +60,7 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | Nr | Co | Poważność | Naprawa |
 |---|---|---|---|
 | K1 | ALAC: 31–45 % procesora, wynik waha się między próbami tego samego pliku (raz 22 %); braków 0. Przeniesienie plików nic nie zmieniło: 45 % było też przed nim | N | nic nie trzeba; przyczyna wahań nieustalona |
-| K2 | APE: cisza po FF / FR ok. 1 s, w niektórych plikach kilka sekund | Ś | średnia: zapamiętywać stan dekodera co ok. 0,5 s (pomaga przy cofaniu; w przód trzeba liczyć dalej); I-Cache / D-Cache też skrócą |
+| K2 | APE: cisza po FF / FR ok. 1 s, w niektórych plikach kilka sekund; najgorzej High i 96 kHz (2026-12-30: przy 8 szybkich FR 32 i 50 braków, czyli 1,5 s ciszy w High i 1 s w 96 kHz) | Ś | średnia: zapamiętywać stan dekodera co ok. 0,5 s (pomaga przy cofaniu; w przód trzeba liczyć dalej); I-Cache / D-Cache też skrócą |
 | K3 | APE Extra High (4000): 196 % procesora, rwie się; Insane (5000): 803 %, nie do słuchania. High (3000): 81 %, gra bez braków | Ś | Extra High: cache może nie wystarczyć. Insane: nie do naprawy, za wolny procesor (można pomijać takie pliki z logiem) |
 | K4 | TTA 96 kHz / 24 bit: 101 %, rwie się (12 braków w 5 s). APE 96 kHz Fast: 91 %, gra, prawie bez zapasu (wyższe poziomy przy 96 kHz niesprawdzone). WavPack 96 kHz: 63 %, gra | Ś | prawdopodobnie cache |
 | K5 | Zmiana częstotliwości w środku pliku: MP3, AAC i OGG sprawdzone na radiu 2026-12-30, działa. Zostało tylko przejście między częściami sklejonego Opus | N | nic do naprawy |
@@ -99,6 +99,18 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **Musepack SV7:** wznowienie w środku bardzo długiego pliku może trwać kilka sekund: SV7 nie ma tabeli miejsc, więc `mpc_demux_seek_sample()` (`Third_Party/musepack/libmpcdec/mpc_demux.c`) przechodzi ramka po ramce od początku. Wniosek z kodu, na radiu niesprawdzony (plik testowy ma 12 s). SV8 ma tabelę.
 - **TTA:** 44,1 kHz zajmuje 43 % procesora, 96 kHz / 24 bit 101 % i się rwie (`Testy2/TTA/tta_96k_24.tta`, 2026-12-30). Miejsce: `get_samples()` w `Third_Party/libtta/ttadec.c`. Pomóc może włączenie I-Cache. Nie grają: TTA2, pliki z hasłem, więcej niż 2 kanały. Skok zawsze dekoduje od początku ramki (1,04 s), stąd krótka cisza (`audioFilesPlayerDecoderTta::seekTo()`).
 - **APE, wyższe poziomy kompresji (zmierzone 2026-12-30, 44,1 kHz):** Fast 39 %, Normal 58 %, High 81 % – grają; Extra High 196 % i Insane 803 % – rwą się (filtry 18 i 97 razy dłuższe niż w Normal). Na PC wszystkie dekodują się poprawnie. Miejsce: `filterStep()` w `Third_Party/monkeysaudio/apeDecoder.c`. Pomoże I-Cache (Normal: 68 → 49 %, próba przez debugger) i D-Cache.
+- **APE a cache (szacunek 2026-12-30, do sprawdzenia pomiarem):** z I-Cache Normal spadł na próbę z 68 do 49 %, czyli o ok. 1/4; D-Cache niemierzony.
+
+  | Poziom | Bez cache (pomiar) | Z samym I-Cache (szacunek) | Wniosek |
+  |---|---|---|---|
+  | Fast / Normal | 39 / 58 % | ok. 30 / 45 % | gra, większy zapas |
+  | High | 81 % | ok. 60 % | gra, bezpieczniej |
+  | Fast 96 kHz | 91 % | ok. 65–70 % | gra, bezpieczniej |
+  | Extra High | 196 % | ok. 140–150 % | sam I-Cache nie wystarczy; z D-Cache niepewne |
+  | Insane | 803 % | ok. 600 % | nie zagra |
+
+  Cisza po FF / FR skróci się podobnie, ale nie zniknie.
+  **DECYZJA UŻYTKOWNIKA po włączeniu obu cache i powtórzeniu `Testy2/APE`:** gdy z APE nadal będzie problem, użytkownik zdecyduje, czy kodek zostaje. Do wyboru: zostawić; pomijać z logiem tylko Insane (ew. Extra High); usunąć APE (katalog `monkeysaudio`, 7 KB).
 - **APE, cisza po FF / FR:** dekodować można tylko od początku ramki, a ramka trwa 1,7 s (Fast–High), 6,7 s (Extra High i pliki 3.95–3.97) albo 27 s (Insane). Radio liczy po cichu od początku ramki do wskazanego miejsca; w `sh3.ape` trwa to do kilku sekund i szybko naciskane klawisze się zlewają. Miejsce: `audioFilesPlayerDecoderApe::seekTo()`. Pomysł: zapamiętywać co ok. 0,5 s stan dekodera (w Normal ok. 0,4 KB na zapis).
 - **APE, czego nie gra (plik pomijany):** pliki sprzed wersji 3.95, zmiennoprzecinkowe, 32 bity, więcej niż 2 kanały. Sumy kontrolne ramek nie są sprawdzane, więc uszkodzona ramka może dać szum. Sztuczny plik z samą ciszą (190 B na 12 s) kończy się za wcześnie: odtwarzacz potrzebuje co najmniej 1 bajtu na każde wywołanie dekodera (`audioFilesPlayerDecoderTimeline::decodeFrame()`).
 - **Funkcje `inline` w bibliotekach (rozstrzygnięte):** projekt kompiluje się z `-O0`, więc GCC ich nie wstawia mimo `#pragma GCC optimize ("O2")`. Wymuszenie (`always_inline`) mają APE (107 → ok. 70 %), TTA (52 → 50 %), AAC, ALAC, Tremor i Opus. W MIDI, WavPack, Musepack i Speex sprawdzone na radiu: nie pomaga albo pogarsza (MIDI 33 → 40 %, WavPack 35 → 39 %, Speex 26 → 29 %), więc tam go nie ma.
