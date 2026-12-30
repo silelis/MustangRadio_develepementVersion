@@ -18,6 +18,7 @@
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize ("O2")	//także w Debug (-O0): bez optymalizacji dekodowanie może nie nadążyć za graniem
 #pragma GCC optimize ("no-strict-aliasing")
+#define inline inline __attribute__((always_inline))	//w Debug (-O0) GCC nie wstawia zwykłych inline
 #endif
 
 //makra Rockboxa: miejsce w pamięci i kolejność bajtów
