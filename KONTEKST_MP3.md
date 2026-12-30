@@ -19,7 +19,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
-> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` (`.h/.cpp`).
+> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane), `_oggContainer` (strony OGG), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
@@ -246,13 +246,13 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 | Format | Biblioteka | Licencja | Status |
 |---|---|---|---|
-| MP3, MP2, MP1 | minimp3 | swobodna | w planie |
-| WAV, AIFF, Wave64 | dr_wav | swobodna | w planie |
-| FLAC | dr_flac | swobodna | w planie |
-| OGG Vorbis | stb_vorbis / Tremor | swobodna | w planie |
+| MP3, MP2, MP1 | minimp3 | swobodna | gotowe |
+| WAV, AIFF, Wave64 | dr_wav | swobodna | gotowe |
+| FLAC | dr_flac | swobodna | gotowe |
+| OGG Vorbis | Tremor + libogg | swobodna | gotowe |
 | AAC, HE-AAC, ALAC, M4A / MP4 | PacketVideo aacdec, Apple ALAC (Apache 2.0), własny parser MP4 | swobodna | gotowe |
-| Opus | libopus | swobodna | w planie |
-| ALAC (M4A) | Apple ALAC | swobodna | do decyzji |
+| Opus | libopus | swobodna | gotowe |
+| ALAC (M4A) | Apple ALAC | swobodna | gotowe (razem z M4A) |
 | APE | Monkey's Audio SDK | swobodna | do decyzji (duże wymagania CPU) |
 | WavPack | libwavpack | swobodna | do decyzji |
 | Musepack | libmpcdec | swobodna | do decyzji |
@@ -260,7 +260,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 | Speex | libspeex | swobodna | do decyzji |
 | MOD, XM, S3M, IT | libxmp | swobodna | do decyzji (cały plik w RAM) |
 | SID | cRSID | swobodna | do decyzji (cały plik w RAM) |
-| MIDI (`.mid`, `.midi`) | Sonivox EAS; zapasowo TinySoundFont + TinyMidiLoader | swobodna | wybrane przez użytkownika 2026-12-27, po MP3 i WAV |
+| MIDI (`.mid`, `.midi`) | Sonivox EAS | swobodna | gotowe |
 | WMA | FFmpeg | LGPL | do decyzji na końcu |
 | AC3, ATRAC3, RealAudio (Cook), Shorten, DSD | FFmpeg | LGPL | do decyzji |
 | NSF, SPC, GBS, VGM, KSS, HES, AY, SAP | Game Music Emu | LGPL | do decyzji (cały plik w RAM) |
@@ -280,7 +280,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - **Wybór: Sonivox EAS** (github.com/EmbeddedSynth/sonivox, Apache 2.0): wbudowane brzmienia, 16 bit, 44,1 kHz (`USE_44KHZ`) albo 22,05 kHz, domyślnie do 64 głosów (`MAX_VOICES`). Dołączyć licencję i `NOTICE`, oznaczyć zmienione pliki.
 - **Zapasowo: TinySoundFont + TinyMidiLoader** (github.com/schellingb/TinySoundFont, MIT wg README): wymaga osobnego banku SF2 z WŁASNĄ licencją. GeneralUser GS odpada na start: 30,8 MB (W25Q128 ma 16 MB), a autor nie jest pewny pochodzenia wszystkich próbek.
 - Odrzucone: FluidLite (LGPL 2.1), TiMidity++ (GPL).
-- Plik `.mid` w całości w RAM → `allocateWholeFile()` (wyżej).
+- Plik `.mid` NIE musi leżeć w RAM: biblioteka czyta go przez `audioFilesPlayerDecoderFile` i bufor 256 B (`audioFilesPlayerDecoderMidi::readAt()`).
 - **Do sprawdzenia przed użyciem:** budowanie Sonivox w czystym C (bez asemblera) na Cortex-M7, zużycie flash / RAM / CPU, licencja danych brzmień, wyłączenie `ZLIB_SUPPORT` i testów; nagłówki licencji w `tsf.h` / `tml.h`.
 
 **Jedna wspólna obsługa „nie da się zagrać”** (za duży, uszkodzony, nieznany format): log i następny plik. Po jednym pełnym przejściu bez żadnego pliku do zagrania – stop i log, bez przeskakiwania w kółko. Licznik ze skanu nadal obejmuje pominięte pliki (skan patrzy na rozszerzenia).
@@ -529,7 +529,7 @@ Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **M
 - Miejsce w utworze: `audioFilesPlayerDecoderFile::getPlayedSamples()`, czytać dopiero w `decodeFrame()` (po `reset()` jest jeszcze stare).
 - Zły nagłówek albo brak pamięci: `isReady()` = false, `createDecoder()` usuwa dekoder, plik pominięty.
 - Biblioteka sama prosi o dane albo potrzebuje ponad 4096 B naraz (FLAC, OGG, Opus): dziedziczyć po `audioFilesPlayerDecoderStream`. Bufor jak najmniejszy (skok gubi jego zawartość), ale na wszystko, czego biblioteka zażąda w JEDNYM `decodeStream()`: najwyżej jedna nowa ramka na wywołanie.
-- Biblioteka z plików `.c`: własny katalog w `Middlewares/Third_Party/`, wykluczony z automatycznej kompilacji w `.cproject` (`excluding`, Debug i Release) i jeden plik `device_audioFilesPlayer_<nazwa>Library.c`, który ją dołącza z `#pragma GCC optimize ("O2")`, `"no-strict-aliasing"` i `always_inline`.
+- Biblioteka z plików `.c`: własny katalog w `Middlewares/Third_Party/`, wykluczony z automatycznej kompilacji w `.cproject` (`excluding`, Debug i Release) i jeden plik `device_audioFilesPlayer_<nazwa>Library.c`, który ją dołącza z `#pragma GCC optimize ("O2")`, `"no-strict-aliasing"` i `always_inline`. Foldery nagłówków, których biblioteka szuka po samej nazwie (libogg, opus, sonivox), są w ścieżkach projektu, jak FatFs. Nowych katalogów poza `Third_Party` nie tworzyć (użytkownik 2026-12-30).
 - **Bez biblioteki:** sprawdzać pełnym budowaniem (Clean) po przeniesieniu katalogu biblioteki POZA `Radio_main` – sama zmiana nazwy w `Middlewares` sprawia, że CubeIDE zaczyna go kompilować. Sprawdzone 2026-12-30 bez OGG, Opus, AAC i ALAC.
 - **Uszkodzone pliki:** każdy kodek przepuścić na PC przez tysiąc losowo popsutych plików z AddressSanitizerem. Znalezione tak błędy bibliotek: ALAC (sprawdzane w `audioFilesPlayerAlacCore::decode()`), AAC (poprawione w `Middlewares/Third_Party/pvaac`: `get_tns.cpp`, `extractframeinfo.cpp`, `sbr_reset_dec.cpp`, zmiany opisane na początku plików). Zostają krótkie odczyty tuż za ramką (nieszkodliwe na STM32).
 - **Zgodność na PC nie wystarcza:** OGG był na PC poprawny, a na STM32 fałszował (typ `ogg_int32_t` jako `long` przy wskaźnikach do `int`). Każdy kodek sprawdzić mikrofonem na tonie 1000 Hz.
@@ -576,6 +576,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 | AAC w plikach .aac (ADTS): LC, HE-AAC, HE-AAC v2; mono i stereo, 8–96 kHz, także zmiana częstotliwości w pliku | PacketVideo aacdec z Androida 4.0, `Middlewares/Third_Party/pvaac` | LC zgodne z `ffmpeg` do ±5; PNS i górne pasma HE-AAC różnią się losowym szumem (HE-AAC v1: górne pasma zwykle ok. 1–2,5 dB głośniej); HE-AAC v2 (PS) nie sprawdzony – brak pliku | 108 KB sterty, 111 KB flasha | LC do 17 %, HE-AAC do 34 % (w M4A) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne | do oceny |
 | M4A, M4B, MP4 (z filmu sam dźwięk): AAC i ALAC (16 / 24 bit, do 96 kHz) | własny parser MP4 + PacketVideo + Apple ALAC, `Middlewares/Third_Party/alac` | ALAC zgodne z `ffmpeg` co do bitu, AAC jak wyżej | tabele MP4 czytane z nośnika po 256 B | AAC do 26 %, ALAC do 45 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do 0,08 s | do oceny |
 | OPUS (mowa i muzyka, 6–510 kbit/s, ramki 2,5–120 ms; więcej niż 2 kanały: lewy i prawy przód; sklejone) | libopus (sam dekoder), `Middlewares/Third_Party/opus`; pojemnik OGG wspólny z Vorbis: `audioFilesPlayerDecoderOggContainer` | mowa zgodna z libopus co do bitu, muzyka z `ffmpeg` do ±5 | pamięć robocza biblioteki 120 KB ze sterty, nie ze stosu | do 54 % (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; przy niskim bitrate skoki za długie (OGG-1) | do oceny |
+| MIDI (.mid, .midi), 64 głosy, wbudowane brzmienia | Sonivox EAS, `Middlewares/Third_Party/sonivox` | nie ma z czym porównać; wysokość nut o 0,4 % za wysoko (niesłyszalne), czas zgodny | 463 KB flasha (głównie brzmienia); stos bez zmian | do 35 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do 2 ms, ale nuta trwająca w miejscu skoku milczy do następnej | do oceny |
 
 **AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików w kawałkach (`moof`), uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
 

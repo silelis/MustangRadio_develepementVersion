@@ -71,6 +71,8 @@ Do przejrzenia z użytkownikiem zaraz po zakończeniu kodeków (`KONTEKST_MP3.md
 - **HE-AAC:** wysokie tony ok. 1–2,5 dB głośniejsze niż w `ffmpeg` (do ok. 6 dB przy 18–20 kHz w `sbr_48`) – cecha biblioteki `pvaac`. Na radiu gra (obciążenie do 34 %), klawisze na takim pliku niesprawdzone.
 - **HE-AAC v2 (parametryczne stereo):** niesprawdzone, brak pliku testowego.
 - **Zmiana częstotliwości w środku pliku:** sprawdzona na PC (OGG, AAC); na radiu jeszcze nie (MP3, OGG, AAC).
+- **MIDI:** pliki krótsze niż 4 KB po powrocie na SD grają od początku (`audioFilesPlayer::resumeFile()` wymaga 4096 B za miejscem wznowienia); plik z dwiema nutami na 200 s urywa się wcześniej (za mało bajtów na czas utworu, `device_audioFilesPlayer_midi.cpp`, `openFile()`, `MAX_PCM_SAMPLES`). W pliku MIDI typu `RIFF` / RMID dźwięku nie ma – format nierozpoznawany.
+- **Testy uszkodzonych plików na PC:** kilka procent popsutych plików blokuje i usuwa prawdopodobnie Bitdefender (kod 2 programu testowego) – to nie błąd dekodera.
 
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, 1 raz)
 

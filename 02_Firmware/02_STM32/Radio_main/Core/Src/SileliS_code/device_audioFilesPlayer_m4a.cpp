@@ -132,8 +132,8 @@ void audioFilesPlayerDecoderM4a::decodeFrame(const uint8_t *pData, size_t size, 
 	//ostatni bajt pliku = koniec grania, więc na każde następne wywołanie musi zostać choć jeden
 	const uint64_t callsLeft = (uint64_t) (m4a.getFrameCount() - m4a.getFrame()) * (isAlac ? 8 : 1) + (alacSamples - alacUsed + ALAC_PART_SAMPLES - 1) / ALAC_PART_SAMPLES + 1;	//8 = najdłuższa ramka ALAC
 	const size_t reserve = (callsLeft < MAX_RESERVE) ? (size_t) callsLeft : MAX_RESERVE;
-	const size_t limit = (size > reserve) ? (size - reserve) : 1;
-	pFrame->bytesUsed = (debt > limit) ? limit : ((debt > 0) ? (size_t) debt : 1);
+	const size_t limit = (size > reserve) ? (size - reserve) : ((size > 0) ? 1 : 0);
+	pFrame->bytesUsed = (debt > limit) ? limit : ((debt > 0) ? (size_t) debt : ((size > 0) ? 1 : 0));
 	acknowledgedBytes += pFrame->bytesUsed;
 }
 
