@@ -61,6 +61,9 @@
 #if __has_include("../../../Middlewares/Third_Party/libtta/ttalib.h")
 #define AUDIO_CODEC_TTA
 #endif
+#if __has_include("../../../Middlewares/Third_Party/speex/include/speex/speex.h") && __has_include("../../../Middlewares/Third_Party/libogg/include/ogg/ogg.h")
+#define AUDIO_CODEC_SPEEX
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -105,6 +108,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_TTA
 			"tta",
+#endif
+#ifdef AUDIO_CODEC_SPEEX
+			"spx",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka

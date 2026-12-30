@@ -5,7 +5,7 @@
  *      Author: dbank
  *
  * Pojemnik OGG: strony i pakiety, biblioteka libogg (licencja BSD). Kodek
- * (Vorbis, Opus) dziedziczy po tej klasie i dostaje gotowe pakiety.
+ * (Vorbis, Opus, Speex) dziedziczy po tej klasie i dostaje gotowe pakiety.
  *
  * NAGŁÓWKI: opis, komentarze (bywa w nich okładka, nawet kilka MB) i w Vorbis
  * tabele dekodera. Czytane są z pliku osobno, bo po wznowieniu dekoder

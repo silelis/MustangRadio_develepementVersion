@@ -13,13 +13,13 @@
 #if __has_include("../../../Middlewares/Third_Party/libogg/include/ogg/ogg.h")		//brak biblioteki na dysku = plik pusty
 #include <ogg/ogg.h>
 
-//Pojemnik OGG wspólny dla kodeków, które w nim siedzą (Vorbis, Opus). Opis: device_audioFilesPlayer_oggContainer.cpp.
+//Pojemnik OGG wspólny dla kodeków, które w nim siedzą (Vorbis, Opus, Speex). Opis: device_audioFilesPlayer_oggContainer.cpp.
 class audioFilesPlayerDecoderOggContainer : public audioFilesPlayerDecoderStream {
 public:
 	~audioFilesPlayerDecoderOggContainer(void) override;
 
 protected:
-	static constexpr size_t MAX_ID_SIZE = 64;						//[B] pierwszy pakiet (opis dźwięku)
+	static constexpr size_t MAX_ID_SIZE = 80;						//[B] pierwszy pakiet (opis dźwięku)
 
 	explicit audioFilesPlayerDecoderOggContainer(uint32_t headerCount);
 																	//headerCount: ile pakietów nagłówka ma kodek
