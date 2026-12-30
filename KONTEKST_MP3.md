@@ -246,7 +246,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 | WAV, AIFF, Wave64 | dr_wav | swobodna | w planie |
 | FLAC | dr_flac | swobodna | w planie |
 | OGG Vorbis | stb_vorbis / Tremor | swobodna | w planie |
-| AAC, HE-AAC, M4A / MP4 | PacketVideo aacdec (Apache 2.0) + parser MP4 | swobodna | AAC gotowe, M4A w planie |
+| AAC, HE-AAC, ALAC, M4A / MP4 | PacketVideo aacdec, Apple ALAC (Apache 2.0), własny parser MP4 | swobodna | gotowe |
 | Opus | libopus | swobodna | w planie |
 | ALAC (M4A) | Apple ALAC | swobodna | do decyzji |
 | APE | Monkey's Audio SDK | swobodna | do decyzji (duże wymagania CPU) |
@@ -526,6 +526,7 @@ Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **M
 - Zły nagłówek albo brak pamięci: `isReady()` = false, `createDecoder()` usuwa dekoder, plik pominięty.
 - Biblioteka sama prosi o dane albo potrzebuje ponad 4096 B naraz (FLAC, OGG, Opus): dziedziczyć po `audioFilesPlayerDecoderStream`. Bufor jak najmniejszy (skok gubi jego zawartość), ale na wszystko, czego biblioteka zażąda w JEDNYM `decodeStream()`: najwyżej jedna nowa ramka na wywołanie.
 - Biblioteka z plików `.c`: katalog `AudioCodecs/` (CubeIDE sam go nie kompiluje) i jeden plik `device_audioFilesPlayer_<nazwa>Library.c`, który ją dołącza z `#pragma GCC optimize ("O2")`, `"no-strict-aliasing"` i `always_inline`.
+- **Uszkodzone pliki:** każdy kodek przepuścić na PC przez tysiąc losowo popsutych plików z AddressSanitizerem. Znalezione tak błędy bibliotek: ALAC (sprawdzane w `audioFilesPlayerAlacCore::decode()`), AAC (poprawione w `AudioCodecs/pvaac`: `get_tns.cpp`, `extractframeinfo.cpp`, `sbr_reset_dec.cpp`, zmiany opisane na początku plików). Zostają krótkie odczyty tuż za ramką (nieszkodliwe na STM32).
 - **Zgodność na PC nie wystarcza:** OGG był na PC poprawny, a na STM32 fałszował (typ `ogg_int32_t` jako `long` przy wskaźnikach do `int`). Każdy kodek sprawdzić mikrofonem na tonie 1000 Hz.
 - `bytesUsed` = 0 tylko na samym końcu pliku; `getMinInputSize()` najwyżej 4096.
 
@@ -567,9 +568,10 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 | WAV, AIFF, W64 (PCM 8–32 bit, float, A-law, µ-law, MS / IMA ADPCM) | dr_wav 0.14.7 | zgodne z `ffmpeg` co do bitu (float: ±1) | bez dużych buforów | PCM do 4 %, ADPCM do 12 % | działa, dokładne | do oceny |
 | FLAC (16 / 24 bit, do 96 kHz; więcej niż 2 kanały: gra dwa pierwsze) | dr_flac 0.13.5 | zgodne z `ffmpeg` co do bitu | bufor wejściowy: największa ramka + 1 KB; w bibliotece blok x kanały x 4 B | do 10 % (96 kHz / 24 bit) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; każdy skok przesuwa wskazanie czasu o 0,01–0,3 s | do oceny |
 | OGG Vorbis (także sklejony z części o różnej częstotliwości; więcej niż 2 kanały: lewy i prawy przód) | Tremor + libogg, `AudioCodecs/` | zgodne z `ffmpeg` do ±2 | tabele i strona OGG; po próbach na radiu zostaje co najmniej 374 KB sterty | do 20 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; każdy skok ląduje ok. 0,5–1 s za wskazaniem, przy bardzo niskim bitrate więcej (OGG-1) | do oceny |
-| AAC w plikach .aac (ADTS): LC, HE-AAC, HE-AAC v2; mono i stereo, 8–96 kHz, także zmiana częstotliwości w pliku | PacketVideo aacdec z Androida 4.0, `AudioCodecs/pvaac` | LC zgodne z `ffmpeg` do ±5; PNS i górne pasma HE-AAC różnią się losowym szumem (HE-AAC v1: górne pasma zwykle ok. 1–2,5 dB głośniej); HE-AAC v2 (PS) nie sprawdzony – brak pliku | 108 KB sterty, 111 KB flasha | LC do 17 %, HE-AAC jeszcze nie mierzone na radiu | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne | do oceny |
+| AAC w plikach .aac (ADTS): LC, HE-AAC, HE-AAC v2; mono i stereo, 8–96 kHz, także zmiana częstotliwości w pliku | PacketVideo aacdec z Androida 4.0, `AudioCodecs/pvaac` | LC zgodne z `ffmpeg` do ±5; PNS i górne pasma HE-AAC różnią się losowym szumem (HE-AAC v1: górne pasma zwykle ok. 1–2,5 dB głośniej); HE-AAC v2 (PS) nie sprawdzony – brak pliku | 108 KB sterty, 111 KB flasha | LC do 17 %, HE-AAC do 34 % (w M4A) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne | do oceny |
+| M4A, M4B, MP4 (z filmu sam dźwięk): AAC i ALAC (16 / 24 bit, do 96 kHz) | własny parser MP4 + PacketVideo + Apple ALAC, `AudioCodecs/alac` | ALAC zgodne z `ffmpeg` co do bitu, AAC jak wyżej | tabele MP4 czytane z nośnika po 256 B | AAC do 26 %, ALAC do 45 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do 0,08 s | do oceny |
 
-**AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
+**AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików w kawałkach (`moof`), uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
 
 **F. Do czego potrzebny jest użytkownik**
 - Przed pracą: podłączyć radio (ST-LINK, COM, głośniki, mikrofon), włożyć kartę do PC, potem do radia. Zgoda na wgrywanie programu do STM32.

@@ -1,3 +1,7 @@
+/*
+ * CHANGED 2026-12-30 for the Mustang Radio project (Apache License 2.0, 4b):
+ * damaged streams no longer access memory outside of the local tables.
+ */
 /* ------------------------------------------------------------------
  * Copyright (C) 1998-2009 PacketVideo
  *
@@ -207,6 +211,11 @@ SBR_ERROR extractFrameInfo(BIT_BUFFER     * hBitBuf,
 
             bs_num_env = 1 << temp;
 
+            if (bs_num_env > MAX_ENVELOPES)
+            {
+                return SBRDEC_INVALID_BITSTREAM;    /* damaged stream: would write after the local tables */
+            }
+
 
             f[0] = buf_getbits(hBitBuf, SBR_RES_BITS);   /* 1 bit */
 
@@ -278,6 +287,11 @@ SBR_ERROR extractFrameInfo(BIT_BUFFER     * hBitBuf,
 
             bs_num_env = bs_num_rel_0 + bs_num_rel_1 + 1;
 
+            if (bs_num_env > MAX_ENVELOPES)
+            {
+                return SBRDEC_INVALID_BITSTREAM;    /* damaged stream: would write after the local tables */
+            }
+
             for (k = 0; k < bs_num_rel_0; k++)
             {                                                 /* 2 bits */
                 bs_rel_bord_0[k] = (buf_getbits(hBitBuf, SBR_REL_BITS) + 1) << 1;
@@ -307,6 +321,11 @@ SBR_ERROR extractFrameInfo(BIT_BUFFER     * hBitBuf,
 
     };
 
+
+    if (bs_pointer > bs_num_env + 1)
+    {
+        return SBRDEC_INVALID_BITSTREAM;    /* damaged stream: would index outside of tE[] */
+    }
 
     /*
      * Calculate the framing.

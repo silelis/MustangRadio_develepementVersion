@@ -5,7 +5,9 @@
  *      Author: dbank
  *
  * Kompiluje dekoder AAC LC / HE-AAC / HE-AAC v2 firmy PacketVideo z katalogu
- * AudioCodecs/pvaac. Pliki autorów bez zmian, licencja Apache 2.0 (NOTICE), w
+ * AudioCodecs/pvaac. Pliki autorów bez zmian oprócz trzech, zabezpieczonych przed
+ * uszkodzonymi danymi (get_tns.cpp, extractframeinfo.cpp, sbr_reset_dec.cpp - opis
+ * zmiany na początku każdego). Licencja Apache 2.0 (NOTICE), w
  * części plików dodatkowo nota ISO/MPEG w nagłówku. Źródło: Android 4.0,
  * https://android.googlesource.com/platform/frameworks/base, commit
  * df331873c8576e0ae34ae1ee3cc258beed373535, media/libstagefright/codecs/aacdec

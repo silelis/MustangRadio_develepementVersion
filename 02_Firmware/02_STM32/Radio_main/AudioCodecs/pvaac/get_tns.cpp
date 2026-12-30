@@ -1,3 +1,7 @@
+/*
+ * CHANGED 2026-12-30 for the Mustang Radio project (Apache License 2.0, 4b):
+ * damaged streams no longer read before the scale factor band table.
+ */
 /* ------------------------------------------------------------------
  * Copyright (C) 1998-2009 PacketVideo
  *
@@ -458,6 +462,10 @@ void get_tns(
 
                 top -= get9_n_lessbits(num_start_band_bits,
                                        pInputStream);
+                if (top < 0)
+                {
+                    top = 0;    /* damaged stream: would index before the table */
+                }
 
                 tempInt = MINIMUM(top, tns_bands);
 

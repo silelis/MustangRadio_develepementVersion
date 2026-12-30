@@ -1,3 +1,7 @@
+/*
+ * CHANGED 2026-12-30 for the Mustang Radio project (Apache License 2.0, 4b):
+ * damaged streams no longer set a negative or too large number of bands.
+ */
 /* ------------------------------------------------------------------
  * Copyright (C) 1998-2009 PacketVideo
  *
@@ -174,6 +178,11 @@ SBR_ERROR sbr_reset_dec(SBR_FRAME_DATA * hFrameData,
 
     /*Derive Hiresolution from master frequency function*/
 
+    if ((sbrDec->Num_Master <= headerData->xover_band) || (sbrDec->Num_Master > MAX_FREQ_COEFFS))
+    {
+        return SBRDEC_ILLEGAL_SCFACTORS;    /* damaged stream: negative or too large number of bands */
+    }
+
     sbrDec->NSfb[HI] = sbrDec->Num_Master - headerData->xover_band;
 
     for (i = headerData->xover_band; i <= sbrDec->Num_Master; i++)
@@ -240,6 +249,12 @@ SBR_ERROR sbr_reset_dec(SBR_FRAME_DATA * hFrameData,
         {
             sbrDec->NoNoiseBands = 1;
         }
+    }
+
+    if (sbrDec->NoNoiseBands > MAX_NOISE_COEFFS)
+    {
+        sbrDec->NoNoiseBands = 1;
+        return SBRDEC_ILLEGAL_SCFACTORS;    /* damaged stream */
     }
 
     headerData->noNoiseBands = sbrDec->NoNoiseBands;

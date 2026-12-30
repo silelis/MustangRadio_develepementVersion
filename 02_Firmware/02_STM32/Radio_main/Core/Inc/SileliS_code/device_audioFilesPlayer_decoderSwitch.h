@@ -43,6 +43,9 @@
 #if __has_include("../../../AudioCodecs/pvaac/pvmp4audiodecoder_api.h")
 #define AUDIO_CODEC_AAC
 #endif
+#if defined(AUDIO_CODEC_AAC) && __has_include("../../../AudioCodecs/alac/ALACDecoder.h")
+#define AUDIO_CODEC_M4A
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -69,6 +72,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_AAC
 			"aac",
+#endif
+#ifdef AUDIO_CODEC_M4A
+			"m4a", "m4b", "mp4",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka
