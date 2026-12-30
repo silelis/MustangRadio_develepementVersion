@@ -165,7 +165,7 @@ Licencje sprawdzone w źródłach 2026-12-26, chyba że zaznaczono inaczej.
 - **Możliwa droga na LGPL:** FFmpeg `wmadec.c` (Standard), `wmaprodec.c` (Pro), `wmalosslessdec.c` (Lossless) albo stałoprzecinkowy `libwma/wmadeci.c` z Rockboxa, który też jest na LGPL.
 - Z Rockboxa NIE brać: `wmafixed.c/.h`, `libasf/asf.c`, `codecs/wma.c` – są na GPL. Matematykę stałoprzecinkową i parser kontenera ASF napisać samemu.
 - Do tego możliwe patenty (WMA należy do Microsoftu). **Decyzja do podjęcia na końcu:** port LGPL albo brak WMA (konwersja plików na komputerze).
-- **Stan 2026-12-30: WMA na razie NIE piszemy (użytkownik).** W repo nie ma żadnego kodu WMA. Gdy wrócimy: baza to FFmpeg, nie Rockbox (niżej).
+- **Stan 2026-12-30: WMA piszemy w następnej sesji (użytkownik), plan: `KONTEKST_MP3.md` 9.0.** W repo nie ma jeszcze żadnego kodu WMA. Baza to FFmpeg, nie Rockbox (niżej).
 
 #### Co spełnić, żeby użyć WMA z FFmpeg (LGPL 2.1)
 Plan użytkownika (2026-12-30): kodeki i klasy kodeków jawne (`.h`, `.c`, `.cpp`), zamknięta (`.o`) tylko część z Ed25519. Ten plan da się pogodzić z LGPL, jeśli przy każdym przekazaniu programu (repo, plik firmware, sprzedane radio):

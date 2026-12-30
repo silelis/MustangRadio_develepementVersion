@@ -58,12 +58,60 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
+#### PLAN NA NASTĘPNĄ SESJĘ (użytkownik 2026-12-30): kodek WMA, potem poprawa znanych błędów
+Zastępuje wcześniejsze „WMA na razie nie piszemy”. Zacząć, gdy użytkownik powie, że można.
+
+Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających formatów nie sprawdzam ponownie bez potrzeby.
+
+##### Na początek: graf kodu (graphify), zanim napiszę pierwszą linię
+- `graphify update .` w `02_Firmware`; sprawdzić w logu, że skan się udał i obejmuje nowy układ `device_audioFilesPlayer_codecs/`.
+- Przeczytać `graphify-out/GRAPH_REPORT.md`, potem `graphify explain` dla `audioFilesPlayerDecoderSwitch`, `audioFilesPlayerDecoderTimeline`, `audioFilesPlayerDecoderFile`.
+- Poszukać istniejących funkcji i stałych, których WMA może użyć, zamiast pisać nowe. Potem przeczytać same pliki: graf tylko wskazuje miejsce.
+- Przeczytać `KONTEKST_MP3.md` (pkt 4, 9.0, 9.12) i KODEKI-1 w `KONTEKST_ZNANE_BUGI.md`.
+- Po dodaniu WMA odświeżyć graf jeszcze raz, przed etapem 4.
+
+##### Przez cały czas: błędy w kontekście na bieżąco
+- Każdy znaleziony błąd wpisuję od razu do `KONTEKST_ZNANE_BUGI.md` (plik, metoda, objaw, poważność, czy da się naprawić), a skrót do `KONTEKST_MP3.md`. Nie czekam do końca etapu.
+- Po naprawie i teście od razu usuwam wpis albo zmieniam jego stan, w tym samym commicie co poprawka.
+- Nieudaną próbę naprawy też zapisuję: co sprawdziłem i dlaczego nie pomogło.
+
+##### Etap 1: WMA
+1. Zakres: WMA Standard (v1 i v2), mono i stereo. WMA Pro, Lossless, Voice i pliki z DRM: pomijane z logiem.
+2. Źródło: FFmpeg n7.1, tylko pliki na LGPL 2.1. Rockboxa nie używam.
+3. Biblioteka: `Middlewares/Third_Party/ffmpeg_wma/` z `COPYING.LGPLv2.1`, zmienione pliki oznaczone z datą.
+4. Nasza klasa: `device_audioFilesPlayer_codecs/wma/` (Src i Inc), w tym własny parser pliku ASF.
+5. Wpis w `decoderSwitch` i `enums_structs`; `.cproject` tylko ścieżki i wykluczenia. Bez katalogu biblioteki program ma się budować bez WMA.
+6. `device_audioFilesPlayer.cpp/.h`: bez zmian; gdyby były konieczne, tylko małe, z diffem w raporcie.
+
+##### Etap 2: testy WMA
+7. PC: zgodność z `ffmpeg`, skoki, 1000 uszkodzonych plików, plik ucięty i o złym rozszerzeniu.
+8. Clean bez biblioteki WMA i z nią; rozmiar programu, RAM i stos.
+9. Radio: granie, pauza, następny, poprzedni, początek, FF, FR, koniec pliku, losowo, powrót z innych źródeł, obciążenie, ton 1000 Hz mikrofonem, jeden plik MP3 dla kontroli.
+10. Na karcie są już 2 pliki WMA (v2, 44,1 kHz stereo, 128 kbit/s). Pozostałe warianty zrobię w `ffmpeg` i sprawdzę na PC; na radiu dopiero, gdy dograsz je na kartę.
+
+##### Etap 3: zapis
+11. Wyniki WMA do `KONTEKST_MP3.md` (błędy są już wpisane na bieżąco), warunki LGPL do `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`, wiersz w `README.md`. Commit i push.
+
+##### Etap 4: znane błędy kodeków, po jednym: poprawka, test tego formatu, kontekst, commit i push
+12. K11, APE: sprawdzanie sumy kontrolnej ramki, żeby uszkodzony plik nie dawał szumu.
+13. K2, APE: krótsza cisza przy cofaniu (zapamiętany stan dekodera).
+14. MIDI w pliku RIFF (RMID), potem M4A w kawałkach (`moof`).
+15. K8 i K10, Opus 510 kbit/s oraz krótkie MIDI: tylko jeśli wystarczy mała zmiana w odtwarzaczu.
+16. Bez poprawki: K7 i K9 (nie warto lub wnętrze biblioteki). K3 i K4 czekają na cache, które włączasz w CubeMX. O pozostaniu APE decydujesz Ty.
+
+##### Na koniec
+17. Raport: co zrobione, co się nie udało, diffy zmienionych plików. Czego nie da się szybko naprawić, opisuję w kontekstach i idę dalej.
+
+##### Czego potrzebuję od Ciebie
+- Radio włączone, ST-LINK i COM5 podłączone, PuTTY na COM5 zamknięte, karta w radiu, mikrofon przy głośniku.
+- LGPL: przy każdym przekazaniu programu trzeba dać wszystkie pliki `.o`, także Ed25519, i źródła dekodera. Możliwe patenty Microsoftu trzeba sprawdzić przed sprzedażą.
+
 #### STAN NA KONIEC 2026-12-30 – od tego zacząć w nowej sesji (nowe konto)
 - **NIE SPRAWDZAĆ PONOWNIE działających formatów i plików (użytkownik 2026-12-30).** Po wznowieniu prac testować tylko nowy albo zmieniony kodek. Wyniki poniżej i w tabeli E są ważne. Powtórzyć tylko, gdy jest potrzeba:
   - zmiana w kodzie wspólnym (`device_audioFilesPlayer`, `decoderSwitch`, `_decoderFile`, `_decoderTimeline`, `_oggContainer`, nośnik, bufory) – wtedy po jednym pliku z formatów, których dotyczy;
   - włączenie I-Cache albo D-Cache (9.8), zmiana kompilatora lub jego opcji;
   - zgłoszony błąd albo polecenie użytkownika.
-- **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `9f7307b7`. WMA na razie nie piszemy (użytkownik 2026-12-30): znalezione dekodery są na LGPL, warunki użycia w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
+- **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `9f7307b7`. WMA: następne w kolejce (plan wyżej), warunki LGPL w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
 - **Testy na radiu z plikami `Testy2` – ZROBIONE 2026-12-30** (18 plików po ok. 5 s, bez cache; powtórzyć po włączeniu I-Cache i D-Cache, 9.8):
 
 | Plik | Obciążenie | Wynik |
@@ -276,7 +324,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 | MOD, XM, S3M, IT | libxmp | swobodna | cały plik w RAM |
 | SID | cRSID | swobodna | cały plik w RAM |
 | NSF, SPC, GBS, VGM, KSS, HES, AY, SAP | Game Music Emu | LGPL | cały plik w RAM |
-| WMA | FFmpeg | LGPL | wstrzymane (użytkownik 2026-12-30) |
+| WMA | FFmpeg | LGPL | następne w kolejce, plan w 9.0 |
 | AC3, ATRAC3, RealAudio (Cook), Shorten, DSD | FFmpeg | LGPL | |
 | ADX, SMAF, VOX, SGC, VTX | nie znaleziono / nie szukano dokładnie | – | |
 
