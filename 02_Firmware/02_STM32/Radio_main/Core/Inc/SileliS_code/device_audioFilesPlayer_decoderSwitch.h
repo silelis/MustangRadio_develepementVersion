@@ -37,6 +37,9 @@
 #include "../../../Middlewares/Third_Party/dr_libs/dr_flac.h"
 #define AUDIO_CODEC_FLAC
 #endif
+#if __has_include("../../../AudioCodecs/tremor/ivorbiscodec.h")
+#define AUDIO_CODEC_OGG_VORBIS
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -57,6 +60,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_FLAC
 			"flac",
+#endif
+#ifdef AUDIO_CODEC_OGG_VORBIS
+			"ogg", "oga",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka

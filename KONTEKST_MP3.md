@@ -516,7 +516,7 @@ Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **M
 
 **Każdy kodek kończy się (użytkownik 2026-12-30):** testy na PC i na radiu, w tym szybkie przewijanie w przód i w tył oraz następny / poprzedni plik; wpis możliwości w `getFormatInfo()` i w tabeli E; commit i push wszystkiego. **Po ostatnim kodeku pokazać użytkownikowi:** listę plików dodanych i zmienionych, a dla zmienionych pełny diff `git diff 36ea69b2..HEAD` (`36ea69b2` = stan sprzed kodeków).
 
-**Do powrotu:** FLAC-1 (niedokładne FF / FR przy blokach 16384 próbek) – `KONTEKST_ZNANE_BUGI.md`.
+**Do powrotu:** OGG-1 (skoki za długie przy niskim bitrate); FLAC-1 (niedokładne FF / FR przy blokach 16384 próbek) – `KONTEKST_ZNANE_BUGI.md`.
 
 **Gdy coś nie działa i nie da się szybko naprawić (użytkownik 2026-12-30):** opisać tutaj i w `KONTEKST_ZNANE_BUGI.md` (plik, metoda, miejsce, objaw, co sprawdzono), iść dalej i wrócić później.
 
@@ -525,6 +525,8 @@ Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **M
 - Miejsce w utworze: `audioFilesPlayerDecoderFile::getPlayedSamples()`, czytać dopiero w `decodeFrame()` (po `reset()` jest jeszcze stare).
 - Zły nagłówek albo brak pamięci: `isReady()` = false, `createDecoder()` usuwa dekoder, plik pominięty.
 - Biblioteka sama prosi o dane albo potrzebuje ponad 4096 B naraz (FLAC, OGG, Opus): dziedziczyć po `audioFilesPlayerDecoderStream`. Bufor jak najmniejszy (skok gubi jego zawartość), ale na wszystko, czego biblioteka zażąda w JEDNYM `decodeStream()`: najwyżej jedna nowa ramka na wywołanie.
+- Biblioteka z plików `.c`: katalog `AudioCodecs/` (CubeIDE sam go nie kompiluje) i jeden plik `device_audioFilesPlayer_<nazwa>Library.c`, który ją dołącza z `#pragma GCC optimize ("O2")`, `"no-strict-aliasing"` i `always_inline`.
+- **Zgodność na PC nie wystarcza:** OGG był na PC poprawny, a na STM32 fałszował (typ `ogg_int32_t` jako `long` przy wskaźnikach do `int`). Każdy kodek sprawdzić mikrofonem na tonie 1000 Hz.
 - `bytesUsed` = 0 tylko na samym końcu pliku; `getMinInputSize()` najwyżej 4096.
 
 **A. Warunki startu (domknięcie MP3)**
@@ -564,6 +566,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 | MP3, MP2, MP1 | minimp3 | tak | stos ok. 17,5 KB | najwyżej 27 % bez cache | działa | do oceny (9.10) |
 | WAV, AIFF, W64 (PCM 8–32 bit, float, A-law, µ-law, MS / IMA ADPCM) | dr_wav 0.14.7 | zgodne z `ffmpeg` co do bitu (float: ±1) | bez dużych buforów | PCM do 4 %, ADPCM do 12 % | działa, dokładne | do oceny |
 | FLAC (16 / 24 bit, do 96 kHz; więcej niż 2 kanały: gra dwa pierwsze) | dr_flac 0.13.5 | zgodne z `ffmpeg` co do bitu | bufor wejściowy: największa ramka + 1 KB; w bibliotece blok x kanały x 4 B | do 10 % (96 kHz / 24 bit) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; każdy skok przesuwa wskazanie czasu o 0,01–0,3 s | do oceny |
+| OGG Vorbis (także sklejony z części o różnej częstotliwości; więcej niż 2 kanały: lewy i prawy przód) | Tremor + libogg, `AudioCodecs/` | zgodne z `ffmpeg` do ±2 | tabele i strona OGG; po próbach na radiu zostaje co najmniej 374 KB sterty | do 20 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; każdy skok ląduje ok. 0,5–1 s za wskazaniem, przy bardzo niskim bitrate więcej (OGG-1) | do oceny |
 
 **F. Do czego potrzebny jest użytkownik**
 - Przed pracą: podłączyć radio (ST-LINK, COM, głośniki, mikrofon), włożyć kartę do PC, potem do radia. Zgoda na wgrywanie programu do STM32.

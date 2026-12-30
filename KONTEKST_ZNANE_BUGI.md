@@ -57,6 +57,12 @@
 - **Prawdopodobna przyczyna (nie sprawdzona osobno):** jedna ramka ma ok. 30 KB, więc na początku pliku średnia bajtów na sekundę jest zawyżona, a skok gubi zawartość bufora.
 - **Stan:** nie naprawione, takie pliki są rzadkie. Plik testowy: `ffmpeg ... -frame_size 16384 x.flac`.
 
+## OGG-1: FF / FR w OGG przesuwa trochę za daleko (2026-12-30)
+- **Objaw:** po skoku dźwięk jest dalej, niż pokazuje czas: zwykła muzyka ok. 0,5–1 s na skok, przy bardzo niskim bitrate (ok. 23 kb/s) ok. 1–3 s. FF jest przez to dłuższe niż 3 s, a FR krótsze. Dźwięk poprawny.
+- **Miejsce:** `device_audioFilesPlayer_ogg.cpp`, `restartStream()` i `decodeStream()`.
+- **Przyczyna:** po skoku dekoder musi czekać na początek następnej strony OGG (zwykle ok. 4 KB) i gubi stronę, którą miał w buforze; do tego zmienny bitrate.
+- **Pomysł:** strony mają zapisany dokładny czas (`granulepos`), ale kodek nie może dziś poprawić `playedSamples` bez zmiany w `device_audioFilesPlayer.cpp`.
+
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, 1 raz)
 
 - **Objaw:** zgłoszenie użytkownika na BT; po jakimś czasie diody same zaświeciły dobrze. Powinno być: led1 niebieska, led2 zgaszona, led3 zielona (połączony) albo miga czerwony / zielony.
