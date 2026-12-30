@@ -30,6 +30,8 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 4. Wspólne menu SD / USB i granie z USB (gdy będzie przewód).
 5. Następne kodeki, jeden naraz, od WAV – 9.12.
 
+**PO ZAKOŃCZENIU PRAC NAD MP3 (użytkownik 2026-12-30) – PRZYPOMNIEĆ UŻYTKOWNIKOWI:** na płytce HMI wymienić rezystor **R43 z 10 kΩ na 1 kΩ** (diody WS2812B czasem pokazują złe kolory). Podprojekt `01 Hardware - developement/03b ESP32 bluetooth & HMI/`, `esp32 bluetooth.kicad_sch`; poprawić też wartość na schemacie, płytce i w BOM. Opis: LED-1 w `KONTEKST_ZNANE_BUGI.md`.
+
 Osobny wątek: zapis punktu wznowienia do NVS przy power off (9.2 A).
 
 #### Zasady i przypomnienia

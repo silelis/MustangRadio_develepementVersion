@@ -4221,6 +4221,17 @@
 		)
 		(uuid "0824d9ed-eb49-433b-a86f-5037f816a39c")
 	)
+	(text "Rezystor r43 o ile jest wlutowanmy BS138 to wymaga podmiany\n na 1kOgm bo timing czasem się nie zgadza i diody led pokazują\n xłe kolotry (ale też jest fix w firmware). "
+		(exclude_from_sim no)
+		(at 328.676 151.384 0)
+		(effects
+			(font
+				(size 3.81 3.81)
+				(color 255 0 2 1)
+			)
+		)
+		(uuid "2b548d65-eebe-471f-8f78-4be9593992b8")
+	)
 	(text "i2cconfig --sda=21 --scl=22\nta konfiguracja dziala\nESP32 master widzi STM32 slave"
 		(exclude_from_sim no)
 		(at 143.51 57.912 0)
