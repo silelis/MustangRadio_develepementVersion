@@ -30,7 +30,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 4. Wspólne menu SD / USB i granie z USB (gdy będzie przewód).
 5. Następne kodeki, jeden naraz, od WAV – 9.12.
 
-**PO ZAKOŃCZENIU PRAC NAD MP3 (użytkownik 2026-12-30) – PRZYPOMNIEĆ UŻYTKOWNIKOWI:** na płytce HMI zrobić przesuwnik poziomu dla diod WS2812B (czasem pokazują złe kolory): zdjąć zworkę GPIO16 → diody, wlutować Q3 = BSS138, R42 = 10 kΩ, **R43 = 1 kΩ** (na schemacie, płytce i w BOM jest 10 kΩ). **UWAGA: przy zworce GPIO16 → diody NIE wlutowywać R43** – podałby +5 V na pin ESP32. Podprojekt `01 Hardware - developement/03b ESP32 bluetooth & HMI/`, `esp32 bluetooth.kicad_sch`. Opis: LED-1 w `KONTEKST_ZNANE_BUGI.md`.
+**ZARAZ PO TESTACH RĘCZNYCH (pkt 1), przed I-Cache (użytkownik 2026-12-30) – PRZYPOMNIEĆ UŻYTKOWNIKOWI:** na płytce HMI zrobić przesuwnik poziomu dla diod WS2812B (czasem pokazują złe kolory): zdjąć zworkę GPIO16 → diody, wlutować Q3 = BSS138, R42 = 10 kΩ, **R43 = 1 kΩ** (na schemacie, płytce i w BOM jest 10 kΩ). **UWAGA: przy zworce GPIO16 → diody NIE wlutowywać R43** – podałby +5 V na pin ESP32. Podprojekt `01 Hardware - developement/03b ESP32 bluetooth & HMI/`, `esp32 bluetooth.kicad_sch`. Opis: LED-1 w `KONTEKST_ZNANE_BUGI.md`.
 
 Osobny wątek: zapis punktu wznowienia do NVS przy power off (9.2 A).
 
