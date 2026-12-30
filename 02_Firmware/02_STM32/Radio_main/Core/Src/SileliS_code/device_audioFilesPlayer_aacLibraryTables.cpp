@@ -8,6 +8,6 @@
  * z innym typem. Reszta i opis: device_audioFilesPlayer_aacLibrary.cpp.
  */
 
-#if __has_include("../../../AudioCodecs/pvaac/pvmp4audiodecoder_api.h")
-#include "../../../AudioCodecs/pvaac/mdct_tables_fxp.cpp"
+#if __has_include("../../../Middlewares/Third_Party/pvaac/pvmp4audiodecoder_api.h")
+#include "../../../Middlewares/Third_Party/pvaac/mdct_tables_fxp.cpp"
 #endif

@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if __has_include("../../../AudioCodecs/alac/ALACDecoder.h")		//brak biblioteki na dysku = plik pusty
+#if __has_include("../../../Middlewares/Third_Party/alac/ALACDecoder.h")		//brak biblioteki na dysku = plik pusty
 class ALACDecoder;
 
 //Dekoder ALAC (Apple Lossless), bez formatu pliku - używa go M4A. Opis: device_audioFilesPlayer_alac.cpp.

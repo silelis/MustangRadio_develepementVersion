@@ -37,13 +37,13 @@
 #include "../../../Middlewares/Third_Party/dr_libs/dr_flac.h"
 #define AUDIO_CODEC_FLAC
 #endif
-#if __has_include("../../../AudioCodecs/tremor/ivorbiscodec.h")
+#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")
 #define AUDIO_CODEC_OGG_VORBIS
 #endif
-#if __has_include("../../../AudioCodecs/pvaac/pvmp4audiodecoder_api.h")
+#if __has_include("../../../Middlewares/Third_Party/pvaac/pvmp4audiodecoder_api.h")
 #define AUDIO_CODEC_AAC
 #endif
-#if defined(AUDIO_CODEC_AAC) && __has_include("../../../AudioCodecs/alac/ALACDecoder.h")
+#if defined(AUDIO_CODEC_AAC) && __has_include("../../../Middlewares/Third_Party/alac/ALACDecoder.h")
 #define AUDIO_CODEC_M4A
 #endif
 

@@ -20,7 +20,7 @@
 
 #include <SileliS_code/device_audioFilesPlayer_ogg.h>
 
-#if __has_include("../../../AudioCodecs/tremor/ivorbiscodec.h")	//brak biblioteki na dysku = plik pusty
+#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")	//brak biblioteki na dysku = plik pusty
 
 #pragma GCC optimize ("O2")	//także w Debug (-O0): bez optymalizacji dekodowanie może nie nadążyć za graniem
 

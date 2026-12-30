@@ -16,7 +16,7 @@
 
 #include <SileliS_code/device_audioFilesPlayer_aac.h>
 
-#if __has_include("../../../AudioCodecs/pvaac/pvmp4audiodecoder_api.h")	//brak biblioteki na dysku = plik pusty
+#if __has_include("../../../Middlewares/Third_Party/pvaac/pvmp4audiodecoder_api.h")	//brak biblioteki na dysku = plik pusty
 
 #include <assert.h>
 #include <stdlib.h>

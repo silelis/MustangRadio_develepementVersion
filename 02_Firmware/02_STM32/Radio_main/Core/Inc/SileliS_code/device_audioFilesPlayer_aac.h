@@ -10,11 +10,11 @@
 
 #include <SileliS_code/device_audioFilesPlayer_decoderSwitch.h>
 
-#if __has_include("../../../AudioCodecs/pvaac/pvmp4audiodecoder_api.h")	//brak biblioteki na dysku = plik pusty
+#if __has_include("../../../Middlewares/Third_Party/pvaac/pvmp4audiodecoder_api.h")	//brak biblioteki na dysku = plik pusty
 #ifndef OSCL_IMPORT_REF
 #define OSCL_IMPORT_REF												//makro z Androida - tu zbędne
 #endif
-#include "../../../AudioCodecs/pvaac/pvmp4audiodecoder_api.h"
+#include "../../../Middlewares/Third_Party/pvaac/pvmp4audiodecoder_api.h"
 
 //Sam dekoder AAC (LC, HE-AAC, HE-AAC v2), bez formatu pliku. Opis: device_audioFilesPlayer_aac.cpp.
 class audioFilesPlayerAacCore {

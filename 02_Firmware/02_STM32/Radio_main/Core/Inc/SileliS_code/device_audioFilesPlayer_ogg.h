@@ -10,8 +10,8 @@
 
 #include <SileliS_code/device_audioFilesPlayer_decoderStream.h>
 
-#if __has_include("../../../AudioCodecs/tremor/ivorbiscodec.h")		//brak biblioteki na dysku = plik pusty
-#include "../../../AudioCodecs/tremor/ivorbiscodec.h"
+#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")		//brak biblioteki na dysku = plik pusty
+#include "../../../Middlewares/Third_Party/tremor/ivorbiscodec.h"
 
 //Dekoder OGG Vorbis - biblioteki Tremor i libogg. Opis: device_audioFilesPlayer_ogg.cpp.
 class audioFilesPlayerDecoderOgg : public audioFilesPlayerDecoderStream {

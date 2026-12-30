@@ -14,7 +14,7 @@
 
 #include <SileliS_code/device_audioFilesPlayer_alac.h>
 
-#if __has_include("../../../AudioCodecs/alac/ALACDecoder.h")	//brak biblioteki na dysku = plik pusty
+#if __has_include("../../../Middlewares/Third_Party/alac/ALACDecoder.h")	//brak biblioteki na dysku = plik pusty
 
 #pragma GCC optimize ("O2", "no-strict-aliasing")	//także w Debug (-O0): bez optymalizacji dekodowanie może nie nadążyć za graniem
 
@@ -22,7 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <new>
-#include "../../../AudioCodecs/alac/ALACDecoder.cpp"
+#include "../../../Middlewares/Third_Party/alac/ALACDecoder.cpp"
 
 audioFilesPlayerAlacCore::audioFilesPlayerAlacCore(void) :
 		pDecoder(nullptr), pInput(nullptr), pOutput(nullptr), maxFrameSize(0), blockSamples(0), channels(0), bitDepth(0), sampleRate(0) {

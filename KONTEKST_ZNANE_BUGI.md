@@ -63,6 +63,14 @@
 - **Przyczyna:** po skoku dekoder musi czekać na początek następnej strony OGG (zwykle ok. 4 KB) i gubi stronę, którą miał w buforze; do tego zmienny bitrate.
 - **Pomysł:** strony mają zapisany dokładny czas (`granulepos`), ale kodek nie może dziś poprawić `playedSamples` bez zmiany w `device_audioFilesPlayer.cpp`.
 
+## KODEKI-1: czego odtwarzacz nie gra i czego nie sprawdzono (2026-12-30)
+Do przejrzenia z użytkownikiem zaraz po zakończeniu kodeków (`KONTEKST_MP3.md` 9.0).
+- **M4A / MP4 w kawałkach (`moof`) i ucięte bez `moov`:** plik pomijany, log „M4A: no decoder or out of memory”. Miejsce: `device_audioFilesPlayer_m4aFile.cpp`, klasa `audioFilesPlayerM4aFile` (parser nie czyta `moof` ani `stz2`). Sprawdzone: `kawalki.m4a` na PC, `uciety.m4a` na PC i radiu.
+- **AAC 5.1:** nie gra (na PC 0 próbek). Miejsce: `device_audioFilesPlayer_aac.cpp`, biblioteka `pvaac` obsługuje najwyżej 2 kanały.
+- **HE-AAC:** wysokie tony ok. 1–2,5 dB głośniejsze niż w `ffmpeg` (do ok. 6 dB przy 18–20 kHz w `sbr_48`) – cecha biblioteki `pvaac`. Na radiu gra (obciążenie do 34 %), klawisze na takim pliku niesprawdzone.
+- **HE-AAC v2 (parametryczne stereo):** niesprawdzone, brak pliku testowego.
+- **Zmiana częstotliwości w środku pliku:** sprawdzona na PC (OGG, AAC); na radiu jeszcze nie (MP3, OGG, AAC).
+
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, 1 raz)
 
 - **Objaw:** zgłoszenie użytkownika na BT; po jakimś czasie diody same zaświeciły dobrze. Powinno być: led1 niebieska, led2 zgaszona, led3 zielona (połączony) albo miga czerwony / zielony.
