@@ -24,7 +24,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### STAN NA KONIEC 2026-12-30 – od tego zacząć w nowej sesji (nowe konto)
-- **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `d039c35a`. WMA pominięte: jedyny znaleziony dekoder (ffmpeg) jest na LGPL.
+- **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `d039c35a`. WMA na razie nie piszemy (użytkownik 2026-12-30): znalezione dekodery są na LGPL, warunki użycia w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
 - **Najpierw – testy na radiu z plikami `Testy2`** (karta ma już ten katalog, sumy sprawdzone; użytkownik musi ją przełożyć z PC do radia). Wyniki dopisać do tabeli E (9.12) i do KODEKI-1:
 
 | Katalog w `Testy2/` | Po co |

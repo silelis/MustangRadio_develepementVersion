@@ -102,7 +102,7 @@ Skrót do pracy, nie zastępuje tekstu licencji. Sprawdzone w tekstach 2026-12-2
 **Wnioski dla podziału STM32:**
 - Przy obecnych bibliotekach STM32 własne pliki można zamknąć w `.o`. Obowiązkiem jest wykaz licencji.
 - FDK-AAC: klasa kodeka może być zamknięta, źródła samego FDK muszą być dostępne.
-- WMA na LGPL działa na CAŁY program STM32, nie tylko na kodek: trzeba przekazać pliki `.o` także części płatnych, żeby dało się go ponownie zlinkować. Dlatego wersja sprzedawana raczej bez WMA (kompilacja warunkowa: `KONTEKST_MP3.md` 9.0).
+- WMA na LGPL działa na CAŁY program STM32, nie tylko na kodek: trzeba przekazać pliki `.o` także części płatnych, żeby dało się go ponownie zlinkować. Lista warunków: pkt 5 „Co spełnić, żeby użyć WMA z FFmpeg”. Najprościej: wersja sprzedawana bez WMA (kompilacja warunkowa: `KONTEKST_MP3.md` 9.0).
 - ESP32: nic nie może być w `.o`, także własny kod.
 - Biblioteki spoza tabeli (np. MPL, CC BY-SA, licencje producentów układów, obrazy firmware Si4689) – najpierw dopisać wiersz, potem decydować.
 
@@ -138,3 +138,22 @@ Licencje sprawdzone w źródłach 2026-12-26, chyba że zaznaczono inaczej.
 - **Możliwa droga na LGPL:** FFmpeg `wmadec.c` (Standard), `wmaprodec.c` (Pro), `wmalosslessdec.c` (Lossless) albo stałoprzecinkowy `libwma/wmadeci.c` z Rockboxa, który też jest na LGPL.
 - Z Rockboxa NIE brać: `wmafixed.c/.h`, `libasf/asf.c`, `codecs/wma.c` – są na GPL. Matematykę stałoprzecinkową i parser kontenera ASF napisać samemu.
 - Do tego możliwe patenty (WMA należy do Microsoftu). **Decyzja do podjęcia na końcu:** port LGPL albo brak WMA (konwersja plików na komputerze).
+- **Stan 2026-12-30: WMA na razie NIE piszemy (użytkownik).** W repo nie ma żadnego kodu WMA. Gdy wrócimy: baza to FFmpeg, nie Rockbox (niżej).
+
+#### Co spełnić, żeby użyć WMA z FFmpeg (LGPL 2.1)
+Plan użytkownika (2026-12-30): kodeki i klasy kodeków jawne (`.h`, `.c`, `.cpp`), zamknięta (`.o`) tylko część z Ed25519. Ten plan da się pogodzić z LGPL, jeśli przy każdym przekazaniu programu (repo, plik firmware, sprzedane radio):
+1. **Źródła dekodera WMA** są dostępne w całości, z naszymi zmianami; zmienione pliki mają na początku informację o zmianie i datę, nagłówki autorów zostają.
+2. **Tekst licencji** `COPYING.LGPLv2.1` leży w katalogu biblioteki, a dokumentacja radia (i „o radiu”) wyraźnie mówi, że program używa kodu FFmpeg na LGPL 2.1.
+3. **Każdy, kto dostaje program, może go złożyć od nowa ze zmienionym dekoderem:** dostaje WSZYSTKIE zamknięte `.o` / `.a` (także Ed25519 i funkcje płatne) dokładnie z tej wersji, resztę źródeł, skrypt linkera, opcje i wersję kompilatora. Brak choćby jednego `.o` = warunek niespełniony. Klucza prywatnego Ed25519 NIE trzeba dawać.
+4. **Nasza licencja** pozwala zmieniać program na własny użytek i analizować kod, żeby te zmiany debugować. Nie wolno tego zabronić także dla części w `.o`.
+5. **Zmienioną wersję da się wgrać i uruchomić:** ostrożnie bez RDP poziomu 2 i bez podpisu, który blokuje obcy firmware (wprost wymaga tego dopiero LGPL 3, ale lepiej nie ryzykować). Podpis Ed25519, który tylko odblokowuje funkcje, nie przeszkadza.
+6. **Tylko pliki na LGPL.** Sprawdzone w nagłówkach (FFmpeg n7.1, 2026-12-30), wszystkie LGPL 2.1 lub nowsza: `libavcodec/` `wma.c/.h`, `wmadec.c`, `wmadata.h`, `wma_common.c/.h`, `wma_freqs.c/.h`, `aactab.c`, `sinewin.h`, `sinewin_tablegen.h`; `libavformat/` `asfdec_f.c`, `asf.h`. Część FFmpeg jest na GPL – każdy następny plik sprawdzić osobno.
+7. **Kompilacja warunkowa jak w innych kodekach:** własny katalog w `Middlewares/Third_Party/`, po jego usunięciu program buduje się bez WMA i powyższe warunki go nie dotyczą.
+8. **Patenty** to osobna sprawa, LGPL ich nie załatwia – sprawdzić przed sprzedażą.
+
+Skutek uboczny punktu 3: mając wszystkie `.o`, łatwiej złożyć program z pominięciem sprawdzania licencji. To nie jest porada prawna; przed sprzedażą pokazać prawnikowi.
+
+#### Rockbox – czy pozwala na to samo: NIE
+- **Rockbox jako całość jest na GPL (v2 lub nowsza):** program, który zawiera jego kod GPL, trzeba udostępnić w całości ze źródłami. Zamkniętego `.o` z Ed25519 być nie może.
+- **Wyjątek – pojedyncze pliki na innej licencji** (decyduje nagłówek pliku): `libwma/wmadeci.c`, `wmadec.h`, `wmadata.h`, `lib/mdct.c/.h`, `lib/fft.h` są na LGPL i mają te same warunki co wyżej.
+- **Na GPL, nie brać:** `libwma/wmafixed.c/.h`, `libasf/asf.c`, `lib/mdct_lookup.c`, `lib/fft-ffmpeg_arm.h`, `lib/fft-ffmpeg_cf.h`, `codecs/wma.c`. `wmadeci.c` ich używa, więc trzeba by je napisać samemu – dlatego prościej wziąć FFmpeg (sprawdzone w źródłach, commit `13a4ff18`).
