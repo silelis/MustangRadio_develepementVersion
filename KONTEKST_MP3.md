@@ -514,10 +514,17 @@ Kolejność: WAV → FLAC → OGG Vorbis → AAC (ADTS) → M4A → Opus → **M
 
 **ZMIANA KOLEJNOŚCI (użytkownik 2026-12-30):** kodeki TERAZ, przed resztą testów ręcznych i przed cache; tylko tradycyjne formaty muzyczne (bez MOD / SID itp.). Claude pisze i testuje sam, bez akceptacji diffów. `device_audioFilesPlayer.cpp` bez zmian: tylko klasa kodeka i wpis w `decoderSwitch`. Tylko biblioteki bez warunków otwarcia naszego kodu.
 
+**Każdy kodek kończy się (użytkownik 2026-12-30):** testy na PC i na radiu, w tym szybkie przewijanie w przód i w tył oraz następny / poprzedni plik; wpis możliwości w `getFormatInfo()` i w tabeli E; commit i push wszystkiego. **Po ostatnim kodeku pokazać użytkownikowi:** listę plików dodanych i zmienionych, a dla zmienionych pełny diff `git diff 36ea69b2..HEAD` (`36ea69b2` = stan sprzed kodeków).
+
+**Do powrotu:** FLAC-1 (niedokładne FF / FR przy blokach 16384 próbek) – `KONTEKST_ZNANE_BUGI.md`.
+
+**Gdy coś nie działa i nie da się szybko naprawić (użytkownik 2026-12-30):** opisać tutaj i w `KONTEKST_ZNANE_BUGI.md` (plik, metoda, miejsce, objaw, co sprawdzono), iść dalej i wrócić później.
+
 **Zasady dla klas kodeków (2026-12-30):**
 - Nagłówek i tabele czyta `audioFilesPlayerDecoderFile` (drugi uchwyt do tego samego pliku, `lockIo()`), bo po wznowieniu dekoder dostaje dane od środka pliku. Dane dźwięku zawsze z `decodeFrame()`.
 - Miejsce w utworze: `audioFilesPlayerDecoderFile::getPlayedSamples()`, czytać dopiero w `decodeFrame()` (po `reset()` jest jeszcze stare).
 - Zły nagłówek albo brak pamięci: `isReady()` = false, `createDecoder()` usuwa dekoder, plik pominięty.
+- Biblioteka sama prosi o dane albo potrzebuje ponad 4096 B naraz (FLAC, OGG, Opus): dziedziczyć po `audioFilesPlayerDecoderStream`. Bufor jak najmniejszy (skok gubi jego zawartość), ale na wszystko, czego biblioteka zażąda w JEDNYM `decodeStream()`: najwyżej jedna nowa ramka na wywołanie.
 - `bytesUsed` = 0 tylko na samym końcu pliku; `getMinInputSize()` najwyżej 4096.
 
 **A. Warunki startu (domknięcie MP3)**
@@ -556,6 +563,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 |---|---|---|---|---|---|---|
 | MP3, MP2, MP1 | minimp3 | tak | stos ok. 17,5 KB | najwyżej 27 % bez cache | działa | do oceny (9.10) |
 | WAV, AIFF, W64 (PCM 8–32 bit, float, A-law, µ-law, MS / IMA ADPCM) | dr_wav 0.14.7 | zgodne z `ffmpeg` co do bitu (float: ±1) | bez dużych buforów | PCM do 4 %, ADPCM do 12 % | działa, dokładne | do oceny |
+| FLAC (16 / 24 bit, do 96 kHz; więcej niż 2 kanały: gra dwa pierwsze) | dr_flac 0.13.5 | zgodne z `ffmpeg` co do bitu | bufor wejściowy: największa ramka + 1 KB; w bibliotece blok x kanały x 4 B | do 10 % (96 kHz / 24 bit) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; każdy skok przesuwa wskazanie czasu o 0,01–0,3 s | do oceny |
 
 **F. Do czego potrzebny jest użytkownik**
 - Przed pracą: podłączyć radio (ST-LINK, COM, głośniki, mikrofon), włożyć kartę do PC, potem do radia. Zgoda na wgrywanie programu do STM32.

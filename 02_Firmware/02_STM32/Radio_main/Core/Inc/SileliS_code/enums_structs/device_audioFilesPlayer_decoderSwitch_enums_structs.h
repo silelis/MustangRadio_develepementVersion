@@ -19,6 +19,7 @@ public:
 		AUDIO_FORMAT_UNKNOWN = 0,
 		AUDIO_FORMAT_MP3,			//także MP1 i MP2
 		AUDIO_FORMAT_WAV,			//także AIFF i W64
+		AUDIO_FORMAT_FLAC,
 		AUDIO_FORMAT_COUNT			//liczba formatów - zawsze ostatnie
 	};
 	struct formatInfo_t {			//opis formatu; nowy kodek = nowy wiersz w getFormatInfo() (pilnuje tego static_assert)

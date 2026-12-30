@@ -51,6 +51,12 @@
 
 ---
 
+## FLAC-1: niedokładne FF / FR w plikach z bardzo dużymi blokami (2026-12-30, tylko na PC)
+- **Objaw:** w pliku z blokami 16384 próbek skok o 3 s myli się o kilka sekund (zmierzone do ok. 7 s po dwóch skokach). Dźwięk po skoku jest poprawny. Zwykłe pliki (bloki do 4608 próbek): 0,01–0,3 s na skok.
+- **Miejsce:** `device_audioFilesPlayer_decoderStream.cpp`, `decodeFrame()` (`bytesUsed`) i `device_audioFilesPlayer.cpp`, `COMMAND_FFORWARD` / `COMMAND_FREWIND` (średnia `averageBytes / averageSamples`).
+- **Prawdopodobna przyczyna (nie sprawdzona osobno):** jedna ramka ma ok. 30 KB, więc na początku pliku średnia bajtów na sekundę jest zawyżona, a skok gubi zawartość bufora.
+- **Stan:** nie naprawione, takie pliki są rzadkie. Plik testowy: `ffmpeg ... -frame_size 16384 x.flac`.
+
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, 1 raz)
 
 - **Objaw:** zgłoszenie użytkownika na BT; po jakimś czasie diody same zaświeciły dobrze. Powinno być: led1 niebieska, led2 zgaszona, led3 zielona (połączony) albo miga czerwony / zielony.

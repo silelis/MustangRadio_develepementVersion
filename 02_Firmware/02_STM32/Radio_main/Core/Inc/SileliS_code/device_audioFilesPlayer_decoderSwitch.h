@@ -30,6 +30,13 @@
 #include "../../../Middlewares/Third_Party/dr_libs/dr_wav.h"
 #define AUDIO_CODEC_WAV
 #endif
+#if __has_include("../../../Middlewares/Third_Party/dr_libs/dr_flac.h")
+#define DR_FLAC_NO_STDIO
+#define DR_FLAC_NO_OGG
+#define DR_FLAC_BUFFER_SIZE 1024	//[B] zamiast 4096: mniej danych na zapas = dokładniejsze przewijanie
+#include "../../../Middlewares/Third_Party/dr_libs/dr_flac.h"
+#define AUDIO_CODEC_FLAC
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -47,6 +54,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_WAV
 			"wav", "aif", "aiff", "aifc", "w64",
+#endif
+#ifdef AUDIO_CODEC_FLAC
+			"flac",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka
