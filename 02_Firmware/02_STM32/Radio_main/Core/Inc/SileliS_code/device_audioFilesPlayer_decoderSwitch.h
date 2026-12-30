@@ -52,6 +52,9 @@
 #if __has_include("../../../Middlewares/Third_Party/sonivox/arm-wt-22k/host_src/eas.h")
 #define AUDIO_CODEC_MIDI
 #endif
+#if __has_include("../../../Middlewares/Third_Party/wavpack/include/wavpack.h")
+#define AUDIO_CODEC_WAVPACK
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -87,6 +90,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_MIDI
 			"mid", "midi",
+#endif
+#ifdef AUDIO_CODEC_WAVPACK
+			"wv",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka
