@@ -17,6 +17,41 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 - **WYMAGANIE BEZWZGLĘDNE – I2S w high-Z na końcu każdej ścieżki wyjścia:** stop, zmiana źródła, błąd nośnika, wyjęcie karty / pendrive'a, power off (`i2sOff()`, testy 9.9).
 - Po dekoderach: przeglądanie, listy, powtarzanie, wznowienie z NVS (`KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`), tagi na wyświetlaczu.
 
+## 4. Zasady projektowe (użytkownik) – co gdzie leży, co wolno zmieniać
+**Gdzie jakie pliki** (`Radio_main/`; pełny układ kodeków: 9.12 „Struktura katalogów”)
+
+| Co | Gdzie |
+|---|---|
+| Nasze klasy | `.cpp` / `.c`: `Core/Src/SileliS_code/`, `.h`: `Core/Inc/SileliS_code/` |
+| Klasa kodeka | `device_audioFilesPlayer_codecs/<kodek>/` (Src i Inc), część wspólna kodeków: `common/` |
+| Enumy i struktury klasy | `Core/Inc/SileliS_code/enums_structs/<plik klasy>_enums_structs.h` |
+| Ustawienia sprzętu i stałe wspólne | `Core/Inc/hwConfigFile.h` |
+| Obce biblioteki | tylko `Middlewares/Third_Party/<biblioteka>/`, z plikiem licencji; żadnych nowych katalogów gdzie indziej |
+| Znane błędy | `KONTEKST_ZNANE_BUGI.md`; licencje: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` |
+| Narzędzia testowe, muzyka, kopie karty | poza repo, dysk D: (9.0) |
+
+**Co zmieniać, a czego nie**
+
+| Plik | Zasada |
+|---|---|
+| Klasa kodeka, `decoderSwitch.h/.cpp` i jego `enums_structs` | tu dodaje się kodek; Claude zmienia i poprawia sam |
+| `device_audioFilesPlayer.h/.cpp` | NIE zmieniać przy kodekach: nie zna formatów. Zmiana tylko za zgodą, po pokazaniu diffu |
+| Pozostałe nasze pliki (menu, nośniki, I2C, ESP32) | tylko po pokazaniu diffu z numerami linii i zgodzie |
+| Biblioteki w `Third_Party` | nie zmieniać; wyjątek: błąd biblioteki, wtedy zmiana opisana na początku pliku |
+| Kod z CubeMX | tylko sekcje `USER CODE`; ustawienia zmienia użytkownik w CubeMX |
+| `.cproject` | tylko ścieżki i wykluczenia bibliotek (Debug i Release) |
+| `menu_radioMenu_audio_usb.cpp`, klasa `myList` | nie rozwijać / nie ruszać (9.0) |
+| Pliki KiCad | zmienia tylko użytkownik; Claude je tylko commituje |
+
+**Styl pracy i kodu**
+- Trzymać się tego, co już jest w projekcie. Przed dodaniem funkcji, zmiennej, stałej lub typu sprawdzić, czy podobna już istnieje (graphify, potem grep).
+- Bez martwego kodu, nowych metod bez potrzeby i dwóch zmiennych na tę samą wartość. Nieużywane usuwać, ale cudzego kodu nie kasować bez pytania.
+- Zabezpieczenie po jednej stronie (STM32), bez powtarzania w ESP32. Priorytety tasków: `tskIDLE_PRIORITY + N`.
+- Pola klas w nazwanych strukturach, komentarze i dokumentacja: 9.0 „Zasady menu / led3”.
+- Usunięcie katalogu biblioteki nie może psuć kompilacji (`__has_include`).
+- Małe kroki: zmiana → kompilacja → test na radiu → commit i push wszystkiego (`git add -A`, bez muzyki i sekretów). Repo ani jego części nie kopiować.
+- Testy błędów przez debugger, bez kodu testowego w programie.
+
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
 > Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek (od 2026-12-30 w podkatalogach `device_audioFilesPlayer_codecs/<kodek>/`, układ: 9.12 „Struktura katalogów”): `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG; skoki według czasu zapisanego w stronach, granice części pliku sklejonego), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
@@ -61,11 +96,18 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 1. **Przejrzeć z użytkownikiem pliki i diffy tego, co Claude napisał samodzielnie (kodeki audio):** lista plików dodanych i zmienionych (`git diff --name-status 36ea69b2..HEAD`), a dla zmienionych pełny diff (`git diff 36ea69b2..HEAD -- <plik>`). `36ea69b2` = stan sprzed kodeków.
 2. **Przejrzeć z użytkownikiem znane bugi:** co nie wyszło i co nie działa – `KONTEKST_ZNANE_BUGI.md` (KODEKI-1) i „Do powrotu” w 9.12.
 
-#### AUDYT KODU – DO ZROBIENIA (użytkownik 2026-12-30)
+#### PO ZAKOŃCZENIU WSZYSTKICH KODEKÓW – ZADANIA KOŃCOWE (użytkownik 2026-12-30)
+Robić dopiero, gdy użytkownik uzna kodeki za skończone (także po decyzji o Amidze / SID / grach).
+- **A. Raport dla użytkownika:** jakie są znane bugi i jakich funkcji nie ma, z poważnością i oceną, czy da się naprawić (punkt startu: KODEKI-1, tabela K1–K11).
+- **B. Audyt kodu** (niżej): wycieki pamięci, niepotrzebne zmienne, wyścigi, błędy.
+- **C. Sprawdzić, czy wszystkie funkcje odtwarzacza są przetestowane na każdym kodeku,** i uzupełnić braki. Tabela kodek × funkcja: granie, pauza, następny, poprzedni, początek utworu, FF, FR, losowo, automatyczne przejście do następnego pliku, powrót z innego źródła, wyjęcie karty (granie, pauza, przewijanie), uszkodzony plik, fizyczne klawisze, słuch. Stan na dziś: początek 9.0.
+
+**B. Audyt – 2 agenty** (użytkownik; tylko czytają kod, każdy bez wiedzy o wynikach drugiego): (1) wycieki pamięci i błędy, (2) wyścigi i niepotrzebne zmienne. Każde znalezisko Claude sprawdza sam w kodzie, zanim trafi na listę.
 Zakres: odtwarzacz (`device_audioFilesPlayer*`, `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer`) i wszystkie nasze klasy w `device_audioFilesPlayer_codecs/`. Przeglądy z 9.11 były PRZED kodekami, więc klas kodeków nie obejmują.
 1. **Wycieki pamięci:** każde `new` / `malloc` i każde otwarcie biblioteki ma swoje zwolnienie na KAŻDEJ drodze (zły nagłówek, brak pamięci w połowie konstruktora, uszkodzony plik, wyjście z menu, wyjęcie karty); zamykany drugi uchwyt pliku (`_decoderFile`). Potwierdzić pomiarem: sterta newlib i FreeRTOS przed i po 20 plikach każdego formatu, plikach uszkodzonych i 20 przejściach SD ↔ BT (`mem.py`, D14).
 2. **Niepotrzebne zmienne, pola, parametry i metody:** takie, których wartość jest już gdzie indziej, i nieużywane. Punkt startu: lista „Zbędne i zdublowane” w 9.11, dopisać do niej kodeki. Szukać też kodu powtórzonego między kodekami.
 3. **Wyścigi:** każde pole używane przez więcej niż jeden task albo przerwanie (menu, `audioDecode`, `fileRead`, `mediaDetect`, skan, przerwania DMA, parser ESP32): kto pisze, kto czyta, czy jest blokada, semafor albo `volatile`. Szczególnie: `workingVariables`, `nowPlaying`, `resume`, `stm32I2sPinsState`, `audioPlayRandom`, wspólny `readBuffer` w `_decoderFile`, kolejność blokad (zakleszczenia).
+4. **Błędy:** przepełnienia, złe granice, brak sprawdzenia wyniku, zachowanie na końcu pliku i po skoku.
 
 Wynik: lista z plikiem, linią, skutkiem i poważnością (W / Ś / N) → błędy kodeków Claude poprawia sam, pozostałe zmiany: diff i zgoda użytkownika. Po poprawkach powtórzyć testy klawiszy i powrotu (`klawisze.sh`, `wznow.py`).
 
