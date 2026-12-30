@@ -58,6 +58,9 @@
 #if __has_include("../../../Middlewares/Third_Party/musepack/include/mpc/mpcdec.h")
 #define AUDIO_CODEC_MUSEPACK
 #endif
+#if __has_include("../../../Middlewares/Third_Party/libtta/ttalib.h")
+#define AUDIO_CODEC_TTA
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -99,6 +102,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_MUSEPACK
 			"mpc",
+#endif
+#ifdef AUDIO_CODEC_TTA
+			"tta",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka

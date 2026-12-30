@@ -19,7 +19,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
-> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
+> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek: `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderStream` (bufor dla bibliotek, które same proszą o dane), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
@@ -256,7 +256,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 | APE | Monkey's Audio SDK | swobodna | do decyzji (duże wymagania CPU) |
 | WavPack (`.wv`) | libwavpack | swobodna | gotowe |
 | Musepack (`.mpc`) | libmpcdec | swobodna | gotowe |
-| TTA | libtta | swobodna | do decyzji |
+| TTA (`.tta`) | libtta 1.2 (wersja BSD z Rockboxa; nowsza ma LGPL / GPL) | swobodna | gotowe |
 | Speex | libspeex | swobodna | do decyzji |
 | MOD, XM, S3M, IT | libxmp | swobodna | do decyzji (cały plik w RAM) |
 | SID | cRSID | swobodna | do decyzji (cały plik w RAM) |
@@ -579,6 +579,7 @@ Do repo trafia tylko: użyta część biblioteki z licencją, klasa kodeka, wyni
 | MIDI (.mid, .midi), 64 głosy, wbudowane brzmienia | Sonivox EAS, `Middlewares/Third_Party/sonivox` | nie ma z czym porównać; wysokość nut o 0,4 % za wysoko (niesłyszalne), czas zgodny | 463 KB flasha (głównie brzmienia); stos bez zmian | do 35 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do 2 ms, ale nuta trwająca w miejscu skoku milczy do następnej | do oceny |
 | WavPack (.wv): 8–32 bity i float, mono i stereo, 8–96 kHz; więcej niż 2 kanały: gra lewy i prawy przód | libwavpack (sam dekoder), `Middlewares/Third_Party/wavpack` | zgodne z `ffmpeg` co do bitu (float: ±1); 1400 uszkodzonych plików bez błędu | 29 KB flasha; na stercie cały blok pliku (zwykle ok. 60 KB, przy 96 kHz / 32 bit ok. 290 KB) | do 36 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne co do próbki, ale przy skoku krótka cisza (ok. 0,1–0,3 s) | do oceny |
 | Musepack (.mpc): SV7 i SV8, mono i stereo, 32–48 kHz | libmpcdec r495, `Middlewares/Third_Party/musepack` | zgodne z `ffmpeg` do ±1 (biblioteka poprawnie obcina 481 próbek opóźnienia filtru, `ffmpeg` nie); 1600 uszkodzonych plików bez błędu | 31 KB flasha, 6 KB RAM, ok. 65 KB sterty | do 19 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne, przy skoku krótka cisza (ok. 0,05 s) | do oceny |
+| TTA (.tta), TTA1: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | libtta 1.2, `Middlewares/Third_Party/libtta` | zgodne z `ffmpeg` co do bitu; 700 uszkodzonych plików bez błędu | 5 KB flasha, 5 KB RAM | 53 % przy 44,1 kHz (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne co do próbki, przy skoku krótka cisza (ok. 0,1–0,3 s) | do oceny |
 
 **AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików w kawałkach (`moof`), uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
 
