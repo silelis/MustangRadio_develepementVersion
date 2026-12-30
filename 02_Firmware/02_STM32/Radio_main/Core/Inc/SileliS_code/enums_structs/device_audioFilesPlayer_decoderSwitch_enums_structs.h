@@ -26,6 +26,7 @@ public:
 		AUDIO_FORMAT_OPUS,				//Opus w pojemniku OGG
 		AUDIO_FORMAT_MIDI,				//nuty - dźwięk robi syntezator
 		AUDIO_FORMAT_WAVPACK,
+		AUDIO_FORMAT_MUSEPACK,
 		AUDIO_FORMAT_COUNT			//liczba formatów - zawsze ostatnie
 	};
 	struct formatInfo_t {			//opis formatu; nowy kodek = nowy wiersz w getFormatInfo() (pilnuje tego static_assert)

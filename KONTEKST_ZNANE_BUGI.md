@@ -73,6 +73,7 @@ Do przejrzenia z użytkownikiem zaraz po zakończeniu kodeków (`KONTEKST_MP3.md
 - **Zmiana częstotliwości w środku pliku:** sprawdzona na PC (OGG, AAC); na radiu jeszcze nie (MP3, OGG, AAC).
 - **MIDI:** pliki krótsze niż 4 KB po powrocie na SD grają od początku (`audioFilesPlayer::resumeFile()` wymaga 4096 B za miejscem wznowienia); plik z dwiema nutami na 200 s urywa się wcześniej (za mało bajtów na czas utworu, `device_audioFilesPlayer_midi.cpp`, `openFile()`, `MAX_PCM_SAMPLES`). W pliku MIDI typu `RIFF` / RMID dźwięku nie ma – format nierozpoznawany.
 - **WavPack:** przy FF / FR krótka cisza (2–5 połówek bufora I2S po 46 ms na skok): biblioteka wczytuje cały blok i dekoduje w nim do 0,5 s dźwięku, zanim trafi w miejsce (`WavpackSeekSample64()`, wołane z `audioFilesPlayerDecoderWavpack::seekTo()`). W zwykłym graniu braków nie ma. Nie grają (plik pomijany): powyżej 96 kHz, DSD, pliki sprzed wersji 4. Tryb hybrydowy (stratny) i granie 96 kHz na radiu niesprawdzone – brak plików na karcie.
+- **Musepack SV7:** wznowienie w środku bardzo długiego pliku może trwać kilka sekund: SV7 nie ma tabeli miejsc, więc `mpc_demux_seek_sample()` (`Third_Party/musepack/libmpcdec/mpc_demux.c`) przechodzi ramka po ramce od początku. Wniosek z kodu, na radiu niesprawdzony (plik testowy ma 12 s). SV8 ma tabelę.
 - **Testy uszkodzonych plików na PC:** kilka procent popsutych plików blokuje i usuwa prawdopodobnie Bitdefender (kod 2 programu testowego) – to nie błąd dekodera.
 
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, 1 raz)

@@ -65,6 +65,7 @@
 | libopus (STM32, `Middlewares/Third_Party/opus`) | BSD (Xiph.Org i inni) | OK; `COPYING` w katalogu, patenty bezpłatne (opis tamże); tylko pliki dekodera, bez zmian, commit `02ba31e1`; tekst licencji dołączyć do programu |
 | Sonivox EAS (STM32, `Middlewares/Third_Party/sonivox`) | Apache 2.0 | OK, także dane brzmień (nagłówki plików `wt_*.c`); `LICENSE` i `NOTICE` w katalogu, commit `86bd0734`, pliki autorów bez zmian; `eas_options.h`, `eas_version.h`, `eas_visibility.h` nasze; tekst licencji i NOTICE dołączyć do programu |
 | WavPack (STM32, `Middlewares/Third_Party/wavpack`) | BSD 3-Clause | OK; `COPYING` w katalogu, commit `1ee7bb75`, tylko pliki dekodera; zmieniony i oznaczony `unpack_seek.c`; tekst licencji dołączyć do programu |
+| Musepack libmpcdec r495 (STM32, `Middlewares/Third_Party/musepack`) | BSD 3-Clause | OK; `COPYING` w katalogu; `common/crc32.c` – wzorcowy kod ze specyfikacji PNG (W3C); zmienione i oznaczone: `internal.h`, `mpc_demux.c`, `mpc_bits_reader.h`; tekst licencji dołączyć do programu |
 | Tremor (STM32, `Middlewares/Third_Party/tremor`) | BSD (Xiph.Org) | OK; `COPYING` w katalogu; commit `820fb323`, pliki bez zmian; tekst licencji dołączyć też do programu w postaci binarnej |
 | libogg (STM32, `Middlewares/Third_Party/libogg`) | BSD (Xiph.Org) | jak Tremor; commit `06a5e026`; `config_types.h` nasz |
 | dr_flac (STM32, `Middlewares/Third_Party/dr_libs`) | domena publiczna albo MIT-0 | OK; ten sam `LICENSE` co dr_wav; v0.13.5, commit `dfbebc36`, pliki bez zmian |

@@ -18,6 +18,7 @@
 #include <SileliS_code/device_audioFilesPlayer_m4a.h>
 #include <SileliS_code/device_audioFilesPlayer_midi.h>
 #include <SileliS_code/device_audioFilesPlayer_wavpack.h>
+#include <SileliS_code/device_audioFilesPlayer_musepack.h>
 #include <assert.h>
 #include <string.h>	//memcmp
 #include <new>		//std::nothrow
@@ -67,6 +68,9 @@ audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::dete
 	}
 	if ((size >= 4) && (memcmp(pData, "wvpk", 4) == 0)) {
 		return AUDIO_FORMAT_WAVPACK;
+	}
+	if ((size >= 4) && ((memcmp(pData, "MPCK", 4) == 0) || ((memcmp(pData, "MP+", 3) == 0) && ((pData[3] & 0x0F) == 7)))) {	//SV8, SV7
+		return AUDIO_FORMAT_MUSEPACK;
 	}
 	if ((size >= 8) && ((memcmp(pData, "RIFF", 4) == 0) || (memcmp(pData, "OggS", 4) == 0))) {	//znane, ale bez dekodera
 		return AUDIO_FORMAT_UNKNOWN;
@@ -142,6 +146,11 @@ audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audi
 		pDecoder = new (std::nothrow) audioFilesPlayerDecoderWavpack();
 #endif
 		break;
+	case AUDIO_FORMAT_MUSEPACK:
+#ifdef AUDIO_CODEC_MUSEPACK
+		pDecoder = new (std::nothrow) audioFilesPlayerDecoderMusepack();
+#endif
+		break;
 	case AUDIO_FORMAT_UNKNOWN:
 		break;	//nieznany plik - log w playFile(), plik pominięty
 	case AUDIO_FORMAT_COUNT:
@@ -183,7 +192,8 @@ const audioFilesPlayerDecoderSwitch::formatInfo_t &audioFilesPlayerDecoderSwitch
 			{ AUDIO_FORMAT_M4A,		"M4A",		true,	true,	true },
 			{ AUDIO_FORMAT_OPUS,	"OPUS",		true,	true,	true },
 			{ AUDIO_FORMAT_MIDI,	"MIDI",		true,	true,	true },
-			{ AUDIO_FORMAT_WAVPACK,	"WavPack",	true,	true,	true }
+			{ AUDIO_FORMAT_WAVPACK,	"WavPack",	true,	true,	true },
+			{ AUDIO_FORMAT_MUSEPACK,	"Musepack",	true,	true,	true }
 	};
 	static_assert((sizeof(formats) / sizeof(formats[0])) == AUDIO_FORMAT_COUNT, "getFormatInfo(): brak wiersza dla formatu z audioFormat_t");
 	static_assert([] {	//wykonuje się podczas kompilacji, w programie tego nie ma
