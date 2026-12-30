@@ -13,6 +13,7 @@
 #include <SileliS_code/device_audioFilesPlayer_wav.h>
 #include <SileliS_code/device_audioFilesPlayer_flac.h>
 #include <SileliS_code/device_audioFilesPlayer_ogg.h>
+#include <SileliS_code/device_audioFilesPlayer_aac.h>
 #include <assert.h>
 #include <string.h>	//memcmp
 #include <new>		//std::nothrow
@@ -48,8 +49,10 @@ audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::dete
 	if ((size >= 35) && (memcmp(pData, "OggS", 4) == 0) && (memcmp(&pData[28], "\x01vorbis", 7) == 0)) {	//pierwsza strona OGG: 27 B, 1 długość i nagłówek kodeka
 		return AUDIO_FORMAT_OGG_VORBIS;
 	}
-	if ((size >= 8) && ((memcmp(pData, "RIFF", 4) == 0) || (memcmp(pData, "OggS", 4) == 0) || (memcmp(&pData[4], "ftyp", 4) == 0)
-			|| ((pData[0] == 0xFF) && ((pData[1] & 0xF6) == 0xF0)))) {	//znane, ale bez dekodera
+	if ((size >= 2) && (pData[0] == 0xFF) && ((pData[1] & 0xF6) == 0xF0)) {	//ADTS
+		return AUDIO_FORMAT_AAC;
+	}
+	if ((size >= 8) && ((memcmp(pData, "RIFF", 4) == 0) || (memcmp(pData, "OggS", 4) == 0) || (memcmp(&pData[4], "ftyp", 4) == 0))) {	//znane, ale bez dekodera
 		return AUDIO_FORMAT_UNKNOWN;
 	}
 	for (size_t i = 0; (i + 1) < size; i++) {
@@ -98,6 +101,11 @@ audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audi
 		pDecoder = new (std::nothrow) audioFilesPlayerDecoderOgg();
 #endif
 		break;
+	case AUDIO_FORMAT_AAC:
+#ifdef AUDIO_CODEC_AAC
+		pDecoder = new (std::nothrow) audioFilesPlayerDecoderAac();
+#endif
+		break;
 	case AUDIO_FORMAT_UNKNOWN:
 		break;	//nieznany plik - log w playFile(), plik pominięty
 	case AUDIO_FORMAT_COUNT:
@@ -134,7 +142,8 @@ const audioFilesPlayerDecoderSwitch::formatInfo_t &audioFilesPlayerDecoderSwitch
 			{ AUDIO_FORMAT_MP3,		"MP3",		true,	true,	true },
 			{ AUDIO_FORMAT_WAV,		"WAV",		true,	true,	true },
 			{ AUDIO_FORMAT_FLAC,	"FLAC",		true,	true,	true },
-			{ AUDIO_FORMAT_OGG_VORBIS,	"OGG",		true,	true,	true }
+			{ AUDIO_FORMAT_OGG_VORBIS,	"OGG",		true,	true,	true },
+			{ AUDIO_FORMAT_AAC,		"AAC",		true,	true,	true }
 	};
 	static_assert((sizeof(formats) / sizeof(formats[0])) == AUDIO_FORMAT_COUNT, "getFormatInfo(): brak wiersza dla formatu z audioFormat_t");
 	static_assert([] {	//wykonuje się podczas kompilacji, w programie tego nie ma

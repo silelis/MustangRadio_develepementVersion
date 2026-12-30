@@ -21,6 +21,7 @@ public:
 		AUDIO_FORMAT_WAV,			//także AIFF i W64
 		AUDIO_FORMAT_FLAC,
 		AUDIO_FORMAT_OGG_VORBIS,
+		AUDIO_FORMAT_AAC,				//pliki .aac (ADTS)
 		AUDIO_FORMAT_COUNT			//liczba formatów - zawsze ostatnie
 	};
 	struct formatInfo_t {			//opis formatu; nowy kodek = nowy wiersz w getFormatInfo() (pilnuje tego static_assert)

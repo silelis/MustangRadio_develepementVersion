@@ -40,6 +40,9 @@
 #if __has_include("../../../AudioCodecs/tremor/ivorbiscodec.h")
 #define AUDIO_CODEC_OGG_VORBIS
 #endif
+#if __has_include("../../../AudioCodecs/pvaac/pvmp4audiodecoder_api.h")
+#define AUDIO_CODEC_AAC
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -63,6 +66,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_OGG_VORBIS
 			"ogg", "oga",
+#endif
+#ifdef AUDIO_CODEC_AAC
+			"aac",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka
