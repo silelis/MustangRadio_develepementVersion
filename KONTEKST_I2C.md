@@ -88,7 +88,7 @@ Pełny opis mechanizmu: `common/comunicationProtocol/comunicationLink.h`. Kod ł
 - **STM32 klawisze z ESP32:** do kolejki menu czekają max `MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS` (50 ms) – przy pełnej kolejce gubione z logiem; wirtualne łącza / powrót z peryferiów – 700 ms.
 - **ESP32 klawiatura:** szpilki na GPIO36/39 przy BT odfiltrowane w `button_isr_handler`; long press – flaga `longPressFeederStop` + notyfikacja (bez `vTaskSuspend` z ISR).
 - **ESP32 silnik / MCP23008:** taski silnika zawieszają się SAME (`vTaskSuspend(NULL)` poza transakcją); zmiany OLAT przez `MCP23008::updateOLAT()` pod jedną blokadą.
-- **ESP32 diody:** RMT `mem_block_symbols = 320`; task diod czeka na kolejce (bez `vTaskSuspend`).
+- **ESP32 diody:** RMT `mem_block_symbols = 320`; task diod czeka na kolejce (bez `vTaskSuspend`), diody ciągłe ponawia co 1 s; po każdej ramce 300 µs przerwy (LED-1 w `KONTEKST_ZNANE_BUGI.md`).
 - Adres **0x50 na szynie STM32 = EEPROM 24C16 / 24C08** (bloki 0x50–0x57).
 
 ---

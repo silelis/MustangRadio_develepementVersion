@@ -1,4 +1,5 @@
 #include "Leds_backlight.h"
+#include "esp_rom_sys.h"	// esp_rom_delay_us
 #include <new>	// std::nothrow
 #include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
@@ -197,7 +198,9 @@ esp_err_t LEDS_BACKLIGHT::ledStripSet_backlightLeds(struct ws2812Color colorSet)
 *---------------------------------------------------------------*/
 esp_err_t LEDS_BACKLIGHT::ledStripRefresh()
 {
-	return led_strip_refresh(this->ledStrip);
+	esp_err_t retVal = led_strip_refresh(this->ledStrip);
+	esp_rom_delay_us(LED_STRIP_RESET_TIME_US);	//bez tej przerwy następna ramka (inny task) mogłaby być dla diod dalszym ciągiem tej - zostałyby stare kolory
+	return retVal;
 }
 
 /*---------------------------------------------------------------

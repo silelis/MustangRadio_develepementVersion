@@ -80,7 +80,7 @@ void humanMahineDisplayLeds(void *nothiong)
 	
 	uint8_t ledsPrimarySecondary = 0;
 	i2cFrame_transmitQueue tempBuffer;
-	TickType_t queueWaitTicks = pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME);	//diody ciągłe: czekanie na ramkę bez limitu (portMAX_DELAY); mruganie: krok mrugania
+	TickType_t queueWaitTicks = pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME);	//diody ciągłe: czekanie na ramkę LED_DISPLAY_REFRESH_TIME; mruganie: krok mrugania
 
 	for (;;)
 	{
@@ -111,7 +111,7 @@ void humanMahineDisplayLeds(void *nothiong)
 			
 			//xSemaphoreGive(handlerMutex_ledDisplay_Backlight);
 			pLedDisplay->MutexGive();
-			queueWaitTicks = portMAX_DELAY;	//diody ciągłe - czekanie na następną ramkę w kolejce; dawniej vTaskSuspend: ramka włożona między sprawdzeniem kolejki a zawieszeniem nie budziła taska (zgubione wybudzenie - led3 z ReturnInit STM32 czasem nie świecił)
+			queueWaitTicks = pdMS_TO_TICKS(LED_DISPLAY_REFRESH_TIME);	//diody ciągłe - czekanie na następną ramkę w kolejce, a bez niej ponowienie tych samych kolorów; dawniej vTaskSuspend: ramka włożona między sprawdzeniem kolejki a zawieszeniem nie budziła taska (zgubione wybudzenie - led3 z ReturnInit STM32 czasem nie świecił)
 		}
 		else
 		{

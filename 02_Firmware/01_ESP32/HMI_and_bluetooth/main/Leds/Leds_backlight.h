@@ -11,6 +11,8 @@
 
 #define LED_DISPLAY_BLINK_TIME_MULTIPLIER	7
 #define LED_DISPLAY_BLINK_TIME				100
+#define LED_DISPLAY_REFRESH_TIME			1000	//[ms] ponawianie ramki diod świecących ciągle (naprawia przekłamany kolor)
+#define LED_STRIP_RESET_TIME_US				300		//[us] cisza po ramce: WS2812B-B potrzebuje > 280 us, biblioteka daje 50 us
 class LEDS_BACKLIGHT
 {
 public:

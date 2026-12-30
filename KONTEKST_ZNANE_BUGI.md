@@ -54,11 +54,12 @@
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, 1 raz)
 
 - **Objaw:** zgłoszenie użytkownika na BT; po jakimś czasie diody same zaświeciły dobrze. Powinno być: led1 niebieska, led2 zgaszona, led3 zielona (połączony) albo miga czerwony / zielony.
-- **Miejsce w kodzie:** nieznane. Program STM32 takiego układu nie ustawia: `STM/Src/SileliS_code/menu_radioMenu_audio_bluetooth.cpp`, `radioMenuAudioBluetooth_ReturnInit()` i `radioMenuAudioBluetooth_Led3Refresh()`; kolory w pamięci STM32 odczytane niedługo później były poprawne. Do sprawdzenia ESP32: `ESP/Leds/Leds_backlight.cpp` (`ledStripRefresh()`, RMT) i `ESP/tasksFunctions/tasksFunctionsLeds.cpp`, `humanMahineDisplayLeds()`.
-- **Przyczyna: NIEUSTALONA.** Podejrzenie: przekłamana transmisja do diod WS2812. Diody ciągłe są wysyłane raz, więc zły kolor zostaje do następnej ramki. Inna możliwość: diody oglądane w chwili zmiany źródła (DAB+ ma led1 zieloną, korektor Antena led2 czerwoną).
-- **Dlaczego nie poprawione:** widziane raz, nie wiadomo, po której stronie jest błąd.
-- **Jak sprawdzić przy powtórce:** nie przełączać źródła; odczytać kolory z pamięci STM32 (obiekt `ledsController`, HOTPLUG) i `ledsLocal` w ESP32 (J-Link). Dobre w obu = błąd na linii diod (GPIO16, poziom 3,3 V, RMT); dobre tylko w STM32 = zgubiona ramka LED.
-- **Jak naprawić:** gdy winna jest linia diod: w `humanMahineDisplayLeds()` odświeżać diody ciągłe co 1–2 s (limit czasu w kolejce zamiast `portMAX_DELAY`).
+- **Miejsce:** podejrzany sprzęt, płytka `01 Hardware - developement/03b ESP32 bluetooth & HMI`: przesuwnik poziomu linii danych diod Q3 (BSS138) i **R43 = 10 kΩ** (+5 V → J6 pin 3). Program: `ESP/Leds/Leds_backlight.cpp` (`ledStripRefresh()`), `ESP/tasksFunctions/tasksFunctionsLeds.cpp` (`humanMahineDisplayLeds()`). STM32 takiego układu kolorów nie ustawia.
+- **Przyczyna: niepotwierdzona.** Podejrzenie: powyżej ok. 1,8 V linię podnosi tylko R43; przy 60–100 pF dojście do 3,5 V trwa 450–760 ns (obliczone, pojemność założona), a impuls zera ma 300 ns. Zgubiony bit przesuwa kolory następnych diod. Jeden zgubiony bit nie daje jednak dokładnie tego układu kolorów.
+- **Wykluczone: przerwane nadawanie przez procesor.** Cała ramka (264 bity + koniec) jest w pamięci RMT przed startem (`mem_block_symbols = 320`), przerwanie dokładania danych jest wyłączone (sprawdzone w rejestrach).
+- **Zrobione w programie (2026-12-30), łagodzi skutek:** przerwa 300 µs po ramce (`LED_STRIP_RESET_TIME_US`; biblioteka daje 50 µs) i ponawianie ramki diod ciągłych co 1 s (`LED_DISPLAY_REFRESH_TIME`), więc zły kolor sam znika. Sprawdzone: ramka zepsuta w pamięci RMT po 1,3 s znowu poprawna.
+- **Jak naprawić (użytkownik, płytka):** dolutować 1–2,2 kΩ równolegle do R43, przedtem w miarę możności obejrzeć J6 pin 3 oscyloskopem. Gdy pomoże: na schemacie R43 = 1 kΩ, potem płytka i BOM; R42 zostaje 10 kΩ. Nowa wersja płytki: bufor 74AHCT1G125 zasilany z 5 V zamiast Q3 / R42 / R43.
+- **Jak sprawdzić:** nie widać złych kolorów (także krótkich, do 1 s) przez kilka godzin i przy przełączaniu źródeł → usunąć wpis. Przy powtórce porównać kolory w STM32 (`ledsController`, HOTPLUG) z ramką w RMT ESP32 (0x3FF56800, bity od 192: led1, led2, led3): dobre w obu = linia danych.
 
 ---
 
