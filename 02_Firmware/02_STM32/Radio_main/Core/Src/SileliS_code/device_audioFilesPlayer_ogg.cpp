@@ -14,7 +14,7 @@
 
 #include <SileliS_code/device_audioFilesPlayer_ogg.h>
 
-#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")	//brak biblioteki na dysku = plik pusty
+#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h") && __has_include("../../../Middlewares/Third_Party/libogg/include/ogg/ogg.h")	//brak biblioteki na dysku = plik pusty
 
 #pragma GCC optimize ("O2")	//także w Debug (-O0): bez optymalizacji dekodowanie może nie nadążyć za graniem
 
@@ -25,8 +25,8 @@
 extern "C" void oggLibraryFreeTemp(void);
 
 audioFilesPlayerDecoderOgg::audioFilesPlayerDecoderOgg(void) :
-		audioFilesPlayerDecoderOggContainer(HEADER_COUNT), info { }, dsp { }, block { }, isVorbisReady(false) {
-	(void) openFile();
+		audioFilesPlayerDecoderOggContainer(HEADER_COUNT), info { }, dsp { }, block { }, lastBlockSize(0), isVorbisReady(false) {
+	openFile();
 }
 
 audioFilesPlayerDecoderOgg::~audioFilesPlayerDecoderOgg(void) {
@@ -80,57 +80,62 @@ bool audioFilesPlayerDecoderOgg::startCodec(uint8_t *pId, size_t idSize, uint8_t
 	if (isOk) {
 		(void) vorbis_block_init(&dsp, &block);
 		isVorbisReady = true;
+		sampleRate = (uint32_t) info.rate;
+		channels = (info.channels > 1) ? 2 : 1;
 	}
 	return isOk;
 }
 
-/********************************************************************
- * @brief  Nowe miejsce w pliku: następna cała strona znajdzie się sama
- * 			(napis OggS i suma kontrolna)
- *******************************************************************/
-void audioFilesPlayerDecoderOgg::restartStream(void) {
-	audioFilesPlayerDecoderOggContainer::restartStream();
+void audioFilesPlayerDecoderOgg::restartCodec(void) {
 	if (isVorbisReady) {
 		(void) vorbis_synthesis_restart(&dsp);
 	}
 }
 
 /********************************************************************
- * @brief  Dekoduje następny kawałek
- *
- * Kolejność: gotowe próbki -> pakiet. Więcej niż 2
- * kanały: gra pierwszy i ostatni z przodu (w Vorbis: lewy, środek, prawy...).
+ * @brief  Blok Vorbis zachodzi na poprzedni: daje ćwierć poprzedniego i ćwierć
+ * 			swojej długości, a pierwszy nie daje nic
  *******************************************************************/
-void audioFilesPlayerDecoderOgg::decodeStream(int16_t *pPcm, frame_t *pFrame) {
-	while (true) {
-		ogg_int32_t **ppChannels = nullptr;
-		int samples = isVorbisReady ? vorbis_synthesis_pcmout(&dsp, &ppChannels) : 0;
-		if (samples > 0) {
-			const int maxSamples = (int) (PCM_SAMPLES / 2);
-			samples = (samples < maxSamples) ? samples : maxSamples;
-			const int channels = (info.channels > 1) ? 2 : 1;
-			const int right = ((info.channels == 3) || (info.channels > 4)) ? 2 : 1;
-			for (int channel = 0; channel < channels; channel++) {
-				const ogg_int32_t *pSource = ppChannels[(channel == 0) ? 0 : right];
-				for (int i = 0; i < samples; i++) {
-					const int32_t value = pSource[i] >> 9;
-					pPcm[i * channels + channel] = (int16_t) ((value > 32767) ? 32767 : (value < -32768) ? -32768 : value);
-				}
-			}
-			(void) vorbis_synthesis_read(&dsp, samples);
-			pFrame->samples = (uint16_t) samples;
-			pFrame->channels = (uint8_t) channels;
-			pFrame->sampleRate = (uint32_t) info.rate;
-			return;
-		}
-		ogg_packet packet;
-		if (!nextPacket(&packet)) {
-			return;
-		}
-		if (isVorbisReady && (vorbis_synthesis(&block, &packet) == 0)) {	//nagłówki odrzuca samo: to nie pakiety dźwięku
-			(void) vorbis_synthesis_blockin(&dsp, &block);
+uint32_t audioFilesPlayerDecoderOgg::getPacketSamples(ogg_packet *pPacket, bool isFirst) {
+	const long blockSize = isVorbisReady ? vorbis_packet_blocksize(&info, pPacket) : 0;
+	if (isFirst) {
+		lastBlockSize = 0;
+	}
+	if (blockSize <= 0) {	//to nie pakiet dźwięku
+		return 0;
+	}
+	const uint32_t samples = (lastBlockSize > 0) ? (uint32_t) ((lastBlockSize + blockSize) / 4) : 0;
+	lastBlockSize = blockSize;
+	return samples;
+}
+
+void audioFilesPlayerDecoderOgg::usePacket(ogg_packet *pPacket) {
+	if (isVorbisReady && (vorbis_synthesis(&block, pPacket) == 0)) {	//nagłówki odrzuca samo: to nie pakiety dźwięku
+		(void) vorbis_synthesis_blockin(&dsp, &block);
+	}
+}
+
+/********************************************************************
+ * @brief  Oddaje gotowe próbki. Więcej niż 2 kanały: gra pierwszy i ostatni z
+ * 			przodu (w Vorbis: lewy, środek, prawy...)
+ *******************************************************************/
+size_t audioFilesPlayerDecoderOgg::takePcm(int16_t *pPcm, size_t maxSamples) {
+	ogg_int32_t **ppChannels = nullptr;
+	int samples = isVorbisReady ? vorbis_synthesis_pcmout(&dsp, &ppChannels) : 0;
+	if (samples <= 0) {
+		return 0;
+	}
+	samples = ((size_t) samples < maxSamples) ? samples : (int) maxSamples;
+	const int right = ((info.channels == 3) || (info.channels > 4)) ? 2 : 1;
+	for (int channel = 0; channel < channels; channel++) {
+		const ogg_int32_t *pSource = ppChannels[(channel == 0) ? 0 : right];
+		for (int i = 0; i < samples; i++) {
+			const int32_t value = pSource[i] >> 9;
+			pPcm[i * channels + channel] = (int16_t) ((value > 32767) ? 32767 : (value < -32768) ? -32768 : value);
 		}
 	}
+	(void) vorbis_synthesis_read(&dsp, samples);
+	return (size_t) samples;
 }
 
 #endif /* __has_include */

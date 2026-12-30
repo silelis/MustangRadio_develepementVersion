@@ -26,13 +26,13 @@ static uint32_t readLe32(const uint8_t *p) {
 }
 
 audioFilesPlayerDecoderSpeex::audioFilesPlayerDecoderSpeex(void) :
-		audioFilesPlayerDecoderOggContainer(HEADER_COUNT), pSpeex(nullptr), bits { }, stereo(SPEEX_STEREO_STATE_INIT), sampleRate(0), channels(0), framesPerPacket(0), framesLeft(0),
+		audioFilesPlayerDecoderOggContainer(HEADER_COUNT), pSpeex(nullptr), bits { }, stereo(SPEEX_STEREO_STATE_INIT), framesPerPacket(0), framesLeft(0),
 		frameSamples(0) {
 	void *pProbe = malloc(NEEDED_MEMORY);
 	free(pProbe);
 	if (pProbe != nullptr) {
 		speex_bits_init(&bits);
-		(void) openFile();
+		openFile();
 	}
 }
 
@@ -89,43 +89,42 @@ bool audioFilesPlayerDecoderSpeex::startCodec(uint8_t *pId, size_t idSize, uint8
 	return true;
 }
 
-void audioFilesPlayerDecoderSpeex::restartStream(void) {
-	audioFilesPlayerDecoderOggContainer::restartStream();
+void audioFilesPlayerDecoderSpeex::restartCodec(void) {
 	framesLeft = 0;
 	if (pSpeex != nullptr) {
 		(void) speex_decoder_ctl(pSpeex, SPEEX_RESET_STATE, nullptr);
 	}
 }
 
-/********************************************************************
- * @brief  Dekoduje jedną ramkę (20 ms): z bieżącego pakietu albo następnego
- *******************************************************************/
-void audioFilesPlayerDecoderSpeex::decodeStream(int16_t *pPcm, frame_t *pFrame) {
-	while (true) {
-		if (framesLeft > 0) {
-			framesLeft--;
-			if ((speex_decode_int(pSpeex, &bits, pPcm) != 0) || (speex_bits_remaining(&bits) < 0)) {	//koniec albo uszkodzony pakiet - grać od następnego
-				framesLeft = 0;
-				continue;
-			}
-			if (channels == 2) {
-				speex_decode_stereo_int(pPcm, frameSamples, &stereo);
-			}
-			pFrame->samples = (uint16_t) frameSamples;
-			pFrame->channels = channels;
-			pFrame->sampleRate = sampleRate;
-			return;
-		}
-		ogg_packet packet;
-		if (!nextPacket(&packet)) {
-			return;
-		}
-		if ((packet.bytes <= 0) || (packet.packetno < (ogg_int64_t) HEADER_COUNT && packet.granulepos == 0) || ((packet.bytes >= 8) && (memcmp(packet.packet, "Speex   ", 8) == 0))) {	//nagłówki, nie dźwięk
-			continue;
-		}
-		speex_bits_read_from(&bits, (const char*) packet.packet, (int) packet.bytes);
+uint32_t audioFilesPlayerDecoderSpeex::getPacketSamples(ogg_packet *pPacket, bool isFirst) {
+	(void) isFirst;
+	return (pPacket->bytes > 0) ? (framesPerPacket * (uint32_t) frameSamples) : 0;
+}
+
+void audioFilesPlayerDecoderSpeex::usePacket(ogg_packet *pPacket) {
+	if (pPacket->bytes > 0) {
+		speex_bits_read_from(&bits, (const char*) pPacket->packet, (int) pPacket->bytes);
 		framesLeft = framesPerPacket;
 	}
+}
+
+/********************************************************************
+ * @brief  Dekoduje jedną ramkę (20 ms) z bieżącego pakietu
+ *******************************************************************/
+size_t audioFilesPlayerDecoderSpeex::takePcm(int16_t *pPcm, size_t maxSamples) {
+	(void) maxSamples;	//miejsca jest co najmniej getMinPcmSpace()
+	if (framesLeft == 0) {
+		return 0;
+	}
+	framesLeft--;
+	if ((speex_decode_int(pSpeex, &bits, pPcm) != 0) || (speex_bits_remaining(&bits) < 0)) {	//koniec albo uszkodzony pakiet - grać od następnego
+		framesLeft = 0;
+		return 0;
+	}
+	if (channels == 2) {
+		speex_decode_stereo_int(pPcm, frameSamples, &stereo);
+	}
+	return (size_t) frameSamples;
 }
 
 #endif /* AUDIO_CODEC_SPEEX */

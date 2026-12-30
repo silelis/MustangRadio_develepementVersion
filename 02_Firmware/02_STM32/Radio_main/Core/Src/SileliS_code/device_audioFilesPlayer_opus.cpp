@@ -27,13 +27,13 @@ extern "C" size_t opusLibraryGetScratchSize(void);
 extern "C" int opusLibraryDecode(OpusDecoder *pOpus, const uint8_t *pData, int32_t size, int16_t *pPcm, int maxSamples, int isMultistream);
 
 audioFilesPlayerDecoderOpus::audioFilesPlayerDecoderOpus(void) :
-		audioFilesPlayerDecoderOggContainer(HEADER_COUNT), pOpus(nullptr), pScratch(nullptr), pPacketPcm(nullptr), packetSamples(0), packetUsed(0), channels(0), isMultistream(false),
-		startSkip(0), skipSamples(0) {
+		audioFilesPlayerDecoderOggContainer(HEADER_COUNT), pOpus(nullptr), pScratch(nullptr), pPacketPcm(nullptr), packetSamples(0), packetUsed(0), isMultistream(false),
+		startSkip(0) {
 	pScratch = (char*) malloc(opusLibraryGetScratchSize());
 	pPacketPcm = (int16_t*) malloc(MAX_PACKET_SAMPLES * 2 * sizeof(int16_t));
 	if ((pScratch != nullptr) && (pPacketPcm != nullptr)) {
 		opusLibrarySetScratch(pScratch);
-		(void) openFile();
+		openFile();
 	}
 }
 
@@ -79,57 +79,43 @@ bool audioFilesPlayerDecoderOpus::startCodec(uint8_t *pId, size_t idSize, uint8_
 		opus_decoder_destroy(pOpus);
 	}
 	pOpus = pNew;
-	channels = newChannels;
+	channels = (uint8_t) newChannels;
+	sampleRate = SAMPLE_RATE;
 	isMultistream = streams > 1;
-	startSkip = pId[10] | (pId[11] << 8);
-	skipSamples = startSkip;
+	startSkip = (uint32_t) (pId[10] | (pId[11] << 8));
 	packetSamples = 0;
 	packetUsed = 0;
 	return true;
 }
 
-void audioFilesPlayerDecoderOpus::restartStream(void) {
-	audioFilesPlayerDecoderOggContainer::restartStream();
+void audioFilesPlayerDecoderOpus::restartCodec(void) {
 	packetSamples = 0;
 	packetUsed = 0;
-	skipSamples = (audioFilesPlayerDecoderFile::getPlayedSamples() == 0) ? startSkip : 0;	//rozbieg jest tylko na początku utworu
 	if (pOpus != nullptr) {
 		(void) opus_decoder_ctl(pOpus, OPUS_RESET_STATE);
 	}
 }
 
-/********************************************************************
- * @brief  Dekoduje następny kawałek: reszta pakietu -> następny pakiet
- *******************************************************************/
-void audioFilesPlayerDecoderOpus::decodeStream(int16_t *pPcm, frame_t *pFrame) {
-	while (true) {
-		const int skipped = (skipSamples < packetSamples - packetUsed) ? skipSamples : (packetSamples - packetUsed);
-		packetUsed += skipped;
-		skipSamples -= skipped;
-		int samples = packetSamples - packetUsed;
-		if (samples > 0) {
-			const int maxSamples = (int) (PCM_SAMPLES / 2);
-			samples = (samples < maxSamples) ? samples : maxSamples;
-			memcpy(pPcm, &pPacketPcm[packetUsed * channels], (size_t) (samples * channels) * sizeof(int16_t));
-			packetUsed += samples;
-			pFrame->samples = (uint16_t) samples;
-			pFrame->channels = (uint8_t) channels;
-			pFrame->sampleRate = SAMPLE_RATE;
-			return;
-		}
-		ogg_packet packet;
-		if (!nextPacket(&packet)) {
-			return;
-		}
-		if ((packet.bytes <= 0) || ((packet.bytes >= 8) && ((memcmp(packet.packet, "OpusHead", 8) == 0) || (memcmp(packet.packet, "OpusTags", 8) == 0)))) {	//nagłówki, nie dźwięk
-			continue;
-		}
-		packetUsed = 0;
-		packetSamples = opusLibraryDecode(pOpus, packet.packet, (int32_t) packet.bytes, pPacketPcm, MAX_PACKET_SAMPLES, isMultistream ? 1 : 0);
-		if (packetSamples < 0) {	//uszkodzony pakiet - grać od następnego
-			packetSamples = 0;
-		}
+uint32_t audioFilesPlayerDecoderOpus::getPacketSamples(ogg_packet *pPacket, bool isFirst) {
+	(void) isFirst;
+	const int samples = (pPacket->bytes > 0) ? opus_packet_get_nb_samples(pPacket->packet, (opus_int32) pPacket->bytes, SAMPLE_RATE) : 0;
+	return (samples > 0) ? (uint32_t) samples : 0;
+}
+
+void audioFilesPlayerDecoderOpus::usePacket(ogg_packet *pPacket) {
+	packetUsed = 0;
+	packetSamples = (pPacket->bytes > 0) ? opusLibraryDecode(pOpus, pPacket->packet, (int32_t) pPacket->bytes, pPacketPcm, MAX_PACKET_SAMPLES, isMultistream ? 1 : 0) : 0;
+	if (packetSamples < 0) {	//uszkodzony pakiet - grać od następnego
+		packetSamples = 0;
 	}
+}
+
+size_t audioFilesPlayerDecoderOpus::takePcm(int16_t *pPcm, size_t maxSamples) {
+	const size_t left = (size_t) (packetSamples - packetUsed);
+	const size_t samples = (left < maxSamples) ? left : maxSamples;
+	memcpy(pPcm, &pPacketPcm[packetUsed * channels], samples * channels * sizeof(int16_t));
+	packetUsed += (int) samples;
+	return samples;
 }
 
 #endif /* __has_include */

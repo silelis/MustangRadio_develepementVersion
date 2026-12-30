@@ -37,7 +37,7 @@
 #include "../../../Middlewares/Third_Party/dr_libs/dr_flac.h"
 #define AUDIO_CODEC_FLAC
 #endif
-#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h")
+#if __has_include("../../../Middlewares/Third_Party/tremor/ivorbiscodec.h") && __has_include("../../../Middlewares/Third_Party/libogg/include/ogg/ogg.h")
 #define AUDIO_CODEC_OGG_VORBIS
 #endif
 #if __has_include("../../../Middlewares/Third_Party/opus/include/opus.h") && __has_include("../../../Middlewares/Third_Party/libogg/include/ogg/ogg.h")

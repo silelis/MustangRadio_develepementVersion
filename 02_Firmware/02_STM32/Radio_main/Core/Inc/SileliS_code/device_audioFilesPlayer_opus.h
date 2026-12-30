@@ -18,17 +18,19 @@ class audioFilesPlayerDecoderOpus : public audioFilesPlayerDecoderOggContainer {
 public:
 	audioFilesPlayerDecoderOpus(void);
 	~audioFilesPlayerDecoderOpus(void) override;
-	bool isReady(void) const override { return (pOpus != nullptr) && (headerSize > 0); }
-	size_t getMaxPcmSamples(void) const override { return PCM_SAMPLES; }
 
 private:
-	static constexpr size_t PCM_SAMPLES = 4096;						//[int16_t], oba kanały
 	static constexpr uint32_t HEADER_COUNT = 2;						//pakiety nagłówka: opis, komentarze
 	static constexpr uint32_t SAMPLE_RATE = 48000;					//[Hz]; Opus zawsze gra z taką
 	static constexpr int MAX_PACKET_SAMPLES = 5760;					//na kanał: najdłuższy pakiet, 120 ms
+	static constexpr uint32_t PREROLL = 3840 + MAX_PACKET_SAMPLES;	//[próbki]: po skoku dekoder potrzebuje 80 ms, żeby dźwięk był poprawny
 
-	void decodeStream(int16_t *pPcm, frame_t *pFrame) override;
-	void restartStream(void) override;
+	void restartCodec(void) override;
+	uint32_t getPacketSamples(ogg_packet *pPacket, bool isFirst) override;
+	void usePacket(ogg_packet *pPacket) override;
+	size_t takePcm(int16_t *pPcm, size_t maxSamples) override;
+	uint32_t getStartSkip(void) const override { return startSkip; }
+	uint32_t getPreroll(void) const override { return PREROLL; }
 	bool isIdPacket(const uint8_t *pId, size_t idSize) const override;
 	bool startCodec(uint8_t *pId, size_t idSize, uint8_t *pSetup, size_t setupSize) override;
 
@@ -37,10 +39,8 @@ private:
 	int16_t *pPacketPcm;											//zdekodowany pakiet, oddawany kawałkami
 	int packetSamples;												//ile próbek na kanał jest w pPacketPcm
 	int packetUsed;													//ile z nich już oddano
-	int channels;
 	bool isMultistream;												//true = więcej niż 2 kanały, gra tylko lewy i prawy przód
-	int startSkip;													//tyle próbek z początku utworu pominąć (rozbieg kodera)
-	int skipSamples;												//ile jeszcze zostało do pominięcia
+	uint32_t startSkip;												//tyle próbek z początku utworu pominąć (rozbieg kodera)
 };
 
 #endif /* __has_include */
