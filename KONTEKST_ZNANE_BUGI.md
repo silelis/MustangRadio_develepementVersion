@@ -59,7 +59,7 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 
 | Nr | Co | Poważność | Naprawa |
 |---|---|---|---|
-| K1 | ALAC: 41–44 % procesora w krótkim pomiarze (niecałe 2 s) po przeniesieniu plików, wcześniej 22 % (4 s); braków 0 | Ś, do wyjaśnienia | najpierw powtórzyć pomiar tak samo jak wcześniej |
+| K1 | ALAC: 31–45 % procesora, wynik waha się między próbami tego samego pliku (raz 22 %); braków 0. Przeniesienie plików nic nie zmieniło: 45 % było też przed nim | N | nic nie trzeba; przyczyna wahań nieustalona |
 | K2 | APE: cisza po FF / FR ok. 1 s, w niektórych plikach kilka sekund | Ś | średnia: zapamiętywać stan dekodera co ok. 0,5 s (pomaga przy cofaniu; w przód trzeba liczyć dalej); I-Cache / D-Cache też skrócą |
 | K3 | APE High (3000) i wyższe: prawdopodobnie się rwą (niesprawdzone, `Testy2/APE`) | Ś | High: może wystarczy cache. Extra High i Insane: raczej nie do naprawy, za wolny procesor |
 | K4 | TTA, WavPack i APE 96 kHz: mogą się rwać (niesprawdzone, `Testy2`) | Ś | prawdopodobnie cache |
@@ -87,7 +87,7 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 
 **Brakujące funkcje odtwarzacza (nie błędy):** granie z USB, tytuł i wykonawca na wyświetlaczu, listy odtwarzania, wznowienie po wyłączeniu radia (NVS).
 
-**Proponowana kolejność:** testy `Testy2` (K3–K6) i pomiar ALAC (K1) → I-Cache i D-Cache (K3, K4) → APE: szybsze cofanie i CRC (K2, K11) → reszta tylko, gdy będzie przeszkadzać.
+**Proponowana kolejność:** testy `Testy2` (K3–K6) → I-Cache i D-Cache (K3, K4) → APE: szybsze cofanie i CRC (K2, K11) → reszta tylko, gdy będzie przeszkadzać.
 
 ### Szczegóły
 - **M4A / MP4 w kawałkach (`moof`) i ucięte bez `moov`:** plik pomijany, log „M4A: no decoder or out of memory”. Miejsce: `device_audioFilesPlayer_m4aFile.cpp`, klasa `audioFilesPlayerM4aFile` (parser nie czyta `moof` ani `stz2`). Sprawdzone: `kawalki.m4a` na PC, `uciety.m4a` na PC i radiu.
