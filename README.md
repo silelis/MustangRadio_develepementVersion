@@ -74,3 +74,39 @@ STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku
 | FLAC         |      12 % |    11 % |         6 % |
 
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.
+
+## Odtwarzacz Bluetooth (ESP32)
+
+Stan na 2026-12-31: gotowy. Radio odbiera muzykę z telefonu i steruje nim klawiszami.
+
+### Sprzęt i oprogramowanie
+
+| Element              | Użyte w projekcie                                                      |
+|:---------------------|:-----------------------------------------------------------------------|
+| Mikrokontroler       | ESP32 (2 rdzenie Xtensa LX6, 160 MHz), płytka ESP32-DevKitC, 4 MB flash |
+| Stos Bluetooth       | Bluedroid z ESP-IDF 5.2.8, tylko Bluetooth Classic (bez BLE)           |
+| Profile              | A2DP Sink (dźwięk), AVRCP (sterowanie telefonem)                       |
+| Kodek                | SBC, stereo, 16 bitów                                                  |
+| Biblioteki           | ESP32-A2DP 1.8.8 (Apache 2.0), arduino-audio-tools 1.2.1 (GPLv3)       |
+| Wyjście dźwięku      | I2S, wspólna szyna z STM32 i Si4689, przetwornik PCM5102               |
+| Połączenie z STM32   | I2C: polecenia z menu, stan połączenia i odtwarzania                   |
+| Nazwa w telefonie    | SileliS Radio                                                          |
+
+### Funkcje
+
+| Funkcja                    | Klawisz      |
+|:---------------------------|:-------------|
+| Pauza / graj dalej         | BUT3 krótko  |
+| Następny utwór             | BUT4 krótko  |
+| Poprzedni utwór            | BUT2 krótko  |
+| Przewijanie w przód        | BUT4 długo   |
+| Przewijanie w tył          | BUT2 długo   |
+
+- Bluetooth działa tylko wtedy, gdy jest wybranym źródłem; poza tym radio jest niewidoczne dla telefonów.
+- Pamięta sparowane telefony (do 15). Połączenie zaczyna telefon, radio samo się nie łączy.
+- Dioda stanu: zielona, gdy telefon jest połączony; miga na czerwono i zielono, gdy nie jest.
+- Przy zmianie źródła i po utracie łącza z STM32 ESP32 zwalnia szynę I2S (piny w high-Z), żeby nie zakłócać innych źródeł.
+
+Ograniczenia: tylko kodek SBC (bez AAC, aptX i LDAC); nie pokazuje tytułu utworu. Po szybkim wznowieniu muzyki na telefonie pierwsze naciśnięcie BUT3 może nie zadziałać. Raz zdarzyło się, że znany telefon trzeba było sparować od nowa.
+
+Przez bibliotekę arduino-audio-tools cały program ESP32 jest na licencji GPLv3.
