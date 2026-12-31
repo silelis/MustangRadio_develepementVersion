@@ -187,6 +187,12 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 
 - **Objaw:** zgłoszenie użytkownika na BT; po jakimś czasie diody same zaświeciły dobrze. Powinno być: led1 niebieska, led2 zgaszona, led3 zielona (połączony) albo miga czerwony / zielony.
 - **Miejsce:** podejrzany sprzęt, płytka `01 Hardware - developement/03b ESP32 bluetooth & HMI/`: **na płytce użytkownika nie ma Q3 (BSS138), R42 ani R43; GPIO16 ESP32 jest połączony wprost z DIN diod** (użytkownik 2026-12-30). Program: `ESP/Leds/Leds_backlight.cpp` (`ledStripRefresh()`), `ESP/tasksFunctions/tasksFunctionsLeds.cpp` (`humanMahineDisplayLeds()`). STM32 takiego układu kolorów nie ustawia.
+- **BŁĄD ZŁAPANY 2026-12-31, ok. 18:36, po power off / on z wpiętym COM i resecie obu układów: diody zamarły i nie przyjmują nowych kolorów.**
+  - Widać: led1 zgaszona, ostatnia dioda paska żółta (bez niebieskiego), led3 zielona. Ok. 10 s wcześniej, w trakcie kalibracji silnika, kolory były dobre.
+  - ESP32 wysyła dobre ramki: RMT zgodne w 16 odczytach na 16; nóżka GPIO16 ustawiona na RMT i przełącza się w czasie nadawania (`lednoga.py`). Ponad 5 innych wzorów nic nie zmieniło na diodach; nie pomogło najmocniejsze wyjście, inne czasy ani 2,5 s ciszy (`ledbudz.py`).
+  - **Wniosek:** przerwa jest za ESP32: przewód / zworka GPIO16 → DIN, złącze albo zablokowana pierwsza dioda paska. Które z nich, nieustalone. Program STM32 i ESP32 wykluczony w tym zdarzeniu.
+  - Pierwsze naciśnięcie Power nie włączyło zasilania (diody ciemne, silnik stał), tylko zmieniło źródło; tak działa przycisk przy wpiętym COM.
+  - **Silnik:** przy wpiętym COM ESP32 pamięta kalibrację i nie robi jej po włączeniu. Użytkownik 2026-12-31: raczej nie obsługiwać, bo w aucie nie ma COM i oba układy startują od zera. Po resecie ESP32 kalibracja działa (zakres 5581).
 - **POMIARY KAMERĄ 2026-12-31 (Claude; program bez zmian, wartości zmieniane w RAM i rejestrach ESP32 przez J-Link):** błędu nie udało się wywołać.
 
   | Sprawdzone | Wynik |
