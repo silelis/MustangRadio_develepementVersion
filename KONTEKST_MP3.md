@@ -96,9 +96,12 @@ Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających forma
   - uszkodzony APE gra do końca; M4A 1 h (3600 kawałków po 1 s) rusza po ok. 4 s, po powrocie wraca w to samo miejsce, także po wyjściu z SD w trakcie otwierania;
   - kontrola po zmianie rozpoznawania `RIFF`: MP3, WAV, W64, WavPack grają.
 - Wyjęcie karty podczas grania i ocena słuchem nowych kodeków.
-- Decyzje użytkownika: cache w CubeMX (K3, K4), czy APE zostaje.
+- **NASTĘPNY KROK: I-Cache, potem D-Cache w CubeMX (użytkownik), plan 9.8.** Próba przez debugger 2026-12-31 udana: Extra High, TTA 96 kHz i APE 96 kHz grają bez braków; tabela „POMIAR” w KODEKI-1.
+- Decyzje użytkownika: czy APE zostaje (propozycja: zostaje, pomijać Insane).
+- Dograć `D:\MustangRadio_SD_do_dogrania_2026-12-31\Testy4` (HE-AAC v2, stratny WavPack) i sprawdzić na radiu.
 - Skrypty z testu na radiu: `koniec2.py` (koniec pliku), `losowo.py`, `startczas.py` (czas startu), `wznow2.py` i `nasd.py` (powrót na SD).
-- Skrypty: `cofanie.py` i `skok1.py` (braki po FF / FR), `pc/apeszum.py` (uszkodzone ramki APE). W `pc/fuzz.py` „kod 0x2” = program testowy nie otworzył pliku; 3 takie przypadki 2026-12-31, pliki znikały z dysku, przyczyna nieustalona (może antywirus), więc te pliki są niesprawdzone.
+- Skrypty: `cofanie.py` i `skok1.py` (braki po FF / FR), `pc/apeszum.py` (uszkodzone ramki APE). W `pc/fuzz.py` „kod 0x2” = program testowy nie otworzył pliku; 3 takie przypadki 2026-12-31, pliki znikały z dysku (prawdopodobnie Bitdefender, KODEKI-1), więc te pliki są niesprawdzone. `pc/b32.sh` = wersja 32-bitowa `host32.exe` (wskaźniki jak na STM32), potrzebna do HE-AAC v2.
+- Próbne włączenie cache do resetu: `cache_i.py`, potem `cache_d.py`.
 
 ##### Na koniec
 17. Raport: co zrobione, co się nie udało, diffy zmienionych plików. Czego nie da się szybko naprawić, opisuję w kontekstach i idę dalej.
@@ -409,6 +412,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 | | bez cache | I-Cache | I + D-Cache |
 |---|---|---|---|
+| Dekodowanie MP3 44,1 kHz (próba przez debugger 2026-12-31) | 19–20 % | – | 6 % |
 | Dekodowanie MP3 48 kHz stereo, najwyżej | 27 % | – | – |
 | Najdłuższa ramka | 8,5 ms | – | – |
 
