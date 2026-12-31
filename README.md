@@ -4,9 +4,6 @@ open-source software:
 https://github.com/bakhshipoor/STM32H7-W25Q128-External-Loader/blob/main/LICENSE
 
 
-non-commertial software:
-https://github.com/bluekitchen/btstack/blob/master/LICENSE
-
 
 ## Odtwarzacz plików audio (STM32)
 
@@ -103,7 +100,7 @@ Stan na 2026-12-31: gotowy. Radio odbiera muzykę z telefonu i steruje nim klawi
 | Przewijanie w tył          | BUT2 długo   |
 
 - Bluetooth działa tylko wtedy, gdy jest wybranym źródłem; poza tym radio jest niewidoczne dla telefonów.
-- Pamięta sparowane telefony (do 15). Połączenie zaczyna telefon, radio samo się nie łączy.
+- Pamięta 15 sparowanych telefonów; szesnasty zastępuje ten, który sparowano najdawniej. Połączenie zaczyna telefon, radio samo się nie łączy.
 - Dioda stanu: zielona, gdy telefon jest połączony; miga na czerwono i zielono, gdy nie jest.
 - Przy zmianie źródła i po utracie łącza z STM32 ESP32 zwalnia szynę I2S (piny w high-Z), żeby nie zakłócać innych źródeł.
 

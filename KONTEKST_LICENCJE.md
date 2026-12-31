@@ -58,7 +58,7 @@ Dotyczy własnego kodu STM32. Zamiast własnego tekstu można wziąć gotową, s
 ## 5. Rzeczy w repo, które trzeba sprawdzić
 - **Obrazy firmware Si468x** (`02_Firmware/04_si468x`, producent: Skyworks / Silicon Labs) są w publicznym repo. Nie znam zgody na ich rozpowszechnianie; sprawdzić warunki producenta, do tego czasu nie wkładać do nowego repo publicznego. Dotyczy też wgrywania ich do QSPI w sprzedawanym radiu.
 - **Noty katalogowe i inne PDF** (w repo jest 227 plików PDF): prawa mają producenci. W repo publicznym lepiej dać linki.
-- **BTstack:** `btstack-master.zip` i `btstack.pdf` leżą w `02_Firmware/01_ESP32`, a README linkuje jego licencję (tylko niekomercyjna). Firmware go nie używa (stos to Bluedroid). Do decyzji: usunąć archiwum i link.
+- **BTstack** (licencja tylko niekomercyjna): nieużywany, usunięty 2026-12-31 z repo i README; zostaje w historii gita, więc repo publiczne ma mieć nową historię.
 - **External Loader W25Q128** (Hossein Bakhshipoor): MIT, zachować jego plik licencji.
 - **`02_Firmware/02_STM32/testowe/old`:** zawiera Helix (RPSL), nie kopiować do repo publicznego.
 - **Symbole, obrysy i modele 3D KiCad** pobrane z zewnątrz: pochodzenie i licencje niesprawdzone.
