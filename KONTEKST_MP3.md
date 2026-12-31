@@ -87,7 +87,11 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 8. **Raport** dla użytkownika z tabelą i listą błędów niepoprawionych.
 9. **LED-y z kamerą**, dopiero gdy użytkownik powie, że kamera stoi: procedura w PWR-1 (`KONTEKST_ZNANE_BUGI.md`). Kalibracja i szukanie przyczyny samodzielnie, zmiana kodu po zgodzie na diff. Przycisk Power naciska użytkownik; potrzebna jego decyzja o resecie układów przy power off.
 10. **Cache I / D na samym końcu, krok po kroku razem z użytkownikiem.** Do tego czasu firmware bez cache. Potem zmierzyć ponownie MOD, SID i gry, K18 (Arkanoid) i K19 (cisza po skoku).
-11. Nie sprawdzone dla pamięci retro: power off i utrata łącza w trakcie grania (ta sama droga, `DestroyInit`).
+11. **Brak keep-alive i power off w trakcie grania – DO ZROBIENIA (użytkownik 2026-12-31).** Obsługa jest wspólna (`esp32Link`, menu, `audioFilesPlayer`), dekodery nic o łączu nie wiedzą. Wystarczy po jednym pliku: MP3, MOD, SID, gra. Z kodu wynika (na radiu przy graniu z SD niesprawdzone):
+   - **Brak odpowiedzi ok. 5 s → łącze DOWN:** plik gra dalej, RAM utworu zostaje; klawisze i diody z ESP32 nie działają. Gdy karta zostanie w tym czasie wyjęta i włożona, granie czeka na powrót łącza (`i2sOn()`). Test: zatrzymać ESP32 na 10–15 s, sprawdzić dźwięk, braki i log.
+   - **Łącze wraca → `ReturnInit`:** diody i klawisze odtworzone, BT OFF wysłane, ten sam utwór bez przerwy, drugi `audioFilesPlayer` nie powstaje, wolna pamięć bez zmian.
+   - **DOWN 30 s:** Debug tylko loguje i gra dalej; Release robi `radioPowerOff()` → `DestroyInit` → zwolnienie RAM utworu. Sprawdzić w Release (użytkownik przy radiu) oraz zwykły power off w trakcie grania: utwór zajmuje potem 0 KB, piny I2S w high-Z.
+   - Zatrzymanie STM32 na ponad 5 s: osobny test, punkt 5 w „Do rozwiązania później” (`ReturnInit` po powrocie keep-alive).
 12. Na końcu pracy wyłączyć radio (najpierw LED-y). Audyt dwoma agentami dopiero, gdy użytkownik uzna kodeki za skończone.
 
 **Pliki gier, które się nie otwierają (ograniczenia, nie szukać błędu):** `02 demo bgm.vgm/.vgz` (656 KB po rozpakowaniu, razem ok. 860 KB) i `02 opening theme.vgz` (1 MB) – brak RAM; `legend of zelda 2 (fds).nsf` – program pod adresem `$6000`; `alfred's adventure.gbs` – program poniżej `$0400`; tych dwóch adresów biblioteka nie przyjmuje.
