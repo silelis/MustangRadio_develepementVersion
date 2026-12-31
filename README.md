@@ -47,6 +47,7 @@ Stan na 2026-12-31, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.wma` | WMA Standard (v1, v2) | FFmpeg | LGPL 2.1 |
 | `.mod` `.xm` `.s3m` `.it` | moduły muzyczne (Amiga, PC) | libxmp-lite 4.6.2 | MIT |
 | `.sid` | muzyka z Commodore 64 (PSID, RSID; do 3 układów SID) | cRSID 1.0 (Hermit), przyspieszony | WTF (dowolne użycie) |
+| `.nsf` `.spc` `.gbs` `.vgm` `.vgz` | muzyka z gier: NES, SNES, Game Boy, Sega (**w trakcie testów na radiu**) | Game Music Emu 0.6.4, puff 2.3 (VGZ) | LGPL 2.1; emu2413: MIT; puff: zlib |
 
 Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Moduły muzyczne rozpakowują się do pamięci RAM: grają te, które zajmują do ok. 700 KB (zwykle pliki do 150–300 KB), większe są pomijane. SID: gra domyślny utwór z pliku przez 3 minuty (plik nie ma zapisanego końca), najcięższe pliki RSID się rwą; pliki w BASIC-u i `MUS` nie są obsługiwane.
 

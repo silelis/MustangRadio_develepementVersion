@@ -12,33 +12,25 @@
  *
  * KONIEC UTWORU: programy grają bez końca, a czas nie jest zapisany w pliku,
  * dlatego po PLAY_SECONDS rusza następny plik.
- *
- * PRZEWIJANIE: co SNAPSHOT_SAMPLES dekoder zapisuje stan C64. Skok to powrót do
- * najbliższego wcześniejszego zapisu i dogranie reszty bez dźwięku.
  */
 
 #include <SileliS_code/device_audioFilesPlayer_codecs/sid/device_audioFilesPlayer_sid.h>
 
 #ifdef AUDIO_CODEC_SID
 
-#pragma GCC optimize ("O2")	//także w Debug (-O0)
-
 #include <SileliS_code/device_audioFilesPlayer_codecs/common/device_audioFilesPlayer_decoderMemory.h>
 #include <string.h>
 
-audioFilesPlayerDecoderSid::audioFilesPlayerDecoderSid(void) :
-		pSnapshots { }, nextSample(0) {
+audioFilesPlayerDecoderSid::audioFilesPlayerDecoderSid(void) {
 	if (!file.isOpen() || !openFile()) {
 		return;
 	}
-	sampleRate = SID_SAMPLE_RATE;
-	channels = 1;
-	totalSamples = (uint64_t) PLAY_SECONDS * SID_SAMPLE_RATE;
-	setPcmSize();
-}
-
-audioFilesPlayerDecoderSid::~audioFilesPlayerDecoderSid(void) {
-	decoderMemoryFreeAll();	//pamięć C64 i wszystkie zapisy stanu
+	void *pMemory;
+	size_t size;
+	for (size_t i = 0; sidLibraryGetState(i, &pMemory, &size); i++) {
+		(void) addState(pMemory, size);	//4 kawałki, zawsze się mieszczą
+	}
+	(void) startPlaying(SID_SAMPLE_RATE, 1, (uint64_t) PLAY_SECONDS * SID_SAMPLE_RATE);
 }
 
 /********************************************************************
@@ -86,47 +78,6 @@ bool audioFilesPlayerDecoderSid::openFile(void) {
 	isOk = isOk && (address + dataSize - (isAddressInData ? ADDRESS_SIZE : 0) <= C64_MEMORY) && sidLibraryOpen(pFile, SID_HEADER_SIZE + (size_t) dataSize);
 	decoderMemoryFree(pFile);
 	return isOk;
-}
-
-bool audioFilesPlayerDecoderSid::seekTo(uint64_t sample) {
-	if (sample == nextSample) {
-		return true;
-	}
-	size_t i = (size_t) (sample / SNAPSHOT_SAMPLES);
-	while ((i > 0) && ((i >= SNAPSHOT_COUNT) || (pSnapshots[i] == nullptr))) {
-		i--;
-	}
-	const uint64_t snapshotSample = (uint64_t) i * SNAPSHOT_SAMPLES;
-	if ((sample < nextSample) || (snapshotSample > nextSample)) {	//inaczej bliżej jest stąd, gdzie gra
-		if (pSnapshots[i] == nullptr) {
-			return nextSample == 0;	//i = 0: na pierwszy zapis zabrakło pamięci
-		}
-		sidLibraryRestore(pSnapshots[i]);
-		nextSample = snapshotSample;
-	}
-	int16_t unused[64];
-	while (nextSample < sample) {
-		const uint64_t left = sample - nextSample;
-		(void) decodePart(unused, (left < 64) ? (size_t) left : 64);
-	}
-	return true;
-}
-
-size_t audioFilesPlayerDecoderSid::decodePart(int16_t *pPcm, size_t maxSamples) {
-	size_t done = 0;
-	while (done < maxSamples) {
-		const size_t place = (size_t) (nextSample % SNAPSHOT_SAMPLES);
-		const size_t i = (size_t) (nextSample / SNAPSHOT_SAMPLES);
-		if ((place == 0) && (i < SNAPSHOT_COUNT) && (pSnapshots[i] == nullptr)) {
-			pSnapshots[i] = sidLibrarySave();	//brak pamięci: przewijanie zacznie od wcześniejszego zapisu
-		}
-		const size_t untilSnapshot = SNAPSHOT_SAMPLES - place;
-		const size_t count = ((maxSamples - done) < untilSnapshot) ? (maxSamples - done) : untilSnapshot;
-		sidLibraryGenerate(&pPcm[done], count);
-		done += count;
-		nextSample += count;
-	}
-	return done;
 }
 
 #endif /* AUDIO_CODEC_SID */

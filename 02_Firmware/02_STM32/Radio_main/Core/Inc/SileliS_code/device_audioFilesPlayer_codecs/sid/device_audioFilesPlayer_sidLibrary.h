@@ -19,12 +19,10 @@ extern "C" {
 #define SID_SAMPLE_RATE 44100										//[Hz]; filtry biblioteki są policzone dla tej częstotliwości
 #define SID_HEADER_SIZE 0x7C										//[B] nagłówek PSID / RSID w wersji 2 i nowszych
 
-typedef struct sidSnapshot sidSnapshot_t;							//stan całego C64 w jednej chwili
-
 bool sidLibraryOpen(uint8_t *pFile, size_t size);					//pFile: nagłówek SID_HEADER_SIZE i program; po powrocie niepotrzebny
 void sidLibraryGenerate(int16_t *pPcm, size_t samples);				//mono
-sidSnapshot_t *sidLibrarySave(void);								//NULL = brak pamięci
-void sidLibraryRestore(const sidSnapshot_t *pSnapshot);
+void sidLibrarySync(void);											//dolicza obliczenia odłożone przez bibliotekę; przed zapisem i odtworzeniem stanu
+bool sidLibraryGetState(size_t number, void **ppMemory, size_t *pSize);	//kolejne kawałki stanu C64; false = nie ma więcej
 #ifdef __cplusplus
 }
 #endif

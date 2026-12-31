@@ -73,6 +73,8 @@
 | libtta 1.2 (STM32, `Middlewares/Third_Party/libtta`) | BSD 3-Clause (True Audio Software 2004) | OK; tekst licencji jest w nagłówku każdego pliku; kopia z Rockboxa, bez jego plików GPL; zmienione i oznaczone: `ttadec.c`, `ttalib.h`, `filter.h`. NIE brać nowszej libtta (LGPL) ani libttaR (GPL 3) |
 | libxmp-lite 4.6.2 (STM32, `Middlewares/Third_Party/libxmp-lite`) | MIT (Claudio Matsuoka, Hipolito Carraro Jr) | OK; pliki bez zmian, tylko potrzebne; `xmp.h` skopiowany do katalogu biblioteki i do `loaders/`. Tekst licencji: `README` i nagłówki plików. Pełny libxmp nie jest potrzebny |
 | cRSID 1.0 (STM32, `Middlewares/Third_Party/crsid`; kopia z projektu Rockbox) | WTF (Hermit – Mihaly Horvath): wolno wszystko, autor prosi o podanie nazwiska | OK; pliki `C64/{CPU,CIA,SID,C64}.c`, `libcRSIDc64.h`, `libcRSID.c` zmienione przez nas (przyspieszenie, pamięć na czas grania), opis zmian na początku plików. Tekst licencji: `README.txt` |
+| Game Music Emu 0.6.4 (STM32, `Middlewares/Third_Party/game-music-emu`) | LGPL 2.1 lub nowsza (Shay Green i inni); `gme/ext/emu2413` – MIT (Mitsutaka Okazaki) | LGPL jak przy innych bibliotekach LGPL w tej tabeli; **bez emulatora YM2612 z MAME (GPL)**, jest `Ym2612_GENS`. Część plików zmieniona przez nas, opis na początku plików. Teksty: `license.txt`, `gme/ext/LICENSE` |
+| puff 2.3 (STM32, `Middlewares/Third_Party/puff`; z zlib 1.3.1) | zlib (Mark Adler) | OK, bez zmian; tekst licencji w `puff.h` |
 | libspeex (STM32, `Middlewares/Third_Party/speex`, https://github.com/xiph/speex, commit `09b569d1`) | BSD 3-Clause (Xiph.Org) | OK; `COPYING` w katalogu; pliki biblioteki niezmienione, nasz jest tylko `include/speex/speex_config_types.h` |
 | Monkey's Audio (STM32, `Middlewares/Third_Party/monkeysaudio`) | BSD 3-Clause (Matthew T. Ashland) | OK; `License.txt` w katalogu; `apeDecoder.c/.h` to nasz dekoder w C napisany na podstawie SDK 13.74, oznaczony na początku plików; tekst licencji dołączyć do programu. NIE brać dekoderów APE z Rockboxa ani `ffmpeg` (GPL / LGPL) |
 | **FFmpeg, dekoder WMA (STM32, `Middlewares/Third_Party/ffmpeg_wma`)** | **LGPL 2.1 lub nowsza** | n7.1; `COPYING.LGPLv2.1` w katalogu. Bez zmian: `wma_common.h`, `wma_freqs.c/.h`, `wmadata.h`; zmienione i oznaczone z datą: `wma.c`, `wma.h`, `wmadec.c`, `wma_common.c`, `aactab.c`; nasze, na tej samej licencji: `ffmpeg_compat.*`, `wmaDecoder.*`. **Dopóki katalog jest w programie, obowiązują warunki z pkt 5 dla CAŁEGO programu STM32** (wszystkie `.o`, źródła dekodera). Wersja bez nich: usunąć katalog |
@@ -90,7 +92,7 @@
 - Plik `LICENSE` w repo jest pusty → formalnie nikt nie ma praw do kodu. Licencję własnego kodu wybrać przed utworzeniem repo publicznego.
 
 ### 4b. Kodeki STM32 – co zrobić, żeby zachować zgodność z licencjami (2026-12-30)
-Kodeki poza WMA (LGPL, warunki w pkt 5) pozwalają zamknąć nasz kod w `.o` (także Ed25519) i sprzedawać radio. Nie trzeba pokazywać naszych źródeł. Trzeba natomiast:
+Kodeki poza WMA i muzyką z gier (LGPL, warunki w pkt 5; dla Game Music Emu takie same: źródła biblioteki z naszymi zmianami i wszystkie `.o`) pozwalają zamknąć nasz kod w `.o` (także Ed25519) i sprzedawać radio. Nie trzeba pokazywać naszych źródeł. Trzeba natomiast:
 
 **W repo (źródła):**
 1. Nie usuwać plików licencji (`LICENSE`, `COPYING`, `NOTICE`, `License.txt`, `AUTHORS`) ani nagłówków w plikach bibliotek.
@@ -106,6 +108,8 @@ Kodeki poza WMA (LGPL, warunki w pkt 5) pozwalają zamknąć nasz kod w `.o` (ta
 | `libtta` | TTA | autorzy i tekst BSD z nagłówka `ttadec.c` (osobnego pliku nie ma) |
 | `libxmp-lite` | MOD, XM, S3M, IT | autorzy i tekst MIT z `README` |
 | `crsid` | SID | autor (Hermit – Mihaly Horvath) i `README.txt` |
+| `game-music-emu` | NSF, SPC, GBS, VGM, VGZ | tekst LGPL 2.1 (`license.txt`), informacja o użyciu, źródła i wszystkie `.o` – pkt 5; emu2413: `gme/ext/LICENSE` (MIT) |
+| `puff` | VGZ | autor (Mark Adler) i licencja z `puff.h` |
 | `monkeysaudio` | APE | autor i tekst BSD z `License.txt` |
 | `alac` | ALAC | tekst Apache 2.0 (`LICENSE`) |
 | `sonivox` | MIDI | tekst Apache 2.0 i `NOTICE` |

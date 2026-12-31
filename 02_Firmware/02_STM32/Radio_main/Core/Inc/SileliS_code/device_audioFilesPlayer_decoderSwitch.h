@@ -76,6 +76,9 @@
 #if __has_include("../../../Middlewares/Third_Party/crsid/libcRSID.h")
 #define AUDIO_CODEC_SID
 #endif
+#if __has_include("../../../Middlewares/Third_Party/game-music-emu/gme/Music_Emu.h") && __has_include("../../../Middlewares/Third_Party/puff/puff.c")
+#define AUDIO_CODEC_GME
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -135,6 +138,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_SID
 			"sid",
+#endif
+#ifdef AUDIO_CODEC_GME
+			"nsf", "spc", "gbs", "vgm", "vgz",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka

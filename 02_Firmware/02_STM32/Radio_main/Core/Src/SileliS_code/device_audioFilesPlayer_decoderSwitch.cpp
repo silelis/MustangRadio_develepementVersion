@@ -25,6 +25,7 @@
 #include <SileliS_code/device_audioFilesPlayer_codecs/wma/device_audioFilesPlayer_wma.h>
 #include <SileliS_code/device_audioFilesPlayer_codecs/mod/device_audioFilesPlayer_mod.h>
 #include <SileliS_code/device_audioFilesPlayer_codecs/sid/device_audioFilesPlayer_sid.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/gme/device_audioFilesPlayer_gme.h>
 #include <assert.h>
 #include <string.h>	//memcmp
 #include <new>		//std::nothrow
@@ -92,6 +93,11 @@ audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::dete
 	}
 	if ((size >= 4) && ((memcmp(pData, "PSID", 4) == 0) || (memcmp(pData, "RSID", 4) == 0))) {
 		return AUDIO_FORMAT_SID;
+	}
+	if (((size >= 5) && (memcmp(pData, "NESM\x1A", 5) == 0)) || ((size >= 27) && (memcmp(pData, "SNES-SPC700 Sound File Data", 27) == 0))
+			|| ((size >= 4) && ((memcmp(pData, "GBS\x01", 4) == 0) || (memcmp(pData, "Vgm ", 4) == 0)))
+			|| ((size >= 3) && (memcmp(pData, "\x1F\x8B\x08", 3) == 0))) {	//gzip = VGZ
+		return AUDIO_FORMAT_GME;
 	}
 	if (((size >= 17) && (memcmp(pData, "Extended Module: ", 17) == 0)) || ((size >= 4) && (memcmp(pData, "IMPM", 4) == 0))
 			|| ((size >= 48) && (memcmp(&pData[44], "SCRM", 4) == 0))) {	//XM, IT, S3M
@@ -214,6 +220,11 @@ audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audi
 		pDecoder = new (std::nothrow) audioFilesPlayerDecoderSid();
 #endif
 		break;
+	case AUDIO_FORMAT_GME:
+#ifdef AUDIO_CODEC_GME
+		pDecoder = new (std::nothrow) audioFilesPlayerDecoderGme();
+#endif
+		break;
 	case AUDIO_FORMAT_UNKNOWN:
 		break;	//nieznany plik - log w playFile(), plik pominięty
 	case AUDIO_FORMAT_COUNT:
@@ -262,7 +273,8 @@ const audioFilesPlayerDecoderSwitch::formatInfo_t &audioFilesPlayerDecoderSwitch
 			{ AUDIO_FORMAT_APE,	"APE",	true,	true,	true },
 			{ AUDIO_FORMAT_WMA,	"WMA",	true,	true,	true },
 			{ AUDIO_FORMAT_MOD,	"MOD",	true,	true,	true },
-			{ AUDIO_FORMAT_SID,	"SID",	true,	true,	true }
+			{ AUDIO_FORMAT_SID,	"SID",	true,	true,	true },
+			{ AUDIO_FORMAT_GME,	"GME",	true,	true,	true }
 	};
 	static_assert((sizeof(formats) / sizeof(formats[0])) == AUDIO_FORMAT_COUNT, "getFormatInfo(): brak wiersza dla formatu z audioFormat_t");
 	static_assert([] {	//wykonuje się podczas kompilacji, w programie tego nie ma
