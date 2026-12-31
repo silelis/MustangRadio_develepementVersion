@@ -333,6 +333,17 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Przed dodaniem każdej biblioteki: przeczytać licencję w źródle i dopisać ją w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4.
 
 **Formaty z gier (SID, SPC, NSF, GBS, HES, SGC, KSS, AY, VGM, MOD, SAP) – na sam koniec.** Dekoder wymaga CAŁEGO pliku w RAM. Szacunek z tablic w źródłach (nie zmierzony): SID ~260 KB, SPC ~130–200 KB, pozostałe zwykle mniej. Krucho przy dużych MOD (> 1 MB) i VGM (do kilku MB); VGZ po rozpakowaniu jest większy niż plik.
+
+**Szacunki flash i RAM dla muzyki retro (2026-12-31; ocena Claude, NIE pomiar – przed decyzją skompilować bibliotekę i zmierzyć):**
+
+| Format | Flash | Skąd dźwięk | RAM |
+|---|---|---|---|
+| MOD, XM, S3M, IT (libxmp) | ok. 50–150 KB, prawie sam kod | próbki w pliku | cały plik + stan dekodera |
+| SID (cRSID) | ok. 20–50 KB | emulacja układu | ok. 260 KB |
+| Gry: NSF, SPC, VGM i inne | ok. 100–300 KB za cały zestaw | emulacja układów | SPC ok. 130–200 KB, reszta zwykle mniej; do tego cały plik |
+
+- **Flash wystarczy:** razem najwyżej ok. 0,5 MB; wolne (zmierzone 2026-12-31) 811 KB w Debug, 915 KB w Release. Dużych stałych danych, jak brzmienia MIDI (414 KB), raczej nie będzie, więc QSPI nie jest tu potrzebne.
+- **Granicą jest RAM:** w testach 2026-12-31 sterta zajęta najwyżej 418 KB, wolne 389 KB. Pamięć zwolniona przez poprzedni kodek wraca do użycia, ale nie zawsze w jednym kawałku. Za duży plik trzeba pomijać z logiem (`bookworm.it`, 2,3 MB). QSPI nie pomoże: pliki są na karcie.
 - **Plik nie mieści się w RAM → nie jest odtwarzany** (log i następny plik). Bez stałego limitu rozmiaru, bo ilość wolnego RAM będzie się zmieniać z nowymi funkcjami.
 - Metoda `audioFilesPlayer::allocateWholeFile(fileSize)`: (1) próba przydziału bloku na plik (`new (std::nothrow)`), (2) próba przydziału zapasu dla radia `RAM_RESERVE_FOR_RADIO` (`hwConfigFile.h`, na start 64 KB), (3) zapas zwolnić, zwrócić blok pliku. Nieudany krok 1 albo 2 → zwolnić wszystko, `nullptr`. Samo pytanie „ile wolne” nie wystarcza: pamięć może być pocięta, a inny task może ją zabrać między sprawdzeniem a przydziałem. Pamięć dekodera przydzielić wcześniej.
 - Zwolnienie: koniec utworu i `DestroyInit`. Stosy tasków są na osobnej stercie FreeRTOS (128 KB) – duży plik im nie zagraża.
