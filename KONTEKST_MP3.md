@@ -80,8 +80,8 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 1. **SD-2** – poprawka `SD_abortTransfer()` po zgodzie użytkownika na diff, potem `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` (gry, MOD i SID) i `wyjecie.py gpfr`. Bez poprawki ten test zatrzymuje granie do resetu; `taski.py` pokazuje wtedy `mediaDetect` w `SD_FindSCR`.
 2. NSF z dodatkowymi układami (VRC6, VRC7, Namco, MMC5, FME7): brak plików testowych, sprawdzony tylko FDS.
 3. Wykonane 2026-12-31, nie powtarzać: obciążenie, klawisze, koniec, wznowienie, źródła, wyjęcie karty w graniu, pauzie, FF i FR, wycieki, uszkodzone i za duże pliki, kompilacja bez bibliotek; wyniki w tabeli E (9.12).
-6. **Stare formaty:** jeden przebieg `obciaz.py` (ok. 2 min). Numery katalogów są w skrypcie na sztywno; najpierw sprawdzić je przez `gdzie.py 0 60`.
-7. **`Testy4`** (już na karcie, katalogi 56 i 57): HE-AAC v2 i stratny WavPack (K6).
+6. Wykonane 2026-12-31, nie powtarzać: stare formaty po dodaniu retro (`obciaz.py 0 8`, `obciaz.py 8 15`): 15 plików, braków 0, obciążenie jak wcześniej albo o 1–5 punktów większe (APE 56 %, Opus 44 %, TTA 42 %, MIDI 41 %, MP3 25 %).
+7. Wykonane 2026-12-31: `Testy4` na radiu bez braków (HE-AAC v2 14–18 %, stratny WavPack 38–44 %).
 8. **Raport** dla użytkownika z tabelą i listą błędów niepoprawionych.
 9. **LED-y z kamerą**, dopiero gdy użytkownik powie, że kamera stoi: procedura w PWR-1 (`KONTEKST_ZNANE_BUGI.md`). Kalibracja i szukanie przyczyny samodzielnie, zmiana kodu po zgodzie na diff. Przycisk Power naciska użytkownik; potrzebna jego decyzja o resecie układów przy power off.
 10. **Cache I / D na samym końcu, krok po kroku razem z użytkownikiem.** Do tego czasu firmware bez cache. Potem zmierzyć ponownie MOD, SID i gry, K18 (Arkanoid) i K19 (cisza po skoku).
@@ -105,7 +105,7 @@ Grają: MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M
 
 ##### DO CZEGO POTRZEBNY JEST UŻYTKOWNIK (przypomnieć na początku sesji)
 1. **Cache NA KONIEC prac (użytkownik 2026-12-31): najpierw pozostałe punkty tej listy.** **Decyduje użytkownik i włącza go razem z Claude, KROK PO KROKU, żeby się tego nauczyć (użytkownik 2026-12-31).** Claude sam go nie wprowadza (ani w kodzie, ani w CubeMX); wolno tylko mierzyć obciążenie na próbę przez debugger (`cache_i.py`, `cache_d.py`, do resetu). Przy każdym kroku wyjaśnić, co i po co. Kolejność: **I-Cache w CubeMX** (Cortex_M7 → CPU ICache), wygenerować kod, na razie BEZ D-Cache. Potem Claude: `git diff`, kompilacja, wgranie, testy, commit; następnie tak samo D-Cache. Plan: 9.8.
-2. **Karta:** `Testy4`, `Testy5` i katalog „Święta” są już na karcie; wyjmować jej nie trzeba. `Testy4` sprawdzi Claude (K6).
+2. **Karta:** `Testy4`, `Testy5` i katalog „Święta” są już na karcie; wyjmować jej nie trzeba. `Testy4` sprawdzone.
 3. **Prawdziwe wyjęcie karty** w graniu, pauzie i przewijaniu (9.9), najważniejsze: MIDI, WMA, M4A, APE. Udawane debuggerem 2026-12-31 działa na wszystkich formatach. Także: wyjęcie w trakcie skanu, inna karta, karta bez muzyki (led3 czerwony / zielony na zmianę).
 4. **Słuch:** po jednym prawdziwym utworze z nowych kodeków; 10 min słuchania: trzaski w utworze, przy zmianie pliku, pauzie i przewijaniu; czy skok 3 s jest wygodny.
 5. **Telefon na BT** (ESP32 z poprawką z 2026-12-30): led3, BUT2 / BUT4, korektor nie steruje telefonem, SD ↔ BT 3 razy, kilkanaście minut grania bez rozłączenia. Power off w środku utworu, reszta stanów led3.
