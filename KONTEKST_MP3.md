@@ -62,7 +62,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 Grają: MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A / MP4 (AAC i ALAC, także w kawałkach), MIDI (`.mid`, `.rmi`), WavPack, Musepack, TTA, APE, WMA v1 i v2. Wyniki: tabela E w 9.12. Błędy i ograniczenia: KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` (K1–K15). Gałąź `praca_nad_usb`.
 
 ##### DO CZEGO POTRZEBNY JEST UŻYTKOWNIK (przypomnieć na początku sesji)
-1. **Cache: decyduje użytkownik i włącza go razem z Claude, KROK PO KROKU, żeby się tego nauczyć (użytkownik 2026-12-31).** Claude sam go nie wprowadza (ani w kodzie, ani w CubeMX); wolno tylko mierzyć obciążenie na próbę przez debugger (`cache_i.py`, `cache_d.py`, do resetu). Przy każdym kroku wyjaśnić, co i po co. Kolejność: **I-Cache w CubeMX** (Cortex_M7 → CPU ICache), wygenerować kod, na razie BEZ D-Cache. Potem Claude: `git diff`, kompilacja, wgranie, testy, commit; następnie tak samo D-Cache. Plan: 9.8.
+1. **Cache NA KONIEC prac (użytkownik 2026-12-31): najpierw pozostałe punkty tej listy.** **Decyduje użytkownik i włącza go razem z Claude, KROK PO KROKU, żeby się tego nauczyć (użytkownik 2026-12-31).** Claude sam go nie wprowadza (ani w kodzie, ani w CubeMX); wolno tylko mierzyć obciążenie na próbę przez debugger (`cache_i.py`, `cache_d.py`, do resetu). Przy każdym kroku wyjaśnić, co i po co. Kolejność: **I-Cache w CubeMX** (Cortex_M7 → CPU ICache), wygenerować kod, na razie BEZ D-Cache. Potem Claude: `git diff`, kompilacja, wgranie, testy, commit; następnie tak samo D-Cache. Plan: 9.8.
 2. **Karta do PC:** dograć `D:\MustangRadio_SD_do_dogrania_2026-12-31\Testy4` (HE-AAC v2, stratny WavPack); Claude sprawdzi na radiu (K6). Przy okazji katalog „Święta” z plikiem `.mp3` (polskie znaki w nazwie katalogu).
 3. **Prawdziwe wyjęcie karty** w graniu, pauzie i przewijaniu (9.9), najważniejsze: MIDI, WMA, M4A, APE. Udawane debuggerem 2026-12-31 działa na wszystkich formatach. Także: wyjęcie w trakcie skanu, inna karta, karta bez muzyki (led3 czerwony / zielony na zmianę).
 4. **Słuch:** po jednym prawdziwym utworze z nowych kodeków; 10 min słuchania: trzaski w utworze, przy zmianie pliku, pauzie i przewijaniu; czy skok 3 s jest wygodny.
@@ -268,7 +268,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
-- **I-Cache / D-Cache:** wyłączone; włączamy oba, po kolei, zaraz po testach ręcznych → 9.8.
+- **I-Cache / D-Cache:** wyłączone; włączamy oba, po kolei, na koniec prac (użytkownik 2026-12-31) → 9.8.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `ENABLE_SCRATCH_BUFFER` (sekcja `enableScratchBuffer`) – IDMA SDMMC wymaga wyrównanych adresów, bufory FatFs nie muszą być wyrównane. USB ma to już w `usbh_diskio.c` (`scratch`).

@@ -51,4 +51,26 @@ Stan na 2026-12-31, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 
 Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane.
 
+### Obciążenie procesora
+
+STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31. We wszystkich próbach bez przerw w dźwięku. Obecny firmware działa bez pamięci cache; kolumny z cache to próba, włączenie jest planowane.
+
+| Format | Bez cache | I-Cache | I + D-Cache |
+|---|---|---|---|
+| APE | 52 % | 37 % | 20 % |
+| ALAC | 41 % | 17 % | 12 % |
+| Opus | 41 % | 27 % | 12 % |
+| TTA | 41 % | 32 % | 15 % |
+| MIDI | 39 % | 20 % | 10 % |
+| HE-AAC | 31 % | 21 % | 9 % |
+| WMA v2 | 24 % | 16 % | 10 % |
+| WavPack | 23 % | 15 % | 9 % |
+| MP3 | 20 % | 15 % | 6 % |
+| OGG Vorbis | 20 % | 15 % | 6 % |
+| M4A (AAC) | 17 % | 12 % | 6 % |
+| Speex | 17 % | 13 % | 6 % |
+| Musepack SV7 | 16 % | 13 % | 6 % |
+| AAC | 15 % | 11 % | 5 % |
+| FLAC | 12 % | 11 % | 6 % |
+
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.
