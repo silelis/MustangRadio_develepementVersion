@@ -35,12 +35,15 @@ private:
 	static int readAt(void *pHandle, void *pBuffer, int offset, int size);
 	static int getFileSize(void *pHandle);
 	bool openFile(void);
+	bool findMidi(void);
 	void start(void);
 
 	audioFilesPlayerDecoderFile file;
 	uint8_t cache[CACHE_SIZE];
 	uint64_t cachePosition;
 	size_t cacheFill;
+	uint64_t midiStart;												//w pliku; za nagłówkiem RIFF (RMID), jeśli jest
+	uint64_t midiSize;												//[B]
 	void *pSynth;													//EAS_DATA_HANDLE
 	void *pStream;													//EAS_HANDLE
 	uint32_t sampleRate;											//[Hz]

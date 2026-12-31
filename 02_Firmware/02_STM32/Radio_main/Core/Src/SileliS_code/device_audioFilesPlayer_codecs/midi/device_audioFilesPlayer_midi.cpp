@@ -28,7 +28,7 @@ extern "C" {
 }
 
 audioFilesPlayerDecoderMidi::audioFilesPlayerDecoderMidi(void) :
-		cache { }, cachePosition(0), cacheFill(0), pSynth(nullptr), pStream(nullptr), sampleRate(0), blockSamples(0), pcmSamples(MIN_PCM_SAMPLES), totalSamples(0), playedSamples(0),
+		cache { }, cachePosition(0), cacheFill(0), midiStart(0), midiSize(0), pSynth(nullptr), pStream(nullptr), sampleRate(0), blockSamples(0), pcmSamples(MIN_PCM_SAMPLES), totalSamples(0), playedSamples(0),
 		startSamples(0), acknowledgedBytes(0), isStarted(false) {
 	if (file.isOpen() && !openFile()) {
 		totalSamples = 0;
@@ -46,7 +46,7 @@ audioFilesPlayerDecoderMidi::~audioFilesPlayerDecoderMidi(void) {
 
 int audioFilesPlayerDecoderMidi::getFileSize(void *pHandle) {
 	const audioFilesPlayerDecoderMidi *pThis = (const audioFilesPlayerDecoderMidi*) pHandle;
-	return (int) (pThis->file.getSize() - pThis->file.getAudioStart());
+	return (int) pThis->midiSize;
 }
 
 /********************************************************************
@@ -59,9 +59,12 @@ int audioFilesPlayerDecoderMidi::readAt(void *pHandle, void *pBuffer, int offset
 	int done = 0;
 	while (done < size) {
 		const uint64_t position = (uint64_t) (offset + done);
+		if (position >= pThis->midiSize) {
+			break;
+		}
 		if ((position < pThis->cachePosition) || (position >= pThis->cachePosition + pThis->cacheFill)) {
 			pThis->cachePosition = position;
-			pThis->cacheFill = pThis->file.read(pThis->file.getAudioStart() + position, pThis->cache, CACHE_SIZE);
+			pThis->cacheFill = pThis->file.read(pThis->midiStart + position, pThis->cache, CACHE_SIZE);
 			if (pThis->cacheFill == 0) {
 				break;
 			}
@@ -80,10 +83,31 @@ int audioFilesPlayerDecoderMidi::readAt(void *pHandle, void *pBuffer, int offset
  *
  * @return [bool] false - uszkodzony plik albo mało pamięci
  *******************************************************************/
+bool audioFilesPlayerDecoderMidi::findMidi(void) {
+	uint8_t header[12];
+	midiStart = file.getAudioStart();
+	midiSize = file.getSize() - midiStart;
+	if ((file.read(midiStart, header, sizeof(header)) != sizeof(header)) || (memcmp(header, "RIFF", 4) != 0)) {
+		return true;	//zwykły plik MIDI
+	}
+	uint64_t offset = midiStart + sizeof(header);
+	while (file.read(offset, header, 8) == 8) {	//części RIFF: nazwa, długość (od najmłodszego bajtu), dane
+		const uint32_t size = header[4] | ((uint32_t) header[5] << 8) | ((uint32_t) header[6] << 16) | ((uint32_t) header[7] << 24);
+		offset += 8;
+		if (memcmp(header, "data", 4) == 0) {
+			midiStart = offset;
+			midiSize = (size < file.getSize() - offset) ? size : (file.getSize() - offset);
+			return midiSize > 0;
+		}
+		offset += (uint64_t) size + (size & 1);	//dopełnienie do parzystej długości
+	}
+	return false;
+}
+
 bool audioFilesPlayerDecoderMidi::openFile(void) {
 	const S_EAS_LIB_CONFIG *pConfig = EAS_Config();
 	EAS_DATA_HANDLE pNewSynth = nullptr;
-	if ((file.getSize() - file.getAudioStart() > INT32_MAX) || (EAS_Init(&pNewSynth) != EAS_SUCCESS)) {
+	if (!findMidi() || (midiSize > INT32_MAX) || (EAS_Init(&pNewSynth) != EAS_SUCCESS)) {
 		return false;
 	}
 	pSynth = pNewSynth;

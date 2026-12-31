@@ -44,6 +44,12 @@ int apeStartFrame(apeDecoder_t *ape, uint32_t frame);
  * -1 = the frame is damaged, start the next one. */
 int apeDecode(apeDecoder_t *ape, int16_t *output, int maxBlocks);
 
+/* Saved state of the decoder (between two apeDecode() calls): a way back without
+ * decoding from the beginning of the frame. Only for the same decoder object. */
+size_t apeGetStateSize(const apeDecoder_t *ape);
+void apeSaveState(const apeDecoder_t *ape, void *state);
+void apeLoadState(apeDecoder_t *ape, const void *state);
+
 #ifdef __cplusplus
 }
 #endif

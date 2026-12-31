@@ -9,7 +9,9 @@
  *
  * Differences from the SDK: no exceptions, threads or tables of 64 KB, damaged
  * data is reported by a flag, the seek table is read from the file when needed,
- * checksums of frames are not verified, output is always 16 bits.
+ * checksums of frames are not verified (a checksum is known only after the whole
+ * frame was played), samples outside the range of the file mean damaged data,
+ * output is always 16 bits.
  */
 #include "apeDecoder.h"
 
@@ -611,8 +613,10 @@ int apeStartFrame(apeDecoder_t *ape, uint32_t frame)
 	return ape->isDamaged ? -1 : 0;
 }
 
-APE_INLINE int16_t to16(int32_t value, uint32_t bits)
+APE_INLINE int16_t to16(apeDecoder_t *ape, int32_t value, uint32_t bits)
 {
+	if ((uint32_t) value + (1u << (bits - 1)) >= (1u << bits))	/* impossible in a good file: compression is lossless */
+		ape->isDamaged = 1;
 	if (bits == 24)
 		value >>= 8;
 	value = (value > 32767) ? 32767 : ((value < -32768) ? -32768 : value);
@@ -641,14 +645,14 @@ int apeDecode(apeDecoder_t *ape, int16_t *output, int maxBlocks)
 			const int32_t x = predict(channelX, codeX, y, isNewFilter);
 			const int32_t first = (int32_t) ((uint32_t) x - (uint32_t) (y / 2));
 			lastX = x;
-			output[2 * i] = to16(first, bits);
-			output[2 * i + 1] = to16((int32_t) ((uint32_t) first + (uint32_t) y), bits);
+			output[2 * i] = to16(ape, first, bits);
+			output[2 * i + 1] = to16(ape, (int32_t) ((uint32_t) first + (uint32_t) y), bits);
 		}
 		ape->lastX = lastX;
 	} else {
 		for (i = 0; i < blocks; i++) {
 			const int32_t code = isNewCoder ? decodeValueNew(ape, &ape->channel[0]) : decodeValueOld(ape, &ape->channel[0]);
-			const int16_t value = to16(predict(&ape->channel[0], code, 0, isNewFilter), bits);
+			const int16_t value = to16(ape, predict(&ape->channel[0], code, 0, isNewFilter), bits);
 			if (ape->info.channels == 2) {
 				output[2 * i] = value;
 				output[2 * i + 1] = value;
@@ -663,4 +667,95 @@ int apeDecode(apeDecoder_t *ape, int16_t *output, int maxBlocks)
 	}
 	ape->blocksLeft -= (uint32_t) blocks;
 	return blocks;
+}
+
+/* --------------------------------------------------------------- state --- */
+
+typedef struct {
+	uint32_t blocksLeft;
+	uint32_t special;
+	int32_t lastX;
+	uint64_t inputOffset;
+	uint32_t inputPosition;
+	uint32_t missingBytes;
+	uint32_t low;
+	uint32_t range;
+	uint32_t buffer;
+	apeChannel_t channel[2];	/* with pointers to the memory of the filters */
+} apeState_t;				/* then m, input and delta of every filter, order elements each */
+
+size_t apeGetStateSize(const apeDecoder_t *ape)
+{
+	size_t size = sizeof(apeState_t);
+	uint32_t c;
+	int i;
+	for (c = 0; c < ape->info.channels; c++)
+		for (i = 0; i < APE_MAX_FILTERS; i++)
+			size += (size_t) ape->channel[c].filter[i].order * 3 * sizeof(int16_t);
+	return (size + 7) & ~(size_t) 7;
+}
+
+void apeSaveState(const apeDecoder_t *ape, void *state)
+{
+	apeState_t *s = (apeState_t *) state;
+	int16_t *memory = (int16_t *) (s + 1);
+	uint32_t c;
+	int i;
+	s->blocksLeft = ape->blocksLeft;
+	s->special = ape->special;
+	s->lastX = ape->lastX;
+	s->inputOffset = ape->inputOffset;
+	s->inputPosition = ape->inputPosition;
+	s->missingBytes = ape->missingBytes;
+	s->low = ape->low;
+	s->range = ape->range;
+	s->buffer = ape->buffer;
+	memcpy(s->channel, ape->channel, sizeof(s->channel));
+	for (c = 0; c < ape->info.channels; c++) {
+		for (i = 0; i < APE_MAX_FILTERS; i++) {
+			const apeFilter_t *filter = &ape->channel[c].filter[i];
+			const size_t order = (size_t) filter->order;
+			if (order == 0)
+				continue;
+			memcpy(memory, filter->m, order * sizeof(int16_t));
+			memcpy(memory + order, &filter->input[filter->position], order * sizeof(int16_t));
+			memcpy(memory + 2 * order, &filter->delta[filter->position], order * sizeof(int16_t));
+			memory += 3 * order;
+			s->channel[c].filter[i].position = 0;	/* only the used part of the window is saved */
+		}
+	}
+}
+
+void apeLoadState(apeDecoder_t *ape, const void *state)
+{
+	const apeState_t *s = (const apeState_t *) state;
+	const int16_t *memory = (const int16_t *) (s + 1);
+	uint32_t c;
+	int i;
+	ape->blocksLeft = s->blocksLeft;
+	ape->special = s->special;
+	ape->lastX = s->lastX;
+	ape->isDamaged = 0;
+	if (ape->inputOffset != s->inputOffset) {	/* another part of the file is in the buffer */
+		ape->inputOffset = s->inputOffset - APE_INPUT_SIZE;
+		fillInput(ape);
+	}
+	ape->inputPosition = s->inputPosition;
+	ape->missingBytes = s->missingBytes;
+	ape->low = s->low;
+	ape->range = s->range;
+	ape->buffer = s->buffer;
+	memcpy(ape->channel, s->channel, sizeof(ape->channel));
+	for (c = 0; c < ape->info.channels; c++) {
+		for (i = 0; i < APE_MAX_FILTERS; i++) {
+			apeFilter_t *filter = &ape->channel[c].filter[i];
+			const size_t order = (size_t) filter->order;
+			if (order == 0)
+				continue;
+			memcpy(filter->m, memory, order * sizeof(int16_t));
+			memcpy(filter->input, memory + order, order * sizeof(int16_t));
+			memcpy(filter->delta, memory + 2 * order, order * sizeof(int16_t));
+			memory += 3 * order;
+		}
+	}
 }

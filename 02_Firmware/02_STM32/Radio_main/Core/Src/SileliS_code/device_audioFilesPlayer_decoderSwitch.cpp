@@ -67,7 +67,7 @@ audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::dete
 	if ((size >= 8) && (memcmp(&pData[4], "ftyp", 4) == 0)) {
 		return AUDIO_FORMAT_M4A;
 	}
-	if ((size >= 4) && (memcmp(pData, "MThd", 4) == 0)) {
+	if ((size >= 12) && ((memcmp(pData, "MThd", 4) == 0) || ((memcmp(pData, "RIFF", 4) == 0) && (memcmp(&pData[8], "RMID", 4) == 0)))) {
 		return AUDIO_FORMAT_MIDI;
 	}
 	if ((size >= 4) && (memcmp(pData, "wvpk", 4) == 0)) {

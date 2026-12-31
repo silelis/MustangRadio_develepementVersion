@@ -24,13 +24,25 @@ private:
 	bool seekTo(uint64_t sample) override;
 	size_t decodePart(int16_t *pPcm, size_t maxSamples) override;
 	bool startFrame(uint32_t newFrame);
+	void saveState(void);
+	bool loadState(uint64_t sample);
 	static size_t readCallback(void *pContext, uint64_t offset, void *pBuffer, size_t size);
+
+	static constexpr size_t MAX_HISTORY_SIZE = 65536;				//[B]
+	static constexpr uint32_t MAX_HISTORY_COUNT = 160;				//zapisów; co 0,1 s, gdy tyle się zmieści
+	static constexpr uint32_t HISTORY_TIME_S = 16;					//z ilu ostatnich sekund
 
 	apeDecoder_t *pApe;
 	apeInfo_t info;
 	uint32_t frame;													//dekodowana ramka pliku
 	uint64_t nextSample;											//próbka, którą odda następny apeDecode()
 	bool isFrameStarted;											//false = najpierw startFrame()
+	//Zapisane stany dekodera z ostatnich sekund: szybkie cofanie
+	uint8_t *pHistory;												//nullptr = brak pamięci, cofanie od początku ramki
+	size_t stateSize;												//[B], jeden zapis
+	uint32_t historyCount;
+	uint32_t historyStep;											//[próbki] co ile zapis
+	uint64_t historySample[MAX_HISTORY_COUNT];						//próbka, od której gra zapis; 0 = pusty
 };
 
 #endif /* AUDIO_CODEC_APE */

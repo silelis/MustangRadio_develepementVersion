@@ -104,7 +104,7 @@ public:
 			"m4a", "m4b", "mp4",
 #endif
 #ifdef AUDIO_CODEC_MIDI
-			"mid", "midi",
+			"mid", "midi", "rmi",
 #endif
 #ifdef AUDIO_CODEC_WAVPACK
 			"wv",
