@@ -1,5 +1,8 @@
 // Game_Music_Emu https://bitbucket.org/mpyne/game-music-emu/
 
+// ZMIENIONE 2026-12-31 (Mustang Radio): uklad FM liczony kawalkami po 8 ms zamiast 33 ms (set_sample_rate_), zeby praca
+// rozkladala sie rowno: 33 ms raz miescilo sie w bloku odtwarzacza raz, a raz dwa razy i dzwiek sie rwal.
+
 #include "Vgm_Emu.h"
 
 #include "blargg_endian.h"
@@ -235,7 +238,7 @@ void Vgm_Emu::set_tempo_( double t )
 
 blargg_err_t Vgm_Emu::set_sample_rate_( long sample_rate )
 {
-	RETURN_ERR( blip_buf.set_sample_rate( sample_rate, 1000 / 30 ) );
+	RETURN_ERR( blip_buf.set_sample_rate( sample_rate, 1000 / 120 ) );
 	return Classic_Emu::set_sample_rate_( sample_rate );
 }
 

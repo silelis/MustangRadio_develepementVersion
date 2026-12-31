@@ -51,6 +51,13 @@
 
 ---
 
+## SD-2: karta wyjęta dokładnie w chwili zlecenia odczytu – granie stoi do resetu (2026-12-31, udawane debuggerem)
+
+- **Objaw:** po ponownym włożeniu karty radio nie gra i nie reaguje na klawisze odtwarzacza; inne źródła działają. Powtórzyło się w teście `otwieranie.py`. W `wyjecie.py` (granie, pauza, FF, FR) nie wystąpiło, bo trzeba trafić między sprawdzenie karty a polecenie odczytu.
+- **Przyczyna (odczytana z rejestrów na radiu):** `HAL_SD_ReadBlocks_DMA()` najpierw włącza odbiór danych, potem wysyła polecenie. Gdy karta nie odpowie, HAL zwraca błąd i ustawia stan `READY`, ale odbioru nie wyłącza (`STA` = 0x81000: `DPSMACT`; `DCTRL` = 0x92, blok 512 B). `SD_abortTransfer()` (`FATFS/Target/sd_diskio.c:648`) resetuje układ tylko przy stanie `BUSY`, więc go pomija. Następna inicjalizacja karty dochodzi do `SD_FindSCR()`: układ nie przyjmuje nowych ustawień, dane nie przychodzą, a pętla ma limit `SDMMC_DATATIMEOUT` = 3000000 ms (50 min). Stoi task `mediaDetect`, a odtwarzacz czeka na kartę.
+- **Propozycja (czeka na zgodę użytkownika):** w `SD_abortTransfer()` resetować układ także, gdy odbiór nadal trwa: `(hsd1.State != HAL_SD_STATE_RESET) && __HAL_SD_GET_FLAG(&hsd1, SDMMC_FLAG_DPSMACT)`.
+- **Jak sprawdzić:** `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` – po każdej próbie ma zagrać pierwszy plik karty; potem `wyjecie.py gpfr`.
+
 ## KODEKI-1: czego odtwarzacz nie gra i czego nie sprawdzono (2026-12-30)
 Do przejrzenia z użytkownikiem zaraz po zakończeniu kodeków (`KONTEKST_MP3.md` 9.0).
 
@@ -77,6 +84,8 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | K18 | SID: najcięższe pliki RSID rwą się bez cache (`Arkanoid.sid`: 123 % procesora) | N | **sprawdzić po włączeniu I / D cache** (na próbę przed ostatnim przyspieszeniem: 41 % z oboma); jeśli gra czysto – usunąć wpis |
 | K19 | SID: cisza po FF ok. 1,1–1,6 s, po FR do ok. 1 s: program C64 trzeba wykonać od najbliższego zapisu stanu (co 5 s) do nowego miejsca | N | ograniczenie sprzętu (szybkość procesora); po włączeniu cache zmierzyć ponownie, powinna być ok. 3 razy krótsza |
 | K20 | SID: plik poniżej ok. 1 KB kończy się przed 3 minutami (każde wywołanie dekodera musi oddać 1 bajt pliku); prawdziwe pliki są większe | N | nie warto |
+| K21 | Gry: plik niemieszczący się w RAM jest pomijany (np. VGM 656 KB po rozpakowaniu potrzebuje ok. 860 KB) | N | ograniczenie sprzętu, jak K16 |
+| K22 | Gry: cisza po skoku. SPC do ok. 2 s, NSF i GBS 0,3–0,7 s, VGM z YM2612 FF bez ciszy, FR do ok. 1,7 s: jak K19, emulator musi dojść do nowego miejsca | N | ograniczenie sprzętu; po włączeniu cache zmierzyć ponownie |
 | K15 | HE-AAC v2: miejscami inna faza prawego kanału niż w `ffmpeg` (mniej przestrzenny dźwięk, bez trzasków) | N | nie warto: `pvaac` nie obsługuje opcjonalnych parametrów IPD / OPD |
 
 **Nieobsługiwane pliki** (pomijane, radio gra dalej; poważność N):

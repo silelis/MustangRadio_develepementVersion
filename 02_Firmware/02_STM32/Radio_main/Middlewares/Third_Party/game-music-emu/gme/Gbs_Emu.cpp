@@ -1,5 +1,8 @@
 // Game_Music_Emu https://bitbucket.org/mpyne/game-music-emu/
 
+// ZMIENIONE 2026-12-31 (Mustang Radio): cykle z poprzedniego cpu::run() sa odliczane raz. Bez tego cpu_jsr() ze stosem
+// ustawionym (w uszkodzonym pliku) na rejestry dzwieku zapisywal je z czasem wczesniejszym niz poprzedni zapis (assert).
+
 #include "Gbs_Emu.h"
 
 #include "blargg_endian.h"
@@ -249,6 +252,7 @@ blargg_err_t Gbs_Emu::run_clocks( blip_time_t& duration, int )
 		cpu_time = duration;
 		bool result = cpu::run( count );
 		cpu_time -= cpu::remain();
+		cpu::clear_remain();
 
 		if ( result )
 		{

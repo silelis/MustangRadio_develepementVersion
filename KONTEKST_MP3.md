@@ -59,29 +59,27 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### PRZEKAZANIE PRACY 2026-12-31 (użytkownik przechodzi na inne konto Claude Code) – CZYTAĆ PIERWSZE
-**Gdzie stanęło:** ostatni kodek, muzyka z gier (NSF, SPC, GBS, VGM, VGZ; Game Music Emu 0.6.4), jest napisany i wgrany do radia. Testy na PC prawie skończone, na radiu sprawdzony tylko start pierwszego pliku z każdego z 4 katalogów. Pomiar obciążenia przerwany przed pierwszym wynikiem. Commit z tym opisem zapisuje stan w trakcie pracy, nie zamyka kodeka.
+**Gdzie stanęło (2026-12-31, po południu):** wszystkie kodeki retro są napisane, wgrane i sprawdzone na radiu. W trakcie testów znaleziony i niepoprawiony błąd obsługi karty **SD-2** (`KONTEKST_ZNANE_BUGI.md`): czeka na zgodę użytkownika na diff.
 
 | Kodek | Napisany | PC | Radio | Zostało |
 |---|---|---|---|---|
 | MOD, XM, S3M, IT | tak | tak | tak, 15 min | nic |
-| SID | tak | tak | tak, 3 min (przed przeniesieniem przewijania do klasy wspólnej) | krótka powtórka, punkt 3 |
-| NSF, SPC, GBS, VGM / VGZ | tak | prawie | tylko start | punkty 1, 2, 4, 5 |
+| SID | tak | tak | tak, powtórzone po przeniesieniu przewijania do klasy wspólnej | nic |
+| NSF, SPC, GBS, VGM / VGZ | tak | tak | tak | wyjęcie karty w trakcie otwierania (po SD-2), słuch |
 
 **Jak zbudowany jest dekoder gier** (`02_Firmware/02_STM32/Radio_main/Core/Src|Inc/SileliS_code/device_audioFilesPlayer_codecs/`):
 - `common/device_audioFilesPlayer_decoderEmulator` – nowa klasa wspólna dla SID i gier: zapis stanu co 5 s do przewijania (najwyżej 256 KB razem, potem co drugi zapis znika i odstęp się podwaja) oraz koniec utworu po 8 s ciszy.
 - `gme/device_audioFilesPlayer_gme` – czytanie pliku i rozpakowanie VGZ; `gme/..._gmeLibrary.cpp` (biblioteka i sterowanie), `..._gmeLibraryOpll.c` (YM2413 / VRC7), `..._gmeLibraryUnpack.c` (puff).
 - `Middlewares/Third_Party/game-music-emu`, `puff`; wykluczone w `.cproject` (Debug i Release). Format w kodzie: `AUDIO_FORMAT_GME`, `AUDIO_CODEC_GME`.
-- Zmiany w plikach autorów (opis na początku każdego): `emu2413.c/.h` (ok. 400 KB stałych tablic tylko na czas utworu albo liczone na bieżąco), `Nes_Vrc7_Apu.cpp`, `Vgm_Emu_Impl.cpp`, `Gb_Cpu.cpp` (uszkodzone pliki), `Gme_File.cpp/.h` (`load_mem()`).
+- Zmiany w plikach autorów (opis na początku każdego): `emu2413.c/.h` (ok. 400 KB stałych tablic tylko na czas utworu albo liczone na bieżąco), `Nes_Vrc7_Apu.cpp`, `Vgm_Emu_Impl.cpp`, `Gb_Cpu.cpp/.h`, `Gbs_Emu.cpp` (uszkodzone pliki), `Vgm_Emu.cpp` (układ FM liczony kawałkami po 8 ms zamiast 33 ms; `VGM_FM_FRAME` w `gmeLibrary.cpp` musi mieć tę samą wartość), `Gme_File.cpp/.h` (`load_mem()`).
 - Czas utworu: z pliku (SPC, VGM; pętla VGM dwa razy), bez niego 3 minuty; ostatnie 5 s wyciszane, gdy utwór się zapętla. SPC gra w 32 kHz, reszta w 44,1 kHz.
 
-**Zmierzone na PC:** bez wycieków; skoki co do próbki (8 plików); zgodność obwiedni z ffmpeg 0,70–1,00 (SPC 0,95 i 0,99 po wyrównaniu tempa: ffmpeg gra SPC o 0,23 % za szybko, my dobrze). Uszkodzone pliki: 3 błędy znalezione i poprawione (GBS: licznik programu ponad 16 bitów; VGM: polecenie do układu spoza nagłówka; VGM: zegar 0 z bitem „dwa układy”), po ostatniej poprawce 431 plików bez błędu. SID po przeniesieniu na klasę wspólną: dźwięk identyczny (15 z 15 plików), poza krótszym końcem dwóch plików z długą ciszą (Antipop 48,7 s, Arkanoid 150 s; muzyka tam już nie wraca). RAM utworu do ok. 550 KB.
+**Zmierzone na PC:** bez wycieków; skoki co do próbki (8 plików); zgodność obwiedni z ffmpeg 0,70–1,00 (SPC 0,95 i 0,99 po wyrównaniu tempa: ffmpeg gra SPC o 0,23 % za szybko, my dobrze). Uszkodzone pliki: 4 błędy znalezione i poprawione (GBS: licznik programu ponad 16 bitów; VGM: polecenie do układu spoza nagłówka; VGM: zegar 0 z bitem „dwa układy”; GBS: stos ustawiony na rejestry dźwięku dawał `assert`), po ostatniej poprawce 1548 plików bez błędu. SID po przeniesieniu na klasę wspólną: dźwięk identyczny (15 z 15 plików), poza krótszym końcem dwóch plików z długą ciszą (Antipop 48,7 s, Arkanoid 150 s; muzyka tam już nie wraca). RAM utworu do ok. 550 KB.
 
 **DO SPRAWDZENIA, po kolei:**
-1. **PC, dokończyć:** uszkodzone pliki gier, w sumie co najmniej 1000 (jest 431; w `pc/`: `WATKI=10 RAMEK=300 HEAD=160 SEED=40000 python fuzz.py 20000 95 pliki…`, rozpakowane VGM w `pc/fzsrc/`); decyzja, czy NSF z innymi układami (VRC6, VRC7, Namco, MMC5, FME7) wymagają plików testowych – takich nie ma, sprawdzony tylko FDS.
-2. **Radio, gry:** obciążenie i braki każdego pliku (`python retro_radio.py 64 5 5`, potem `65 4 5`, `66 5 4`, `67 11 3`; jeden blok dźwięku musi się policzyć poniżej ok. 46 ms). Najbardziej niepewne: VGM z YM2612, SPC, czas otwierania VGZ. Gdy za wolno: przyspieszyć tak jak SID (zmienne lokalne zamiast czytania z RAM; `profil.py d,f sek` pokazuje, gdzie idzie czas).
-3. **Radio, SID po zmianie klasy:** 2–3 pliki: obciążenie, FF / FR, koniec po ciszy (Antipop).
-4. **Radio, gry, funkcje:** klawisze, pauza, FF / FR i cisza po skoku (`ops.py`, `skokczas.py`), koniec i następny plik (`koniec2.py`), powrót po zmianie źródła (`wznow2.py`, `zrodla.py`), udawane wyjęcie karty w graniu, pauzie, FF, FR (`wyjecie.py gpfr`) i w trakcie otwierania (`otwieranie.py`), wycieki przez kilka obiegów (`wyciek.py N d,f…`: „wolne” i „FreeRTOS” muszą być stałe), pliki z `ZLE` i `ROZMIAR/za_duzy.*`, polskie znaki w nazwie, wolny stos. Potem **3 min ciągłego grania** (`dlugo_retro.py 3 plik.txt`; użytkownik 2026-12-31: 3 minuty zamiast 15).
-5. **Zamknięcie kodeka:** `cleanchk.sh game-music-emu` i `cleanchk.sh puff` (kompilacja bez biblioteki i z nią, rozmiar), wiersze w tabeli E i w tabeli rozmiarów (9.12), `README.md` (formaty, licencje, obciążenie), znane bugi, commit i push.
+1. **SD-2** – poprawka `SD_abortTransfer()` po zgodzie użytkownika na diff, potem `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` (gry, MOD i SID) i `wyjecie.py gpfr`. Bez poprawki ten test zatrzymuje granie do resetu; `taski.py` pokazuje wtedy `mediaDetect` w `SD_FindSCR`.
+2. NSF z dodatkowymi układami (VRC6, VRC7, Namco, MMC5, FME7): brak plików testowych, sprawdzony tylko FDS.
+3. Wykonane 2026-12-31, nie powtarzać: obciążenie, klawisze, koniec, wznowienie, źródła, wyjęcie karty w graniu, pauzie, FF i FR, wycieki, uszkodzone i za duże pliki, kompilacja bez bibliotek; wyniki w tabeli E (9.12).
 6. **Stare formaty:** jeden przebieg `obciaz.py` (ok. 2 min). Numery katalogów są w skrypcie na sztywno; najpierw sprawdzić je przez `gdzie.py 0 60`.
 7. **`Testy4`** (już na karcie, katalogi 56 i 57): HE-AAC v2 i stratny WavPack (K6).
 8. **Raport** dla użytkownika z tabelą i listą błędów niepoprawionych.
@@ -94,7 +92,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
    - Zatrzymanie STM32 na ponad 5 s: osobny test, punkt 5 w „Testy HW do zrobienia z użytkownikiem” (`ReturnInit` po powrocie keep-alive).
 12. Na końcu pracy wyłączyć radio (najpierw LED-y). Audyt dwoma agentami dopiero, gdy użytkownik uzna kodeki za skończone.
 
-**Pliki gier, które się nie otwierają (ograniczenia, nie szukać błędu):** `02 demo bgm.vgm/.vgz` (656 KB po rozpakowaniu, razem ok. 860 KB) i `02 opening theme.vgz` (1 MB) – brak RAM; `legend of zelda 2 (fds).nsf` – program pod adresem `$6000`; `alfred's adventure.gbs` – program poniżej `$0400`; tych dwóch adresów biblioteka nie przyjmuje.
+**Pliki gier, które się nie otwierają (ograniczenia, nie szukać błędu):** `02 demo bgm.vgm/.vgz` (656 KB po rozpakowaniu, razem ok. 860 KB) i `02 opening theme.vgz` (1 MB) – brak RAM; `legend of zelda 2 (fds).nsf` – program pod adresem `$6000`, którego biblioteka nie przyjmuje. (`alfred's adventure.gbs` gra; wcześniejszy zapis, że nie, był błędem testu na PC: ścieżka z apostrofem.)
 
 **Numery katalogów na karcie (2026-12-31):** 57 WAVPACK_stratny, 58 MOD, 59 XM, 60 S3M, 61 IT, 62 ROZMIAR, 63 SID, 64 NSF, 65 SPC, 66 GBS, 67 VGM, 68 WLASNE, 69 ZLE, 70 Święta. W skryptach `d,f` = zagraj plik PO tym numerze, `d-1,99` = pierwszy z katalogu d; w `wyciek.py` `d,f` = sam plik. Skrypty radia tylko pojedynczo (jeden port COM5). Gdy przerwany skrypt zostawi radio na innym źródle: `nasd.py`.
 
@@ -112,7 +110,7 @@ Grają: MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M
 4. **Słuch:** po jednym prawdziwym utworze z nowych kodeków; 10 min słuchania: trzaski w utworze, przy zmianie pliku, pauzie i przewijaniu; czy skok 3 s jest wygodny.
 5. **Telefon na BT** (ESP32 z poprawką z 2026-12-30): led3, BUT2 / BUT4, korektor nie steruje telefonem, SD ↔ BT 3 razy, kilkanaście minut grania bez rozłączenia. Power off w środku utworu, reszta stanów led3.
 6. **Długi Musepack SV7** (wznowienie w środku może trwać kilka sekund, KODEKI-1): brak pliku. Koder: `mppenc 1.16` w `musepack_windows_sv7.zip` ze strony musepack.net; uruchomienie pobranego programu wymaga zgody użytkownika.
-7. **Decyzje:** czy APE zostaje (propozycja: zostaje, pomijać tylko Insane, z logiem); muzyka retro – **tak, wszystko** (użytkownik 2026-12-31): MOD / XM / S3M / IT i SID (zrobione), gry NSF, SPC, GBS, VGM (napisane, testy na radiu w toku); po nich LED-y z kamerą (PWR-1 w `KONTEKST_ZNANE_BUGI.md`), na końcu cache I / D razem z użytkownikiem; czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać.
+7. **Decyzje:** czy APE zostaje (propozycja: zostaje, pomijać tylko Insane, z logiem); muzyka retro – **tak, wszystko** (użytkownik 2026-12-31): MOD / XM / S3M / IT i SID (zrobione), gry NSF, SPC, GBS, VGM (zrobione); po nich LED-y z kamerą (PWR-1 w `KONTEKST_ZNANE_BUGI.md`), na końcu cache I / D razem z użytkownikiem; czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać.
 8. **Pytania o sprzęt:** czy zworka GPIO16 → diody jest zdjęta i czy R43 = 1 kΩ (LED-1); nowy kabel micro USB do ST-LINK (obserwacja resetów w `KONTEKST_ZNANE_BUGI.md`).
 9. Pozostałe testy sprzętu: „Testy HW do zrobienia z użytkownikiem” niżej. Nie kręcić VOL (`assert`).
 
@@ -658,6 +656,7 @@ Radio_main/
 | SPEEX (.spx), mono i stereo, 8 / 16 / 32 kHz i nietypowe (48 kHz), także VBR i kilka ramek w pakiecie | libspeex (sam dekoder, liczby zmiennoprzecinkowe), `Middlewares/Third_Party/speex`; pojemnik OGG wspólny z Vorbis i Opus | zgodne z libspeex w `ffmpeg` do ±2; 1300 uszkodzonych plików bez błędu | 28 KB flasha | 17–26 % (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do ok. 11 ms, przy skoku ok. 0,2 s ciszy | do oceny |
 | MOD, XM, S3M, IT (moduły muzyczne; także M!K! i FLT4) | libxmp-lite 4.6.2 (MIT), `Middlewares/Third_Party/libxmp-lite`; dźwięk 44,1 kHz stereo | 40 modułów: czas zgodny z libopenmpt (`ffmpeg`) do 0,2 s, przebieg głośności zgodny; skoki zgodne z graniem od początku co do próbki, IT do ok. 70 ms; 786 uszkodzonych plików bez błędu i bez wycieku | 90 KB flasha; RAM utworu 105–665 KB, za duże pomijane; wolny stos 6324 B | 4–12 % bez cache | 2026-12-31 na radiu: klawisze, koniec, wznowienie, wyjęcie karty (granie, pauza, FF, FR, w połowie otwierania), zmiana źródeł, uszkodzone pliki, polskie nazwy, ton 1000 Hz mikrofonem, 15 min grania bez braków | do oceny |
 | SID (Commodore 64: PSID, RSID; do 3 układów) | cRSID 1.0 (licencja WTF), `Middlewares/Third_Party/crsid`; dźwięk 44,1 kHz mono; domyślny utwór przez 3 minuty | dźwięk po naszym przyspieszeniu identyczny co do próbki z oryginałem (15 plików); skoki co do próbki; ponad 3000 uszkodzonych plików bez błędu; bez wycieku | 42 KB flasha; RAM utworu 332–590 KB (rośnie z czasem: zapis stanu C64 co 5 s do przewijania) | bez cache: 1 układ 32–45 %, 2 układy 67–68 %, RSID 47–88 %, `Arkanoid` 123 % (K18); z I + D-Cache przed ostatnim przyspieszeniem 13–41 % | 2026-12-31 na radiu: klawisze, pauza, koniec po 180 s, wznowienie, wyjęcie karty (granie, pauza, FF, FR, w trakcie otwierania), zmiana źródeł, uszkodzone i za duże pliki, 3 min grania, ton 999 Hz mikrofonem. Nie sprawdzone: 3 układy SID (brak pliku) | do oceny |
+| Gry: NSF, SPC, GBS, VGM, VGZ | Game Music Emu 0.6.4 (LGPL 2.1), emu2413 (MIT), puff (zlib) – `Middlewares/Third_Party/game-music-emu` i `puff`; stereo, SPC 32 kHz, reszta 44,1 kHz; domyślny utwór | skoki co do próbki we wszystkich formatach; zgodność obwiedni z ffmpeg 0,70–1,00; 1548 uszkodzonych plików bez błędu; bez wycieków | 107 KB flasha; RAM utworu 80–550 KB | bez cache: NSF 3–10 %, GBS 3–11 %, SPC 52–63 %, VGM z PSG 1–2 %, z YM2612 48–59 %, z YM2413 63 % (przed poprawką kawałka FM 71 % i 33 braki w 5 s, po niej 0) | 2026-12-31 na radiu: klawisze, pauza, koniec, wznowienie, zmiana źródeł (poza SD 0 KB), wyjęcie karty w graniu, pauzie, FF, FR, uszkodzone i za duże pliki, koniec po ciszy (Antipop SID 48,7 s, jak na PC), 3 min ciągłego grania SPC bez braków. Nie sprawdzone: wyjęcie karty w trakcie otwierania (SD-2), NSF z układami innymi niż FDS (brak plików) | do oceny |
 | APE (.ape), Monkey's Audio 3.95 i nowsze: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | nasz dekoder w C na podstawie SDK 13.74, `Middlewares/Third_Party/monkeysaudio` | zgodne z `ffmpeg` co do bitu na PC (poziomy 1000–5000); na radiu bufor I2S zgodny ze wzorcem; 1000 uszkodzonych plików bez błędu | 7 KB flasha | Normal 54–60 % (I-Cache wyłączony), na próbę z I-Cache 49 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne, ale z ciszą: zwykle do ok. 1 s, w plikach 3.95–3.97 do kilku sekund (KODEKI-1) | do oceny |
 | WMA (.wma): Standard v1 i v2, mono i stereo, 8–48 kHz, także z rezerwuarem bitów | FFmpeg n7.1 (LGPL 2.1), `Middlewares/Third_Party/ffmpeg_wma`; parser ASF własny | 39 plików zgodnych z `ffmpeg` do ±1 (24 zakodowane w `ffmpeg`, 2 z karty, 13 z archiwum próbek FFmpeg); 1298 uszkodzonych plików bez błędu | 51 KB flasha, ok. 311 KB sterty zajęte w czasie grania (wolne 497 KB), wolny stos 6324 B | 20 % (bufor I2S zgodny z `ffmpeg` do ±1) | FF, FR, pauza, następny / poprzedni, początek, koniec pliku, losowo i powrót z innych źródeł sprawdzone na radiu; skoki dokładne do 1 ms, z rezerwuarem bitów do ok. 25 ms, przy skoku krótka cisza (ok. 0,1 s) | do oceny |
 
@@ -684,6 +683,8 @@ Radio_main/
 | `libtta` | TTA | 5 KB |
 | `libxmp-lite` | MOD, XM, S3M, IT | 90 KB |
 | `crsid` | SID | 42 KB |
+| `game-music-emu` | NSF, SPC, GBS, VGM, VGZ | 107 KB |
+| `puff` | jak wyżej (cały kodek gier) | 107 KB razem z `game-music-emu` |
 | `monkeysaudio` | APE | 7 KB |
 | `ffmpeg_wma` | WMA | 51 KB |
 | wszystkie (bez WMA, sprawdzone przed jego dodaniem) | odtwarzacz nie gra niczego | 965 KB |

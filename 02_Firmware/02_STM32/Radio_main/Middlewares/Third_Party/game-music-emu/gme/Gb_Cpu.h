@@ -1,3 +1,4 @@
+// ZMIENIONE 2026-12-31 (Mustang Radio): clear_remain(), opis w Gbs_Emu.cpp
 // Nintendo Game Boy CPU emulator
 // Treats every instruction as taking 4 cycles
 
@@ -56,6 +57,7 @@ public:
 
 	// Number of clock cycles remaining for most recent run() call
 	blargg_long remain() const { return state->remain * clocks_per_instr; }
+	void clear_remain() { state->remain = 0; }
 
 	// Can read this many bytes past end of a page
 	enum { cpu_padding = 8 };

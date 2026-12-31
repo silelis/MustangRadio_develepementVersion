@@ -189,8 +189,8 @@ void Ym2413_Emu::run(int pair_count, sample_t *out) {
 	for (int i = 0; i < pair_count; i++) {
 		const int sample = 2 * OPLL_calc(reinterpret_cast<OPLL*>(opll));	//emu2413 gra ciszej niż YM2612
 		for (int side = 0; side < out_chan_count; side++) {	//dodaje, bo w pliku mogą być dwa układy
-			*out = (sample_t) std::clamp(*out + sample, -32768, 32767);
-			out++;
+			const int sum = *out + sample;
+			*out++ = (sample_t) ((sum > INT16_MAX) ? INT16_MAX : (sum < INT16_MIN) ? INT16_MIN : sum);	//nie std::clamp(): w Debug to osobne wywołanie
 		}
 	}
 }
@@ -201,7 +201,7 @@ void Ym2413_Emu::run(int pair_count, sample_t *out) {
 static constexpr uint32_t GME_SAMPLE_RATE = 44100;					//[Hz]; VGM ma czas w takich próbkach
 static constexpr uint32_t MAX_SECONDS = 3600;						//[s]; uszkodzony plik może podać dowolny czas
 static constexpr uint32_t FADE_MS = 5000;							//wyciszenie na końcu utworu zapętlonego
-static constexpr size_t VGM_FM_FRAME = GME_SAMPLE_RATE * (1000 / 30) / 1000;	//próbki; tyle naraz robi Vgm_Emu z układem FM
+static constexpr size_t VGM_FM_FRAME = GME_SAMPLE_RATE * (1000 / 120) / 1000;	//próbki; tyle naraz robi Vgm_Emu z układem FM
 
 static Music_Emu *pEmu;
 static Multi_Buffer *pBuffer;										//nullptr = SPC, nie używa
