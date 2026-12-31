@@ -55,7 +55,14 @@
 
 - **Objaw:** po ponownym włożeniu karty radio nie gra i nie reaguje na klawisze odtwarzacza; inne źródła działają. Powtórzyło się w teście `otwieranie.py`. W `wyjecie.py` (granie, pauza, FF, FR) nie wystąpiło, bo trzeba trafić między sprawdzenie karty a polecenie odczytu.
 - **Przyczyna (odczytana z rejestrów na radiu):** `HAL_SD_ReadBlocks_DMA()` najpierw włącza odbiór danych, potem wysyła polecenie. Gdy karta nie odpowie, HAL zwraca błąd i ustawia stan `READY`, ale odbioru nie wyłącza (`STA` = 0x81000: `DPSMACT`; `DCTRL` = 0x92, blok 512 B). `SD_abortTransfer()` (`FATFS/Target/sd_diskio.c:648`) resetuje układ tylko przy stanie `BUSY`, więc go pomija. Następna inicjalizacja karty dochodzi do `SD_FindSCR()`: układ nie przyjmuje nowych ustawień, dane nie przychodzą, a pętla ma limit `SDMMC_DATATIMEOUT` = 3000000 ms (50 min). Stoi task `mediaDetect`, a odtwarzacz czeka na kartę.
-- **Propozycja (czeka na zgodę użytkownika):** w `SD_abortTransfer()` resetować układ także, gdy odbiór nadal trwa: `(hsd1.State != HAL_SD_STATE_RESET) && __HAL_SD_GET_FLAG(&hsd1, SDMMC_FLAG_DPSMACT)`.
+- **O co chodzi, prosto:** radio prosi kartę o dane i od razu włącza „odbiornik”. Gdy karta straci styk dokładnie w tej chwili, prośba przepada, a odbiornik czeka dalej. Funkcja sprzątająca `SD_abortTransfer()` pyta tylko „czy trwa odczyt?” (stan `BUSY`), dostaje odpowiedź „nie” i odbiornika nie wyłącza. Po ponownym włożeniu karty nie da się jej uruchomić, więc granie z SD stoi do resetu. Poprawka dodaje drugie pytanie: „czy odbiornik nadal czeka?”; jeśli tak, układ karty jest resetowany tak samo jak przy przerwanym odczycie. W zwykłej pracy, gdy nic nie czeka, warunek niczego nie zmienia.
+- **Propozycja (NIEWPROWADZONA, czeka na zgodę użytkownika):** `02_Firmware/02_STM32/Radio_main/FATFS/Target/sd_diskio.c`, linia 650, w `USER CODE`; flaga i makro są już w HAL, nic nowego nie powstaje:
+
+  ```diff
+  -  if (hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
+  +  if ((hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
+  +      || ((hsd1.State != HAL_SD_STATE_RESET) && __HAL_SD_GET_FLAG(&hsd1, SDMMC_FLAG_DPSMACT)))	//karta nie przyjęła polecenia odczytu: HAL ma stan READY, a układ dalej czeka na dane
+  ```
 - **Jak sprawdzić:** `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` – po każdej próbie ma zagrać pierwszy plik karty; potem `wyjecie.py gpfr`.
 
 ## KODEKI-1: czego odtwarzacz nie gra i czego nie sprawdzono (2026-12-30)

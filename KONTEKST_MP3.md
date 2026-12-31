@@ -79,7 +79,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 **2027-01-01 ZACZĄĆ OD PUNKTU 9 (sprzęt diod LED), decyzja użytkownika 2026-12-31. Radia nie resetować ani nie wyłączać przed sprawdzeniem styków.** Potem reszta listy.
 
 **DO SPRAWDZENIA, po kolei:**
-1. **SD-2** – poprawka `SD_abortTransfer()` po zgodzie użytkownika na diff, potem `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` (gry, MOD i SID) i `wyjecie.py gpfr`. Bez poprawki ten test zatrzymuje granie do resetu; `taski.py` pokazuje wtedy `mediaDetect` w `SD_FindSCR`.
+1. **SD-2** (wyjaśnienie prostymi słowami i gotowy diff: `KONTEKST_ZNANE_BUGI.md`, SD-2) – poprawka `SD_abortTransfer()` po zgodzie użytkownika na diff, potem `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` (gry, MOD i SID) i `wyjecie.py gpfr`. Bez poprawki ten test zatrzymuje granie do resetu; `taski.py` pokazuje wtedy `mediaDetect` w `SD_FindSCR`.
 2. NSF z dodatkowymi układami (VRC6, VRC7, Namco, MMC5, FME7): brak plików testowych, sprawdzony tylko FDS.
 3. Wykonane 2026-12-31, nie powtarzać: obciążenie, klawisze, koniec, wznowienie, źródła, wyjęcie karty w graniu, pauzie, FF i FR, wycieki, uszkodzone i za duże pliki, kompilacja bez bibliotek; wyniki w tabeli E (9.12).
 6. Wykonane 2026-12-31, nie powtarzać: stare formaty po dodaniu retro (`obciaz.py 0 8`, `obciaz.py 8 15`): 15 plików, braków 0, obciążenie jak wcześniej albo o 1–5 punktów większe (APE 56 %, Opus 44 %, TTA 42 %, MIDI 41 %, MP3 25 %).
