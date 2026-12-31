@@ -2,6 +2,8 @@
 
 > Ustalenia z 2026-12-26. Oceny licencji to własne odczytanie tekstów, nie porada prawna – przed sprzedażą potwierdzić u prawnika.
 
+> Licencja samego projektu (zasady, projekt tekstu, pytania): `KONTEKST_LICENCJE.md`.
+
 ## 1. Cel (decyzje użytkownika)
 - **Freemium:** wersja darmowa z ograniczeniami, po zapłacie pełna wersja odblokowana dla konkretnego radia (podpis Ed25519, pkt 3).
 - **Docelowo dwa repo** (pkt 2): prywatne (praca) i publiczne, tworzone z niego automatycznie; część rzeczy w publicznym jako `.o` + `.h`.

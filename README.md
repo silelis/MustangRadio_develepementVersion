@@ -110,3 +110,15 @@ Stan na 2026-12-31: gotowy. Radio odbiera muzykę z telefonu i steruje nim klawi
 Ograniczenia: tylko kodek SBC (bez AAC, aptX i LDAC); nie pokazuje tytułu utworu. Po szybkim wznowieniu muzyki na telefonie pierwsze naciśnięcie BUT3 może nie zadziałać. Raz zdarzyło się, że znany telefon trzeba było sparować od nowa.
 
 Przez bibliotekę arduino-audio-tools cały program ESP32 jest na licencji GPLv3.
+
+## Licencje
+
+Licencja projektu jest w przygotowaniu; zasady poniżej to plan, a plik `LICENSE` jest jeszcze pusty. Do czasu jej opublikowania w sprawie użycia trzeba zapytać autora.
+
+- **Użytek niekomercyjny:** bezpłatny.
+- **Użycie komercyjne** sprzętu i firmware STM32: tylko za zgodą autora.
+- **Firmware STM32:** freemium, czyli bezpłatna wersja podstawowa i funkcje płatne.
+- **Firmware ESP32:** open source, GPLv3 (wymaga tego użyta biblioteka); obowiązują warunki GPLv3.
+- **Biblioteki innych autorów:** każda na własnej licencji, teksty w ich katalogach.
+
+Szczegóły: [KONTEKST_LICENCJE.md](KONTEKST_LICENCJE.md), wykaz bibliotek: [KONTEKST_MONETYZACJA_PODPIS_Ed25519.md](KONTEKST_MONETYZACJA_PODPIS_Ed25519.md).
