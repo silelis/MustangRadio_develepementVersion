@@ -192,6 +192,8 @@ Aplikacja **nie korzysta z symboli linkera** (np. `_binary_..._start`) – czyta
 - **DECYZJA (użytkownik 2026-12-16): zostają pliki `.bin`** – `.incbin` + skrypt (pkt 6.3); tablic C nie używamy (najwyżej jako źródło do porównania przy teście CRC). Adresów obrazów nie ustawiamy atrybutami ani osobnymi sekcjami w linkerze (GCC nie ma atrybutu z adresem – tylko sekcja + adres w skrypcie linkera) – adresy ustala skrypt, aplikacja czyta je z tablicy pod `0x90000000`.
 
 ### 6.6 Stałe dane kodeków audio w QSPI (użytkownik 2026-12-31) – DO ZROBIENIA
+**Kiedy (użytkownik 2026-12-31):** obsługę QSPI robimy na samym początku prac z Si4689; przeniesienie stałych danych dopiero, gdy QSPI działa.
+
 **Zadanie:** przejrzeć stałe dane kodeków odtwarzacza plików i przenieść je z wewnętrznego flasha do QSPI, obok obrazów Si468x.
 
 Stan 2026-12-31: program Debug zajmuje 1237 KB z 2048 KB (wolne 811 KB), Release 1133 KB (wolne 915 KB). Miejsca dziś nie brakuje.
@@ -213,6 +215,16 @@ Propozycja (nic jeszcze nie sprawdzone na sprzęcie):
 3. **Osobny obszar w mapie 6.1**, wyrównany do 64 KB, rozłączny z obrazami Si468x i licencją.
 4. **QSPI w trybie memory-mapped przed graniem;** gdy pusty lub nie działa, MIDI pomijane z logiem, reszta kodeków gra. Tu kod korzysta z symbolu linkera, więc dane muszą pasować do wersji programu (inaczej niż obrazy z tablicą 6.2).
 5. **Pomiar przed decyzją:** obciążenie MIDI (dziś ok. 35–47 %) z brzmieniami w QSPI, bez cache i z D-Cache, przy 64 głosach. QSPI jest wolniejsze od wewnętrznego flasha, a próbki są czytane w wielu miejscach naraz.
+
+**Obowiązkowe testy odtwarzania po przeniesieniu (użytkownik 2026-12-31):** QSPI jest wolniejsze niż wewnętrzny flash, więc trzeba sprawdzić na radiu, czy muzyka gra płynnie. Dotyczy każdego kodeka, którego dane przeniesiono (wyjątek od zasady „działających formatów nie sprawdzać ponownie”), plus jeden plik kontrolny z kodeka nieprzeniesionego.
+- **Przed zmianą** zmierzyć te same pliki na tej samej wersji programu, żeby było z czym porównać.
+- **Płynność:** 0 braków w zwykłym graniu, obciążenie i najdłuższa ramka (`radio.py`). MIDI: `venture.mid`, `bach_prelude1.mid`, `bach.rmi` i plik z wieloma głosami naraz.
+- **Dźwięk:** bufor I2S zgodny ze wzorcem z PC (`pcmcor.py`), ton 1000 Hz mikrofonem tam, gdzie jest taki plik, ocena słuchem.
+- **Obsługa:** FF, FR, pauza, poprzedni, następny (`ops.py`), koniec pliku (`koniec2.py`), powrót z innego źródła (`wznow.py`).
+- **Razem z tunerem:** granie zaraz po ładowaniu obrazu Si468x z QSPI i po przełączaniu źródeł.
+- **QSPI puste lub niedziałające:** MIDI pominięte z logiem, reszta gra, radio się nie zawiesza.
+- **Gdy pojawią się braki albo obciążenie wyraźnie wzrośnie:** włączyć cache i zmierzyć ponownie; jeśli nie pomoże, dane tego kodeka wracają do wewnętrznego flasha.
+- Skrypty: `D:\MustangRadio_narzedzia_testowe_2026-12-30`; pliki testowe: karta (`Formaty`, `Testy2`, `Testy3`).
 
 ## 7. Klucz licencji
 

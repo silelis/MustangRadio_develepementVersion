@@ -51,6 +51,7 @@
 - **Nieudany Init → led3 czerwona, zostajemy w menu:** wspólna zasada, `KONTEKST_I2C.md` sekcja 0 pkt 20. Dotyczy FM, AM, DAB+ (np. tuner nie odpowiada na I2C, brak pamięci); `Led3Refresh` tych urządzeń nie ustawia jeszcze żadnego koloru.
 
 ### 3.4 Kolejność kroków (propozycja)
+0. **NA SAMYM POCZĄTKU prac z Si4689 (użytkownik 2026-12-31): obsługa QSPI** – loader i odczyt w `Radio_main` (`KONTEKST_LOADER_QSPI.md` pkt 8). Potem stałe dane kodeków do QSPI i testy płynności odtwarzania (tam pkt 6.6).
 1. Ustalenia: lista obsługiwanych tunerów; interfejs tunera; wspólny `radio_audio_peryferia_setup.h` (z wątkiem audio).
 2. Przeniesienie / przepisanie sterownika Si468x ze starego projektu za interfejsem; ładowanie obrazów porcjami.
 3. FM → DAB → AM w menu (Init / ReturnInit / DestroyInit węzłów audio), test.
