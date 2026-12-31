@@ -23,12 +23,14 @@ audioFilesPlayerDecoderTimeline::audioFilesPlayerDecoderTimeline(void) :
  *
  * Każde decodeFrame() musi oddać odtwarzaczowi choć 1 bajt pliku. Plik SID
  * ma czasem 1 KB, a gra 3 minuty - przy małych kawałkach skończyłby się za
- * wcześnie.
+ * wcześnie. Kawałek nie jest większy niż trzeba: liczony dłużej niż trwa
+ * dźwięk w buforze I2S (93 ms) dałby przerwę. Zapas 1/16 pliku: skoki i koniec.
  *******************************************************************/
 void audioFilesPlayerDecoderTimeline::setPcmSize(void) {
 	const uint64_t fileBytes = file.getSize() - file.getAudioStart();
-	while ((pcmSamples < MAX_PCM_SAMPLES) && (totalSamples / (pcmSamples / 2) > fileBytes / 2)) {
-		pcmSamples *= 2;
+	const uint64_t needed = (fileBytes >= 16) ? (totalSamples / (fileBytes * 15 / 16) + 1) * 2 : MAX_PCM_SAMPLES;
+	if (needed > pcmSamples) {
+		pcmSamples = (needed < MAX_PCM_SAMPLES) ? (size_t) needed : MAX_PCM_SAMPLES;
 	}
 }
 

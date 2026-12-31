@@ -72,8 +72,11 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | K12 | WMA po wyjęciu karty: cisza od razu (poniżej 1 s), ale piny I2S w high-Z dopiero po 3–6 s (inne formaty 0,4–2,5 s) | N | nie warto; prawdopodobnie dekoder kilka razy z rzędu próbuje czytać i czeka na błąd karty |
 | K13 | WMA: krótka cisza po FF / FR, ok. 1–2 braki na skok (14–18 po 15 skokach) w plikach 44,1 kHz; przy 8 kHz brak | N | nie warto; cache pewnie skróci (niezmierzone) |
 | K14 | Długi M4A / MP4 w kawałkach (1 h, 3600 kawałków): rusza po ok. 4 s, w tym czasie klawisze i wyjście z SD czekają | N | średnia: czytać nagłówki kawałków w trakcie grania, nie wszystkie przy otwarciu |
-| K16 | MOD / XM / S3M / IT: moduł po rozpakowaniu zajmuje 1,5–4 razy więcej RAM niż plik, bo biblioteka trzyma każdą nutę w 8 B, a próbki bez kompresji. Nie mieści się np. `river boat.it` (512 KB → 1,4 MB), `alien incident…s3m` (293 KB → 1,1 MB). Plik jest pomijany z logiem `no decoder or out of memory` | N | trudna: przeróbka biblioteki (nuty spakowane, próbki z karty) |
-| K17 | MOD / XM / S3M / IT: krótka cisza po FF / FR, zwykle 0,1–0,2 s (0–4 braki), przy dużych modułach do 0,35 s | N | nie warto: biblioteka skacze tylko na początek wzoru, dalej nuty trzeba przejść (już bez miksowania) |
+| K16 | MOD / XM / S3M / IT: moduł po rozpakowaniu zajmuje 1,5–4 razy więcej RAM niż plik, bo biblioteka trzyma każdą nutę w 8 B, a próbki bez kompresji. Nie mieści się np. `river boat.it` (512 KB → 1,4 MB), `alien incident…s3m` (293 KB → 1,1 MB). Plik jest pomijany z logiem `no decoder or out of memory` | N | **nie będzie naprawiane – ograniczenie sprzętu (RAM)** (użytkownik 2026-12-31). To obsługa błędu, nie usterka: za duży plik jest pomijany i rusza następny |
+| K17 | MOD / XM / S3M / IT: krótka cisza po FF / FR, zwykle 0,1–0,2 s (0–4 braki), przy dużych modułach do 0,35 s | N | **nie będzie naprawiane – ograniczenie sprzętu (szybkość procesora)**, zaakceptowane dla kodeków retro (użytkownik 2026-12-31). Biblioteka skacze tylko na początek wzoru, dalej nuty trzeba przejść (już bez miksowania) |
+| K18 | SID: najcięższe pliki RSID rwą się bez cache (`Arkanoid.sid`: 123 % procesora) | N | **sprawdzić po włączeniu I / D cache** (na próbę przed ostatnim przyspieszeniem: 41 % z oboma); jeśli gra czysto – usunąć wpis |
+| K19 | SID: cisza po FF ok. 1,1–1,6 s, po FR do ok. 1 s: program C64 trzeba wykonać od najbliższego zapisu stanu (co 5 s) do nowego miejsca | N | ograniczenie sprzętu (szybkość procesora); po włączeniu cache zmierzyć ponownie, powinna być ok. 3 razy krótsza |
+| K20 | SID: plik poniżej ok. 1 KB kończy się przed 3 minutami (każde wywołanie dekodera musi oddać 1 bajt pliku); prawdziwe pliki są większe | N | nie warto |
 | K15 | HE-AAC v2: miejscami inna faza prawego kanału niż w `ffmpeg` (mniej przestrzenny dźwięk, bez trzasków) | N | nie warto: `pvaac` nie obsługuje opcjonalnych parametrów IPD / OPD |
 
 **Nieobsługiwane pliki** (pomijane, radio gra dalej; poważność N):
@@ -164,6 +167,12 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **Propozycja użytkownika:** przy power off wyzerować wszystkie obiekty, przy power on zaczynać od początku. Możliwości, gdy zasilanie nie zniknie: a) oba układy same się restartują (najprostsze, stan jak po zimnym starcie) – **wymaga zmiany decyzji 2026-12-07 „bez resetów MCU”** (`KONTEKST_I2C.md`), dotyczyłoby tylko power off, nie błędów łącza; b) ESP32 przy power off gasi diody i trzyma GPIO16 w stanie niskim, a po włączeniu wysyła kolory od nowa. Power on jest sprzętowy i ESP32 go dziś nie widzi – trzeba by ustalić, po czym go rozpozna.
 - **Zmiana wymaga:** decyzji użytkownika i zgody na diff (kod STM32 i ESP32, nie kodeki).
 - **Jak sprawdzić:** COM10 wpięty, zapamiętać kolory, power off, power on: kolory i źródło jak po zimnym starcie; to samo bez COM10. Porównać `ledy.py` (narzędzia testowe) z tym, co widać.
+- **Sprawdzanie kamerą (użytkownik 2026-12-31, dotyczy też LED-1):** kamera USB ustawiona nieruchomo na diody i podświetlenie, COM10 wpięty. **Bez ciągłego obrazu: jedno zdjęcie po każdym wysłanym ustawieniu.** Kolejność:
+  1. trzy diody zgaszone: na zdjęciu świeci samo podświetlenie (8 diod, biel; steruje nim sam ESP32, z STM32 nie da się go dziś zmienić ani zgasić). Tło bez podświetlenia: zdjęcie po power off;
+  2. kalibracja miejsca: osobno led1, led2, led3, po jednym zdjęciu – wiadomo, co gdzie jest;
+  3. kalibracja kolorów: każdy kolor używany w programie na każdej diodzie – wiadomo, jak kamera go widzi;
+  4. szukanie błędu: power off / on, zmiana źródła, utrata łącza; po każdym kroku zdjęcie i porównanie z tym, co zleca STM32 (`ledy.py`) i co jest w ramce RMT ESP32: dobre w obu, a złe na zdjęciu = linia danych albo zasilanie diod; złe w RMT = program ESP32.
+  Zacząć, gdy użytkownik ustawi kamerę. Przycisku Power Claude sam nie naciśnie.
 
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, powtórzyło się 2026-12-31, patrz też PWR-1)
 

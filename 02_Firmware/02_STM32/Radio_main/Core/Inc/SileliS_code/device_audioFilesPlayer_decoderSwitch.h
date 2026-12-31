@@ -73,6 +73,9 @@
 #if __has_include("../../../Middlewares/Third_Party/libxmp-lite/xmp.h")
 #define AUDIO_CODEC_MOD
 #endif
+#if __has_include("../../../Middlewares/Third_Party/crsid/libcRSID.h")
+#define AUDIO_CODEC_SID
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -129,6 +132,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_MOD
 			"mod", "xm", "s3m", "it",
+#endif
+#ifdef AUDIO_CODEC_SID
+			"sid",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka

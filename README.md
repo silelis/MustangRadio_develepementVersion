@@ -46,8 +46,9 @@ Stan na 2026-12-31, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.ape` | Monkey's Audio 3.95 i nowsze | własny dekoder na podstawie Monkey's Audio SDK | BSD |
 | `.wma` | WMA Standard (v1, v2) | FFmpeg | LGPL 2.1 |
 | `.mod` `.xm` `.s3m` `.it` | moduły muzyczne (Amiga, PC) | libxmp-lite 4.6.2 | MIT |
+| `.sid` | muzyka z Commodore 64 (PSID, RSID; do 3 układów SID) | cRSID 1.0 (Hermit), przyspieszony | WTF (dowolne użycie) |
 
-Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Moduły muzyczne rozpakowują się do pamięci RAM: grają te, które zajmują do ok. 700 KB (zwykle pliki do 150–300 KB), większe są pomijane.
+Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Moduły muzyczne rozpakowują się do pamięci RAM: grają te, które zajmują do ok. 700 KB (zwykle pliki do 150–300 KB), większe są pomijane. SID: gra domyślny utwór z pliku przez 3 minuty (plik nie ma zapisanego końca), najcięższe pliki RSID się rwą; pliki w BASIC-u i `MUS` nie są obsługiwane.
 
 ### Obciążenie procesora
 
@@ -55,11 +56,13 @@ STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku
 
 | Format       | Bez cache | I-Cache | I + D-Cache |
 |:-------------|----------:|--------:|------------:|
+| SID 2 układy |      68 % |       – |           – |
 | APE          |      52 % |    37 % |        20 % |
 | ALAC         |      41 % |    17 % |        12 % |
 | Opus         |      41 % |    27 % |        12 % |
 | TTA          |      41 % |    32 % |        15 % |
 | MIDI         |      39 % |    20 % |        10 % |
+| SID 1 układ  |      37 % |       – |           – |
 | HE-AAC       |      31 % |    21 % |         9 % |
 | WMA v2       |      24 % |    16 % |        10 % |
 | WavPack      |      23 % |    15 % |         9 % |

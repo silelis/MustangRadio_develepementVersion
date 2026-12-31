@@ -72,6 +72,7 @@
 | Musepack libmpcdec r495 (STM32, `Middlewares/Third_Party/musepack`) | BSD 3-Clause | OK; `COPYING` w katalogu; `common/crc32.c` – wzorcowy kod ze specyfikacji PNG (W3C); zmienione i oznaczone: `internal.h`, `mpc_demux.c`, `mpc_bits_reader.h`; tekst licencji dołączyć do programu |
 | libtta 1.2 (STM32, `Middlewares/Third_Party/libtta`) | BSD 3-Clause (True Audio Software 2004) | OK; tekst licencji jest w nagłówku każdego pliku; kopia z Rockboxa, bez jego plików GPL; zmienione i oznaczone: `ttadec.c`, `ttalib.h`, `filter.h`. NIE brać nowszej libtta (LGPL) ani libttaR (GPL 3) |
 | libxmp-lite 4.6.2 (STM32, `Middlewares/Third_Party/libxmp-lite`) | MIT (Claudio Matsuoka, Hipolito Carraro Jr) | OK; pliki bez zmian, tylko potrzebne; `xmp.h` skopiowany do katalogu biblioteki i do `loaders/`. Tekst licencji: `README` i nagłówki plików. Pełny libxmp nie jest potrzebny |
+| cRSID 1.0 (STM32, `Middlewares/Third_Party/crsid`; kopia z projektu Rockbox) | WTF (Hermit – Mihaly Horvath): wolno wszystko, autor prosi o podanie nazwiska | OK; pliki `C64/{CPU,CIA,SID,C64}.c`, `libcRSIDc64.h`, `libcRSID.c` zmienione przez nas (przyspieszenie, pamięć na czas grania), opis zmian na początku plików. Tekst licencji: `README.txt` |
 | libspeex (STM32, `Middlewares/Third_Party/speex`, https://github.com/xiph/speex, commit `09b569d1`) | BSD 3-Clause (Xiph.Org) | OK; `COPYING` w katalogu; pliki biblioteki niezmienione, nasz jest tylko `include/speex/speex_config_types.h` |
 | Monkey's Audio (STM32, `Middlewares/Third_Party/monkeysaudio`) | BSD 3-Clause (Matthew T. Ashland) | OK; `License.txt` w katalogu; `apeDecoder.c/.h` to nasz dekoder w C napisany na podstawie SDK 13.74, oznaczony na początku plików; tekst licencji dołączyć do programu. NIE brać dekoderów APE z Rockboxa ani `ffmpeg` (GPL / LGPL) |
 | **FFmpeg, dekoder WMA (STM32, `Middlewares/Third_Party/ffmpeg_wma`)** | **LGPL 2.1 lub nowsza** | n7.1; `COPYING.LGPLv2.1` w katalogu. Bez zmian: `wma_common.h`, `wma_freqs.c/.h`, `wmadata.h`; zmienione i oznaczone z datą: `wma.c`, `wma.h`, `wmadec.c`, `wma_common.c`, `aactab.c`; nasze, na tej samej licencji: `ffmpeg_compat.*`, `wmaDecoder.*`. **Dopóki katalog jest w programie, obowiązują warunki z pkt 5 dla CAŁEGO programu STM32** (wszystkie `.o`, źródła dekodera). Wersja bez nich: usunąć katalog |
@@ -104,6 +105,7 @@ Kodeki poza WMA (LGPL, warunki w pkt 5) pozwalają zamknąć nasz kod w `.o` (ta
 | `wavpack`, `musepack` | WavPack, Musepack | autorzy i pełny tekst BSD z `COPYING` |
 | `libtta` | TTA | autorzy i tekst BSD z nagłówka `ttadec.c` (osobnego pliku nie ma) |
 | `libxmp-lite` | MOD, XM, S3M, IT | autorzy i tekst MIT z `README` |
+| `crsid` | SID | autor (Hermit – Mihaly Horvath) i `README.txt` |
 | `monkeysaudio` | APE | autor i tekst BSD z `License.txt` |
 | `alac` | ALAC | tekst Apache 2.0 (`LICENSE`) |
 | `sonivox` | MIDI | tekst Apache 2.0 i `NOTICE` |
