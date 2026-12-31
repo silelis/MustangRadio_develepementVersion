@@ -14,11 +14,16 @@
  * PAMIĘĆ: tabele zostają na nośniku, w RAM-ie jest po 256 B każdej. Dla
  * godzinnego pliku całe zajęłyby kilkaset KB.
  *
- * NIE OBSŁUGUJE: plików w kawałkach (moof, np. zapis transmisji), tabeli stz2.
+ * PLIK W KAWAŁKACH (moof, np. zapis transmisji): moov nie ma tabel ramek, są w
+ * każdym kawałku. Przy otwarciu odtwarzacz przechodzi po nagłówkach kawałków i
+ * zapamiętuje ich miejsca (16 B na kawałek).
+ *
+ * NIE OBSŁUGUJE: tabeli stz2.
  */
 
 #include <SileliS_code/device_audioFilesPlayer_codecs/m4a/device_audioFilesPlayer_m4aFile.h>
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 static constexpr uint32_t atomName(const char (&name)[5]) {
@@ -27,7 +32,12 @@ static constexpr uint32_t atomName(const char (&name)[5]) {
 
 audioFilesPlayerM4aFile::audioFilesPlayerM4aFile(audioFilesPlayerDecoderFile &file) :
 		file(file), codec(CODEC_NONE), config { }, configSize(0), timeScale(0), frameCount(0), fixedFrameSize(0), isOffset64(false), times { }, groups { }, sizes { }, offsets { }, frame(0), chunk(0),
-		groupIndex(0), framesLeft(0), frameOffset(0) {
+		groupIndex(0), framesLeft(0), frameOffset(0), trackId(0), pFragments(nullptr), fragmentCount(0), fragment(0), frameDuration(0), trackFrameSize(0), trafEnd(0), nextRunOffset(0),
+		baseOffset(0), runFields(0), runSizeField(0), runFrame(0) {
+}
+
+audioFilesPlayerM4aFile::~audioFilesPlayerM4aFile(void) {
+	free(pFragments);
 }
 
 uint32_t audioFilesPlayerM4aFile::getBe32(const uint8_t *pData) {
@@ -79,9 +89,10 @@ bool audioFilesPlayerM4aFile::open(void) {
 	if (!file.isOpen() || !findAtom(file.getAudioStart(), file.getSize(), atomName("moov"), moov, moovEnd)) {
 		return false;
 	}
+	const uint64_t moovStart = moov;
 	while (findAtom(moov, moovEnd, atomName("trak"), track, trackEnd)) {	//w pliku z filmem pierwsza bywa ścieżka obrazu
 		if (openTrack(track, trackEnd)) {
-			return seek(0, 1);
+			return ((frameCount > 0) || openFragments(moovStart, moovEnd)) && seek(0, 1);
 		}
 		moov = trackEnd;
 	}
@@ -104,7 +115,11 @@ bool audioFilesPlayerM4aFile::openTrack(uint64_t offset, uint64_t end) {
 		return false;
 	}
 	timeScale = getBe32(&buffer[(buffer[0] == 1) ? 20 : 12]);	//wersja 1: daty 64-bitowe
-	if ((timeScale == 0) || !findAtom(mdia, mdiaEnd, atomName("minf"), data, dataEnd) || !findAtom(data, dataEnd, atomName("stbl"), stbl, stblEnd)) {
+	if ((timeScale == 0) || !findAtom(offset, end, atomName("tkhd"), data, dataEnd) || (file.read(data, buffer, 24) != 24)) {
+		return false;
+	}
+	trackId = getBe32(&buffer[(buffer[0] == 1) ? 20 : 12]);
+	if ( !findAtom(mdia, mdiaEnd, atomName("minf"), data, dataEnd) || !findAtom(data, dataEnd, atomName("stbl"), stbl, stblEnd)) {
 		return false;
 	}
 	if (!findAtom(stbl, stblEnd, atomName("stsd"), data, dataEnd) || !openCodec(data + 8, dataEnd)) {
@@ -118,6 +133,9 @@ bool audioFilesPlayerM4aFile::openTrack(uint64_t offset, uint64_t end) {
 	sizes.offset = data + 12;
 	sizes.count = (fixedFrameSize == 0) ? frameCount : 0;
 	sizes.cacheCount = 0;
+	if (frameCount == 0) {	//plik w kawałkach
+		return true;
+	}
 	isOffset64 = !openTable(stbl, stblEnd, atomName("stco"), offsets);
 	return (frameCount > 0) && ((uint64_t) sizes.count * 4 <= dataEnd - sizes.offset) && (!isOffset64 || openTable(stbl, stblEnd, atomName("co64"), offsets))
 			&& openTable(stbl, stblEnd, atomName("stts"), times) && openTable(stbl, stblEnd, atomName("stsc"), groups);
@@ -272,6 +290,9 @@ bool audioFilesPlayerM4aFile::findChunk(void) {
 bool audioFilesPlayerM4aFile::seek(uint64_t time, uint32_t rate) {
 	assert(rate > 0);
 	uint64_t units = time * timeScale / rate;
+	if (pFragments != nullptr) {
+		return seekFragment(units);
+	}
 	uint32_t count, duration;
 	frame = 0;
 	for (uint32_t i = 0; i < times.count; i++) {
@@ -333,7 +354,7 @@ size_t audioFilesPlayerM4aFile::readFrame(uint8_t *pBuffer, size_t bufferSize) {
 	if (frame >= frameCount) {
 		return 0;
 	}
-	while (framesLeft == 0) {
+	while ((framesLeft == 0) && (pFragments == nullptr)) {
 		chunk++;
 		if (!findChunk()) {
 			frame = frameCount;
@@ -341,7 +362,7 @@ size_t audioFilesPlayerM4aFile::readFrame(uint8_t *pBuffer, size_t bufferSize) {
 		}
 	}
 	uint32_t size;
-	if (!getFrameSize(frame, size) || (size > bufferSize) || (file.read(frameOffset, pBuffer, size) != size)) {
+	if (!((pFragments != nullptr) ? nextFragmentFrame(size) : getFrameSize(frame, size)) || (size > bufferSize) || (file.read(frameOffset, pBuffer, size) != size)) {
 		frame = frameCount;
 		return 0;
 	}
@@ -349,4 +370,180 @@ size_t audioFilesPlayerM4aFile::readFrame(uint8_t *pBuffer, size_t bufferSize) {
 	framesLeft--;
 	frameOffset += size;
 	return size;
+}
+
+/********************************************************************
+ * @brief  Szuka wszystkich kawałków pliku i liczy ich ramki
+ *
+ * @note   Czas ramki jest w całym pliku ten sam (AAC, ALAC) - brany z pliku
+ * 			raz. Ucięty plik gra do ostatniego całego kawałka.
+ *******************************************************************/
+bool audioFilesPlayerM4aFile::openFragments(uint64_t moov, uint64_t moovEnd) {
+	static constexpr uint32_t GROW_COUNT = 64;
+	uint64_t mvex, mvexEnd, data, dataEnd;
+	uint8_t buffer[20];
+	if (!findAtom(moov, moovEnd, atomName("mvex"), mvex, mvexEnd)) {
+		return false;
+	}
+	while (findAtom(mvex, mvexEnd, atomName("trex"), data, dataEnd)) {
+		if ((file.read(data, buffer, sizeof(buffer)) == sizeof(buffer)) && (getBe32(&buffer[4]) == trackId)) {
+			frameDuration = getBe32(&buffer[12]);
+			trackFrameSize = getBe32(&buffer[16]);
+			break;
+		}
+		mvex = dataEnd;
+	}
+	uint64_t offset = file.getAudioStart(), next;
+	uint32_t type;
+	while (readAtom(offset, file.getSize(), type, data, next)) {
+		if ((type == atomName("moof")) && openFragment(offset)) {
+			uint64_t frames = 0;
+			while (nextRun()) {
+				frames += framesLeft;
+			}
+			if (frames > file.getSize() - frameCount) {	//ramka ma co najmniej 1 B: uszkodzony plik
+				break;
+			}
+			if (frames > 0) {
+				if (fragmentCount % GROW_COUNT == 0) {
+					fragment_t *pNew = (fragment_t*) realloc(pFragments, (fragmentCount + GROW_COUNT) * sizeof(fragment_t));
+					if (pNew == nullptr) {
+						return false;
+					}
+					pFragments = pNew;
+				}
+				pFragments[fragmentCount].offset = offset;
+				pFragments[fragmentCount].firstFrame = frameCount;
+				fragmentCount++;
+				frameCount += (uint32_t) frames;
+			}
+		}
+		offset = next;
+	}
+	return (frameCount > 0) && (frameDuration > 0);
+}
+
+/********************************************************************
+ * @brief  Ustawia się przed pierwszą serią ramek naszej ścieżki w kawałku
+ *******************************************************************/
+bool audioFilesPlayerM4aFile::openFragment(uint64_t offset) {
+	uint64_t traf, moofEnd, data, dataEnd;
+	uint32_t type;
+	uint8_t buffer[32];
+	framesLeft = 0;
+	if (!readAtom(offset, file.getSize(), type, traf, moofEnd)) {
+		return false;
+	}
+	while (findAtom(traf, moofEnd, atomName("traf"), nextRunOffset, trafEnd)) {
+		traf = trafEnd;
+		if (!findAtom(nextRunOffset, trafEnd, atomName("tfhd"), data, dataEnd) || (file.read(data, buffer, 8) != 8) || (getBe32(&buffer[4]) != trackId)) {
+			continue;
+		}
+		const uint32_t flags = getBe32(buffer);
+		(void) file.read(data + 8, buffer, 24);	//pola nieobowiązkowe; ile ich jest, mówią flagi
+		size_t i = 0;
+		baseOffset = offset;
+		if ((flags & 0x01) != 0) {
+			baseOffset = ((uint64_t) getBe32(buffer) << 32) | getBe32(&buffer[4]);
+			i += 8;
+		}
+		i += ((flags & 0x02) != 0) ? 4 : 0;
+		if ((flags & 0x08) != 0) {
+			frameDuration = (frameDuration == 0) ? getBe32(&buffer[i]) : frameDuration;
+			i += 4;
+		}
+		fixedFrameSize = ((flags & 0x10) != 0) ? getBe32(&buffer[i]) : trackFrameSize;
+		frameOffset = baseOffset;
+		return true;
+	}
+	return false;
+}
+
+/********************************************************************
+ * @brief  Następna seria ramek (trun) w kawałku
+ *******************************************************************/
+bool audioFilesPlayerM4aFile::nextRun(void) {
+	uint64_t data, dataEnd;
+	uint8_t buffer[8];
+	framesLeft = 0;
+	if (!findAtom(nextRunOffset, trafEnd, atomName("trun"), data, dataEnd) || (file.read(data, buffer, 8) != 8)) {
+		return false;
+	}
+	nextRunOffset = dataEnd;
+	const uint32_t flags = getBe32(buffer);
+	const uint32_t count = getBe32(&buffer[4]);
+	data += 8;
+	if ((flags & 0x01) != 0) {
+		if (file.read(data, buffer, 4) != 4) {
+			return false;
+		}
+		frameOffset = baseOffset + (int64_t) (int32_t) getBe32(buffer);
+		data += 4;
+	}
+	data += ((flags & 0x04) != 0) ? 4 : 0;
+	const uint32_t durationFields = ((flags & 0x100) != 0) ? 1 : 0;
+	const bool hasSizes = (flags & 0x200) != 0;
+	runFields = durationFields + (hasSizes ? 1 : 0) + (((flags & 0x400) != 0) ? 1 : 0) + (((flags & 0x800) != 0) ? 1 : 0);
+	runSizeField = durationFields;
+	if ((data > dataEnd) || ((uint64_t) count * runFields * 4 > dataEnd - data) || (!hasSizes && (fixedFrameSize == 0))) {
+		return false;
+	}
+	sizes.offset = data;
+	sizes.count = hasSizes ? count : 0;
+	sizes.cacheCount = 0;
+	if ((durationFields != 0) && (fragmentCount == 0) && (count > 0) && !readTable(sizes, (count > 1) ? runFields : 0, frameDuration)) {	//z drugiej ramki: pierwsza w pliku bywa krótsza albo dłuższa
+		return false;
+	}
+	runFrame = 0;
+	framesLeft = count;
+	return true;
+}
+
+bool audioFilesPlayerM4aFile::seekFragment(uint64_t units) {
+	frame = (units / frameDuration < frameCount) ? (uint32_t) (units / frameDuration) : frameCount;
+	if (frame == frameCount) {
+		return true;
+	}
+	uint32_t low = 0, high = fragmentCount;
+	while (high - low > 1) {
+		const uint32_t middle = low + (high - low) / 2;
+		if (pFragments[middle].firstFrame <= frame) {
+			low = middle;
+		} else {
+			high = middle;
+		}
+	}
+	fragment = low;
+	if (!openFragment(pFragments[fragment].offset)) {
+		return false;
+	}
+	const uint32_t target = frame;
+	uint32_t size;
+	for (frame = pFragments[fragment].firstFrame; frame < target; frame++) {
+		if (!nextFragmentFrame(size)) {
+			return false;
+		}
+		framesLeft--;
+		frameOffset += size;
+	}
+	return true;
+}
+
+/********************************************************************
+ * @brief  Długość następnej ramki; w razie potrzeby otwiera następną serię
+ * 			albo następny kawałek
+ *******************************************************************/
+bool audioFilesPlayerM4aFile::nextFragmentFrame(uint32_t &size) {
+	while (framesLeft == 0) {
+		if (nextRun()) {
+			continue;
+		}
+		if ((fragment + 1 >= fragmentCount) || !openFragment(pFragments[++fragment].offset)) {
+			return false;
+		}
+	}
+	size = fixedFrameSize;
+	const bool isGood = (sizes.count == 0) || readTable(sizes, runFrame * runFields + runSizeField, size);
+	runFrame++;
+	return isGood;
 }

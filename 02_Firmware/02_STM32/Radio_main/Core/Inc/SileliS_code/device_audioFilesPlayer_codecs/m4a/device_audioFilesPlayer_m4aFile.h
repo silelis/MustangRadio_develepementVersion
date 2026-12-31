@@ -21,6 +21,9 @@ public:
 	static constexpr size_t MAX_CONFIG_SIZE = 64;					//[B]
 
 	explicit audioFilesPlayerM4aFile(audioFilesPlayerDecoderFile &file);
+	~audioFilesPlayerM4aFile(void);
+	audioFilesPlayerM4aFile(const audioFilesPlayerM4aFile&) = delete;
+	audioFilesPlayerM4aFile &operator=(const audioFilesPlayerM4aFile&) = delete;
 	bool open(void);												//false = to nie MP4 albo nie ma w nim obsługiwanego dźwięku
 	codec_t getCodec(void) const { return codec; }
 	uint8_t *getConfig(void) { return config; }
@@ -39,6 +42,11 @@ private:
 		uint32_t cacheCount;
 		uint8_t cache[256];
 	} table_t;
+	//Kawałek pliku (moof) - w plikach zapisywanych na bieżąco nie ma jednej tabeli ramek w moov
+	typedef struct {
+		uint64_t offset;											//atom moof [B od początku pliku]
+		uint32_t firstFrame;										//numer jego pierwszej ramki w utworze
+	} fragment_t;
 
 	static uint32_t getBe32(const uint8_t *pData);
 	bool readAtom(uint64_t offset, uint64_t end, uint32_t &type, uint64_t &dataOffset, uint64_t &nextOffset);
@@ -49,6 +57,11 @@ private:
 	bool readTable(table_t &table, uint32_t index, uint32_t &value);
 	bool findChunk(void);
 	bool getFrameSize(uint32_t index, uint32_t &size);
+	bool openFragments(uint64_t moov, uint64_t moovEnd);
+	bool openFragment(uint64_t offset);
+	bool nextRun(void);
+	bool seekFragment(uint64_t units);
+	bool nextFragmentFrame(uint32_t &size);
 
 	audioFilesPlayerDecoderFile &file;
 	codec_t codec;
@@ -67,6 +80,20 @@ private:
 	uint32_t groupIndex;											//wpis w groups dla tej grupy
 	uint32_t framesLeft;											//w tej grupie
 	uint64_t frameOffset;
+
+	//Plik w kawałkach
+	uint32_t trackId;
+	fragment_t *pFragments;											//nullptr = zwykły plik
+	uint32_t fragmentCount;
+	uint32_t fragment;												//bieżący
+	uint32_t frameDuration;											//[jednostki timeScale]
+	uint32_t trackFrameSize;										//wartość dla całej ścieżki (trex); 0 = w każdym kawałku osobno
+	uint64_t trafEnd;
+	uint64_t nextRunOffset;											//następna seria ramek (trun) w kawałku
+	uint64_t baseOffset;											//od tego miejsca liczone są dane kawałka
+	uint32_t runFields;												//liczb na ramkę w tabeli serii (tabela: sizes)
+	uint32_t runSizeField;											//która z nich to długość
+	uint32_t runFrame;												//numer ramki w serii; w serii zostało framesLeft
 };
 
 #endif /* INC_SILELIS_CODE_DEVICE_AUDIOFILESPLAYER_M4AFILE_H_ */

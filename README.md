@@ -10,7 +10,7 @@ https://github.com/bluekitchen/btstack/blob/master/LICENSE
 
 ## Odtwarzacz plików audio (STM32)
 
-Stan na 2026-12-30, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcze niedostępne.
+Stan na 2026-12-31, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcze niedostępne.
 
 ### Funkcje
 
@@ -42,7 +42,7 @@ Stan na 2026-12-30, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.spx` | Speex | libspeex + libogg | BSD |
 | `.aac` | AAC-LC, HE-AAC (ADTS) | PacketVideo aacdec | Apache 2.0 |
 | `.m4a` `.m4b` `.mp4` | AAC i ALAC w MP4 (z filmu sam dźwięk) | PacketVideo aacdec, Apple ALAC | Apache 2.0 |
-| `.mid` `.midi` | MIDI, wbudowane brzmienia | Sonivox EAS | Apache 2.0 |
+| `.mid` `.midi` `.rmi` | MIDI, wbudowane brzmienia | Sonivox EAS | Apache 2.0 |
 | `.wv` | WavPack | libwavpack | BSD |
 | `.mpc` | Musepack SV7 / SV8 | libmpcdec | BSD |
 | `.tta` | True Audio (TTA1) | libtta 1.2 | BSD |

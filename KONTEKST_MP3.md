@@ -82,11 +82,17 @@ Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających forma
 - Wyniki: tabela E w 9.12. Na radiu 2 pliki z karty (v2, 44,1 kHz stereo, 128 kbit/s). **Zostało (potrzebny użytkownik):** ton 1000 Hz mikrofonem i inne warianty (v1, mono, inne częstotliwości, prawdziwe pliki Microsoftu z rezerwuarem bitów) – na karcie takich plików nie ma, sprawdzone tylko na PC; wyjęcie karty; słuch.
 
 ##### Etap 4: znane błędy kodeków, po jednym: poprawka, test tego formatu, kontekst, commit i push
-12. K11, APE: sprawdzanie sumy kontrolnej ramki, żeby uszkodzony plik nie dawał szumu.
-13. K2, APE: krótsza cisza przy cofaniu (zapamiętany stan dekodera).
-14. MIDI w pliku RIFF (RMID), potem M4A w kawałkach (`moof`).
-15. K8 i K10, Opus 510 kbit/s oraz krótkie MIDI: tylko jeśli wystarczy mała zmiana w odtwarzaczu.
+12. K11, APE: ZROBIONE 2026-12-31 (kontrola zakresu próbek zamiast sumy kontrolnej, powód w KODEKI-1).
+13. K2, APE: ZROBIONE 2026-12-31 dla cofania.
+14. MIDI w pliku RIFF (RMID): ZROBIONE 2026-12-31, na radiu niesprawdzone (brak pliku na karcie). M4A w kawałkach (`moof`): ZROBIONE 2026-12-31, na PC zgodne z `ffmpeg`, na radiu niesprawdzone (brak pliku na karcie); zwykłe M4A, MP4 i ALAC dekodują się jak przed zmianą.
+15. K8 i K10: ZOSTAJĄ (2026-12-31), mała zmiana w odtwarzaczu nie wystarczy, powody w KODEKI-1. `device_audioFilesPlayer.cpp/.h` bez zmian.
 16. Bez poprawki: K7 i K9 (nie warto lub wnętrze biblioteki). K3 i K4 czekają na cache, które włączasz w CubeMX. O pozostaniu APE decydujesz Ty.
+
+##### ZACZĄĆ OD TEGO w następnej sesji (stan 2026-12-31): plan wykonany, zostały testy z użytkownikiem
+- Dograć na kartę i sprawdzić na radiu: `.rmi`, M4A w kawałkach (także długi, czas startu), WMA v1, mono i inne częstotliwości.
+- Wyjęcie karty podczas grania i ocena słuchem nowych kodeków.
+- Decyzje użytkownika: cache w CubeMX (K3, K4), czy APE zostaje.
+- Skrypty: `cofanie.py` i `skok1.py` (braki po FF / FR), `pc/apeszum.py` (uszkodzone ramki APE). W `pc/fuzz.py` „kod 0x2” = program testowy nie otworzył pliku; 3 takie przypadki 2026-12-31, pliki znikały z dysku, przyczyna nieustalona (może antywirus), więc te pliki są niesprawdzone.
 
 ##### Na koniec
 17. Raport: co zrobione, co się nie udało, diffy zmienionych plików. Czego nie da się szybko naprawić, opisuję w kontekstach i idę dalej.
@@ -139,7 +145,7 @@ Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających forma
 
 #### PO ZAKOŃCZENIU WSZYSTKICH KODEKÓW – ZADANIA KOŃCOWE (użytkownik 2026-12-30)
 Robić dopiero, gdy użytkownik uzna kodeki za skończone (także po decyzji o Amidze / SID / grach).
-- **A. Raport dla użytkownika:** jakie są znane bugi i jakich funkcji nie ma, z poważnością i oceną, czy da się naprawić (punkt startu: KODEKI-1, tabela K1–K11).
+- **A. Raport dla użytkownika:** jakie są znane bugi i jakich funkcji nie ma, z poważnością i oceną, czy da się naprawić (punkt startu: KODEKI-1, tabela K1–K10).
 - **B. Audyt kodu** (niżej): wycieki pamięci, niepotrzebne zmienne, wyścigi, błędy.
 - **C. Sprawdzić, czy wszystkie funkcje odtwarzacza są przetestowane na każdym kodeku,** i uzupełnić tylko braki (tego, co już zaliczone, nie powtarzać). Tabela kodek × funkcja: granie, pauza, następny, poprzedni, początek utworu, FF, FR, losowo, automatyczne przejście do następnego pliku, powrót z innego źródła, wyjęcie karty (granie, pauza, przewijanie), uszkodzony plik, fizyczne klawisze, słuch. Stan na dziś: początek 9.0.
 
@@ -550,7 +556,7 @@ Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może p
 - Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na PC i na radiu (także FF, FR, następny / poprzedni) i jest w commicie.
 - `device_audioFilesPlayer.cpp` bez zmian: tylko klasa kodeka i wpis w `decoderSwitch`. Tylko biblioteki bez warunków otwarcia naszego kodu.
 
-**Do powrotu:** KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` – tabela K1–K11 z poważnością i trudnością naprawy, pliki nieobsługiwane i proponowana kolejność. Poważnych (klasa W) nie ma. Najpierw cache (K3, K4), potem powtórzyć `Testy2`.
+**Do powrotu:** KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` – tabela K1–K10 z poważnością i trudnością naprawy, pliki nieobsługiwane i proponowana kolejność. Poważnych (klasa W) nie ma. Najpierw cache (K3, K4), potem powtórzyć `Testy2`.
 
 **Gdy coś nie działa i nie da się szybko naprawić (użytkownik 2026-12-30):** opisać tutaj i w `KONTEKST_ZNANE_BUGI.md` (plik, metoda, miejsce, objaw, co sprawdzono), iść dalej i wrócić później.
 
@@ -611,7 +617,7 @@ Radio_main/
 | AAC w plikach .aac (ADTS): LC, HE-AAC, HE-AAC v2; mono i stereo, 8–96 kHz, także zmiana częstotliwości w pliku | PacketVideo aacdec z Androida 4.0, `Middlewares/Third_Party/pvaac` | LC zgodne z `ffmpeg` do ±5; PNS i górne pasma HE-AAC różnią się losowym szumem (HE-AAC v1: górne pasma zwykle ok. 1–2,5 dB głośniej); HE-AAC v2 (PS) nie sprawdzony – brak pliku | 108 KB sterty, 111 KB flasha | LC do 17 %, HE-AAC do 34 % (w M4A) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne | do oceny |
 | M4A, M4B, MP4 (z filmu sam dźwięk): AAC i ALAC (16 / 24 bit, do 96 kHz) | własny parser MP4 + PacketVideo + Apple ALAC, `Middlewares/Third_Party/alac` | ALAC zgodne z `ffmpeg` co do bitu, AAC jak wyżej | tabele MP4 czytane z nośnika po 256 B | AAC do 26 %, ALAC do 45 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do 0,08 s | do oceny |
 | OPUS (mowa i muzyka, 6–510 kbit/s, ramki 2,5–120 ms; więcej niż 2 kanały: lewy i prawy przód; sklejone) | libopus (sam dekoder), `Middlewares/Third_Party/opus`; pojemnik OGG wspólny z Vorbis: `audioFilesPlayerDecoderOggContainer` | mowa zgodna z libopus co do bitu, muzyka z `ffmpeg` do ±5 | pamięć robocza biblioteki 120 KB ze sterty, nie ze stosu | do 54 % (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne co do próbki, przy skoku 0,2–0,5 s ciszy | do oceny |
-| MIDI (.mid, .midi), 64 głosy, wbudowane brzmienia | Sonivox EAS, `Middlewares/Third_Party/sonivox` | nie ma z czym porównać; wysokość nut o 0,4 % za wysoko (niesłyszalne), czas zgodny | 463 KB flasha (głównie brzmienia); stos bez zmian | do 35 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do 2 ms, ale nuta trwająca w miejscu skoku milczy do następnej | do oceny |
+| MIDI (.mid, .midi, .rmi), 64 głosy, wbudowane brzmienia | Sonivox EAS, `Middlewares/Third_Party/sonivox` | nie ma z czym porównać; wysokość nut o 0,4 % za wysoko (niesłyszalne), czas zgodny | 463 KB flasha (głównie brzmienia); stos bez zmian | do 35 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do 2 ms, ale nuta trwająca w miejscu skoku milczy do następnej | do oceny |
 | WavPack (.wv): 8–32 bity i float, mono i stereo, 8–96 kHz; więcej niż 2 kanały: gra lewy i prawy przód | libwavpack (sam dekoder), `Middlewares/Third_Party/wavpack` | zgodne z `ffmpeg` co do bitu (float: ±1); 1400 uszkodzonych plików bez błędu | 29 KB flasha; na stercie cały blok pliku (zwykle ok. 60 KB, przy 96 kHz / 32 bit ok. 290 KB) | do 36 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne co do próbki, ale przy skoku krótka cisza (ok. 0,1–0,3 s) | do oceny |
 | Musepack (.mpc): SV7 i SV8, mono i stereo, 32–48 kHz | libmpcdec r495, `Middlewares/Third_Party/musepack` | zgodne z `ffmpeg` do ±1 (biblioteka poprawnie obcina 481 próbek opóźnienia filtru, `ffmpeg` nie); 1600 uszkodzonych plików bez błędu | 31 KB flasha, 6 KB RAM, ok. 65 KB sterty | do 19 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne, przy skoku krótka cisza (ok. 0,05 s) | do oceny |
 | TTA (.tta), TTA1: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | libtta 1.2, `Middlewares/Third_Party/libtta` | zgodne z `ffmpeg` co do bitu; 700 uszkodzonych plików bez błędu | 5 KB flasha, 5 KB RAM | 43 % przy 44,1 kHz (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne co do próbki, przy skoku krótka cisza (ok. 0,1–0,3 s) | do oceny |
@@ -619,7 +625,7 @@ Radio_main/
 | APE (.ape), Monkey's Audio 3.95 i nowsze: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | nasz dekoder w C na podstawie SDK 13.74, `Middlewares/Third_Party/monkeysaudio` | zgodne z `ffmpeg` co do bitu na PC (poziomy 1000–5000); na radiu bufor I2S zgodny ze wzorcem; 1000 uszkodzonych plików bez błędu | 7 KB flasha | Normal 54–60 % (I-Cache wyłączony), na próbę z I-Cache 49 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne, ale z ciszą: zwykle do ok. 1 s, w plikach 3.95–3.97 do kilku sekund (KODEKI-1) | do oceny |
 | WMA (.wma): Standard v1 i v2, mono i stereo, 8–48 kHz, także z rezerwuarem bitów | FFmpeg n7.1 (LGPL 2.1), `Middlewares/Third_Party/ffmpeg_wma`; parser ASF własny | 39 plików zgodnych z `ffmpeg` do ±1 (24 zakodowane w `ffmpeg`, 2 z karty, 13 z archiwum próbek FFmpeg); 1298 uszkodzonych plików bez błędu | 51 KB flasha, ok. 311 KB sterty zajęte w czasie grania (wolne 497 KB), wolny stos 6324 B | 20 % (bufor I2S zgodny z `ffmpeg` do ±1) | FF, FR, pauza, następny / poprzedni, początek, koniec pliku, losowo i powrót z innych źródeł sprawdzone na radiu; skoki dokładne do 1 ms, z rezerwuarem bitów do ok. 25 ms, przy skoku krótka cisza (ok. 0,1 s) | do oceny |
 
-**AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików w kawałkach (`moof`), uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
+**AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
 
 **Licencje i usuwanie bibliotek (2026-12-30)**
 - **Zgodność z licencjami:** zostawić pliki licencji i nagłówki, oznaczać zmienione pliki, a do firmware dołączyć `THIRD_PARTY_LICENSES` (**jeszcze niezrobione**). Dokładna lista dla każdej biblioteki: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 4b, WMA: pkt 5.
