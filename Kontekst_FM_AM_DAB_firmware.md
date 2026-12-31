@@ -66,4 +66,5 @@
    - **(c) wykrywanie przy starcie – STM32 pinguje adresy I2C** i sam ustala, jakie układy są na płytce (ewentualnie dodatkowo odczyt rejestru ID, gdzie jest). Plus: jedna binarka dla różnych wersji płytki. Minus: wymaga (a) – wszystkie sterowniki w binarce; układy na tym samym adresie trzeba rozróżnić rejestrem ID; brak odpowiedzi = brak układu czy awaria (decyzja: menu bez tej funkcji + log).
    - Możliwe połączenia: (a)+(b) – interfejs wirtualny, a `#define` wybiera, która klasa pochodna jest kompilowana / tworzona; (a)+(c) – interfejs wirtualny, obiekt tworzony po wykryciu pingiem.
 3. Interfejs Si468x (I2C czy SPI) i sposób ładowania obrazów (z flash STM32 / z zewnętrznej SPI flash). **2026-12-16:** obrazy rev 026 planowane w QSPI STM32 (W25Q128, `0x90000000`, tablica z CRC) – `KONTEKST_LOADER_QSPI.md` pkt 6.
+   - **DO ZROBIENIA (użytkownik 2026-12-31): przejrzeć stałe dane kodeków audio i przenieść je do QSPI**, bo będą tam też pliki `.bin` Si468x. Lista z rozmiarami i warunki: `KONTEKST_LOADER_QSPI.md` pkt 6.6.
 4. Mapowanie częstotliwości / stacji na wskazówkę i diody ESP32.

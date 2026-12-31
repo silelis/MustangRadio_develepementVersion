@@ -191,6 +191,29 @@ Aplikacja **nie korzysta z symboli linkera** (np. `_binary_..._start`) – czyta
 - Wady: źródła po ok. 3,3 MB na obraz – wolna kompilacja i ciężki indeksator CubeIDE; CRC trzeba policzyć osobno (skrypt albo przy pierwszym uruchomieniu); **aplikacja odwołuje się do symboli tablic** → nie da się ich wyłączyć w Debug bez `#if` (inaczej błędy linkera), a gdy są w Debug, każdy start debugowania przepisuje ok. 1,6 MB QSPI. Dla Debug musiałby zostać odczyt przez stałą tablicę pod `0x90000000` (jak w pkt 6.2) – czyli i tak dwa sposoby dostępu.
 - **DECYZJA (użytkownik 2026-12-16): zostają pliki `.bin`** – `.incbin` + skrypt (pkt 6.3); tablic C nie używamy (najwyżej jako źródło do porównania przy teście CRC). Adresów obrazów nie ustawiamy atrybutami ani osobnymi sekcjami w linkerze (GCC nie ma atrybutu z adresem – tylko sekcja + adres w skrypcie linkera) – adresy ustala skrypt, aplikacja czyta je z tablicy pod `0x90000000`.
 
+### 6.6 Stałe dane kodeków audio w QSPI (użytkownik 2026-12-31) – DO ZROBIENIA
+**Zadanie:** przejrzeć stałe dane kodeków odtwarzacza plików i przenieść je z wewnętrznego flasha do QSPI, obok obrazów Si468x.
+
+Stan 2026-12-31: program Debug zajmuje 1237 KB z 2048 KB (wolne 811 KB), Release 1133 KB (wolne 915 KB). Miejsca dziś nie brakuje.
+
+| Kodek (plik `.o` w `device_audioFilesPlayer_codecs/`) | Stałe dane | Uwagi |
+|---|---|---|
+| MIDI (`midiLibrary`) | 440 KB (bajtów 440 273) | w tym `eas_samples` 424 354 B: jedna tablica z brzmieniami, **od niej zacząć** |
+| OGG (`oggLibrary`) | 52 KB | okna `vwin*`, `crc_lookup` |
+| Opus (`opusLibrary`) | 32 KB | |
+| AAC (`aacLibrary`) | 31 KB | |
+| WMA (`wmaLibrary`) | 26 KB | |
+| Speex | 12 KB | |
+| Musepack | 12 KB | dwa pliki `.o` |
+| MP3, WAV, FLAC | po 7–8 KB | |
+
+Propozycja (nic jeszcze nie sprawdzone na sprzęcie):
+1. **Najpierw tylko `eas_samples`** – to ok. 70 % stałych danych kodeków. Reszta to małe tabele czytane przy każdej ramce; w QSPI mogą spowolnić dekodery, a dają razem ok. 180 KB. Przenosić tylko, gdy zabraknie miejsca.
+2. **Bez zmian w bibliotece:** w skrypcie linkera osobna sekcja na `*(.rodata.eas_samples)`, przed ogólnym `*(.rodata*)`; sprawdzić, że kompilator daje tablicy własną sekcję (`-fdata-sections`).
+3. **Osobny obszar w mapie 6.1**, wyrównany do 64 KB, rozłączny z obrazami Si468x i licencją.
+4. **QSPI w trybie memory-mapped przed graniem;** gdy pusty lub nie działa, MIDI pomijane z logiem, reszta kodeków gra. Tu kod korzysta z symbolu linkera, więc dane muszą pasować do wersji programu (inaczej niż obrazy z tablicą 6.2).
+5. **Pomiar przed decyzją:** obciążenie MIDI (dziś ok. 35–47 %) z brzmieniami w QSPI, bez cache i z D-Cache, przy 64 głosach. QSPI jest wolniejsze od wewnętrznego flasha, a próbki są czytane w wielu miejscach naraz.
+
 ## 7. Klucz licencji
 
 - **Nie przechowywać klucza, który da się po prostu skopiować:** W25Q128 to osobny układ z jawną zawartością (programator z klipsem SOIC); **H7A3 nie ma OTFDEC** (sprzętowe deszyfrowanie QSPI – tylko H7B0/H7B3); RDP chroni tylko wnętrze STM32.

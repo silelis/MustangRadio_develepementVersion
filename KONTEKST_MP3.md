@@ -79,19 +79,25 @@ Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających forma
 - Gra WMA Standard v1 i v2, mono i stereo, 8–48 kHz (tylko rozszerzenie `.wma`). WMA Pro, Lossless, Voice i pliki z DRM są pomijane z logiem „WMA: no decoder or out of memory”. `device_audioFilesPlayer.cpp/.h` bez zmian.
 - Biblioteka `Middlewares/Third_Party/ffmpeg_wma/`: pliki FFmpeg n7.1 (zmienione oznaczone na początku), nasze `ffmpeg_compat.*` (bity, VLC, MDCT zamiast libavutil) i `wmaDecoder.*`. Dekoder oddaje po jednej ramce; oryginał oddawał cały blok (do 15 ramek, ok. 245 KB).
 - Nasze klasy w `wma/`: `audioFilesPlayerDecoderWma` i parser ASF `audioFilesPlayerAsfFile`. Skok: wyszukiwanie połówkowe po czasie w pakietach.
-- Wyniki: tabela E w 9.12. Na radiu 2 pliki z karty (v2, 44,1 kHz stereo, 128 kbit/s). **Zostało (potrzebny użytkownik):** ton 1000 Hz mikrofonem i inne warianty (v1, mono, inne częstotliwości, prawdziwe pliki Microsoftu z rezerwuarem bitów) – na karcie takich plików nie ma, sprawdzone tylko na PC; wyjęcie karty; słuch.
+- Wyniki: tabela E w 9.12. Na radiu 14 plików (2 wcześniejsze i 12 z `Testy3/WMA`): v1 i v2, mono i stereo, 8–48 kHz, 4 pliki z publicznego zbioru próbek FFmpeg. **Zostało (potrzebny użytkownik):** wyjęcie karty; słuch.
 
 ##### Etap 4: znane błędy kodeków, po jednym: poprawka, test tego formatu, kontekst, commit i push
 12. K11, APE: ZROBIONE 2026-12-31 (kontrola zakresu próbek zamiast sumy kontrolnej, powód w KODEKI-1).
 13. K2, APE: ZROBIONE 2026-12-31 dla cofania.
-14. MIDI w pliku RIFF (RMID): ZROBIONE 2026-12-31, na radiu niesprawdzone (brak pliku na karcie). M4A w kawałkach (`moof`): ZROBIONE 2026-12-31, na PC zgodne z `ffmpeg`, na radiu niesprawdzone (brak pliku na karcie); zwykłe M4A, MP4 i ALAC dekodują się jak przed zmianą.
+14. MIDI w pliku RIFF (RMID): ZROBIONE 2026-12-31, na radiu sprawdzone. M4A w kawałkach (`moof`): ZROBIONE 2026-12-31, na PC zgodne z `ffmpeg`, na radiu sprawdzone; zwykłe M4A, MP4 i ALAC dekodują się jak przed zmianą.
 15. K8 i K10: ZOSTAJĄ (2026-12-31), mała zmiana w odtwarzaczu nie wystarczy, powody w KODEKI-1. `device_audioFilesPlayer.cpp/.h` bez zmian.
 16. Bez poprawki: K7 i K9 (nie warto lub wnętrze biblioteki). K3 i K4 czekają na cache, które włączasz w CubeMX. O pozostaniu APE decydujesz Ty.
 
 ##### ZACZĄĆ OD TEGO w następnej sesji (stan 2026-12-31): plan wykonany, zostały testy z użytkownikiem
-- Dograć na kartę i sprawdzić na radiu: `.rmi`, M4A w kawałkach (także długi, czas startu), WMA v1, mono i inne częstotliwości.
+- **Test na radiu ZROBIONY 2026-12-31** (21 plików w `Testy3` na karcie; kopia: `D:\MustangRadio_SD_do_dogrania_2026-12-31`). Nie powtarzać bez potrzeby. Błędów w kodzie nie znaleziono:
+  - w zwykłym graniu 0 braków; obciążenie: WMA 2–23 %, M4A w kawałkach 5–50 %, `.rmi` ok. 40 %, uszkodzony APE Normal ok. 60 %;
+  - ton 1000 Hz mikrofonem (WMA, AAC, ALAC); bufor I2S wobec wzorca z PC: różnica najwyżej 2 (6 plików, 94–96 z 96 kawałków zgodnych; pojedyncze niezgodne prawdopodobnie przez odczyt w chwili zmiany bufora);
+  - FF, FR, początek, poprzedni, następny, pauza na 13 plikach; koniec pliku na 6; losowo 8 przejść; powrót z innych źródeł na 7 plikach; sterta nie rośnie po dwóch rundach 6 plików;
+  - uszkodzony APE gra do końca; M4A 1 h (3600 kawałków po 1 s) rusza po ok. 4 s, po powrocie wraca w to samo miejsce, także po wyjściu z SD w trakcie otwierania;
+  - kontrola po zmianie rozpoznawania `RIFF`: MP3, WAV, W64, WavPack grają.
 - Wyjęcie karty podczas grania i ocena słuchem nowych kodeków.
 - Decyzje użytkownika: cache w CubeMX (K3, K4), czy APE zostaje.
+- Skrypty z testu na radiu: `koniec2.py` (koniec pliku), `losowo.py`, `startczas.py` (czas startu), `wznow2.py` i `nasd.py` (powrót na SD).
 - Skrypty: `cofanie.py` i `skok1.py` (braki po FF / FR), `pc/apeszum.py` (uszkodzone ramki APE). W `pc/fuzz.py` „kod 0x2” = program testowy nie otworzył pliku; 3 takie przypadki 2026-12-31, pliki znikały z dysku, przyczyna nieustalona (może antywirus), więc te pliki są niesprawdzone.
 
 ##### Na koniec
