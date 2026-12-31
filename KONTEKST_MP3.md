@@ -76,6 +76,8 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 **Zmierzone na PC:** bez wycieków; skoki co do próbki (8 plików); zgodność obwiedni z ffmpeg 0,70–1,00 (SPC 0,95 i 0,99 po wyrównaniu tempa: ffmpeg gra SPC o 0,23 % za szybko, my dobrze). Uszkodzone pliki: 4 błędy znalezione i poprawione (GBS: licznik programu ponad 16 bitów; VGM: polecenie do układu spoza nagłówka; VGM: zegar 0 z bitem „dwa układy”; GBS: stos ustawiony na rejestry dźwięku dawał `assert`), po ostatniej poprawce 1548 plików bez błędu. SID po przeniesieniu na klasę wspólną: dźwięk identyczny (15 z 15 plików), poza krótszym końcem dwóch plików z długą ciszą (Antipop 48,7 s, Arkanoid 150 s; muzyka tam już nie wraca). RAM utworu do ok. 550 KB.
 
+**2027-01-01 ZACZĄĆ OD PUNKTU 9 (sprzęt diod LED), decyzja użytkownika 2026-12-31. Radia nie resetować ani nie wyłączać przed sprawdzeniem styków.** Potem reszta listy.
+
 **DO SPRAWDZENIA, po kolei:**
 1. **SD-2** – poprawka `SD_abortTransfer()` po zgodzie użytkownika na diff, potem `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` (gry, MOD i SID) i `wyjecie.py gpfr`. Bez poprawki ten test zatrzymuje granie do resetu; `taski.py` pokazuje wtedy `mediaDetect` w `SD_FindSCR`.
 2. NSF z dodatkowymi układami (VRC6, VRC7, Namco, MMC5, FME7): brak plików testowych, sprawdzony tylko FDS.
