@@ -1265,7 +1265,7 @@ bool audioFilesPlayer::resumeFile(uint64_t *pFileSize) {
 	const uint64_t offset = resume.fileOffset;
 	const uint32_t playedSamples = resume.playedSamples;
 	const bool isSameFile = (strcmp(resume.filePath, now.filePath) == 0) && (resume.fileSize == *pFileSize)
-			&& ((offset + FILE_BUFFER_RESERVE) < *pFileSize)	//sam koniec utworu: może nie być już całej ramki - od początku
+			&& ((offset + ((*pFileSize < 8 * FILE_BUFFER_RESERVE) ? (*pFileSize / 8) : FILE_BUFFER_RESERVE)) < *pFileSize)	//sam koniec utworu: może nie być już całej ramki - od początku; mały plik (SID, MIDI): ostatnia 1/8
 			&& (offset > this->fileData.filePosition);	//filePosition = początek dźwięku; wcześniej jest znacznik ID3 (okładka) - nie czytać go
 	if (isSameFile) {
 		if (!this->startFileReading(now.filePath, offset, pFileSize)) {

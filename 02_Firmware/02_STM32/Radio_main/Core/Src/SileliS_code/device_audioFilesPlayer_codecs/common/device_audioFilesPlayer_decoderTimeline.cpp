@@ -15,7 +15,21 @@
 #include <assert.h>
 
 audioFilesPlayerDecoderTimeline::audioFilesPlayerDecoderTimeline(void) :
-		totalSamples(0), sampleRate(0), channels(0), playedSamples(0), startSamples(0), acknowledgedBytes(0), isStarted(false) {
+		totalSamples(0), sampleRate(0), channels(0), pcmSamples(PCM_SAMPLES), playedSamples(0), startSamples(0), acknowledgedBytes(0), isStarted(false) {
+}
+
+/********************************************************************
+ * @brief  Dobiera wielkość kawałka dźwięku do wielkości pliku
+ *
+ * Każde decodeFrame() musi oddać odtwarzaczowi choć 1 bajt pliku. Plik SID
+ * ma czasem 1 KB, a gra 3 minuty - przy małych kawałkach skończyłby się za
+ * wcześnie.
+ *******************************************************************/
+void audioFilesPlayerDecoderTimeline::setPcmSize(void) {
+	const uint64_t fileBytes = file.getSize() - file.getAudioStart();
+	while ((pcmSamples < MAX_PCM_SAMPLES) && (totalSamples / (pcmSamples / 2) > fileBytes / 2)) {
+		pcmSamples *= 2;
+	}
 }
 
 /********************************************************************
@@ -27,7 +41,7 @@ void audioFilesPlayerDecoderTimeline::decodeFrame(const uint8_t *pData, size_t s
 	assert(pData);
 	assert(pPcm);
 	assert(pFrame);
-	const size_t maxSamples = PCM_SAMPLES / 2;
+	const size_t maxSamples = pcmSamples / 2;
 	if (!isStarted) {
 		isStarted = true;
 		startSamples = audioFilesPlayerDecoderFile::getPlayedSamples();

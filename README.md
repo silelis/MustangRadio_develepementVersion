@@ -45,8 +45,9 @@ Stan na 2026-12-31, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.tta` | True Audio (TTA1) | libtta 1.2 | BSD |
 | `.ape` | Monkey's Audio 3.95 i nowsze | własny dekoder na podstawie Monkey's Audio SDK | BSD |
 | `.wma` | WMA Standard (v1, v2) | FFmpeg | LGPL 2.1 |
+| `.mod` `.xm` `.s3m` `.it` | moduły muzyczne (Amiga, PC) | libxmp-lite 4.6.2 | MIT |
 
-Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane.
+Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Moduły muzyczne rozpakowują się do pamięci RAM: grają te, które zajmują do ok. 700 KB (zwykle pliki do 150–300 KB), większe są pomijane.
 
 ### Obciążenie procesora
 
@@ -69,6 +70,7 @@ STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku
 | Musepack SV7 |      16 % |    13 % |         6 % |
 | AAC          |      15 % |    11 % |         5 % |
 | FLAC         |      12 % |    11 % |         6 % |
+| XM (moduł)   |      12 % |       – |           – |
 
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.
 
@@ -115,7 +117,7 @@ Licencja projektu jest w przygotowaniu; zasady poniżej to plan, a plik `LICENSE
 - **Użytek niekomercyjny:** bezpłatny.
 - **Użycie komercyjne** sprzętu i firmware STM32: tylko za zgodą autora.
 - **Firmware STM32:** freemium, czyli bezpłatna wersja podstawowa i funkcje płatne.
-- **Firmware ESP32:** open source, GPLv3 (wymaga tego użyta biblioteka); obowiązują warunki GPLv3.
+- **Firmware ESP32:** obecnie GPLv3 (wymaga tego użyta biblioteka) i obowiązują jej warunki; po jej zastąpieniu freemium, jak STM32.
 - **Biblioteki innych autorów:** każda na własnej licencji, teksty w ich katalogach.
 
 Szczegóły: [KONTEKST_LICENCJE.md](KONTEKST_LICENCJE.md), wykaz bibliotek: [KONTEKST_MONETYZACJA_PODPIS_Ed25519.md](KONTEKST_MONETYZACJA_PODPIS_Ed25519.md).

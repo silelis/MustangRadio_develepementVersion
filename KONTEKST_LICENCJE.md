@@ -6,7 +6,7 @@
 ## 1. Decyzje użytkownika (2026-12-31)
 - Projekt jest **darmowy do użytku niekomercyjnego**.
 - **Użycie komercyjne sprzętu i firmware wymaga zgody autora.**
-- Firmware **ESP32: open source**. Firmware **STM32: freemium** (wersja darmowa i płatne funkcje odblokowywane podpisem Ed25519).
+- Firmware **ESP32 i STM32: freemium** (wersja darmowa i płatne funkcje odblokowywane podpisem Ed25519).
 - Własną licencję trzeba dopiero napisać (projekt: pkt 4).
 
 ## 2. Stan na dziś
@@ -17,19 +17,19 @@
 
 | Część | Katalog | Licencja (plan) | Użycie komercyjne |
 |---|---|---|---|
-| Firmware ESP32 | `02_Firmware/01_ESP32/HMI_and_bluetooth` | GPLv3 | **wolno każdemu na warunkach GPLv3 – zgody nie da się wymagać** (pkt 3a) |
+| Firmware ESP32 | `02_Firmware/01_ESP32/HMI_and_bluetooth` | dziś GPLv3 (biblioteka), docelowo własna, niekomercyjna | dziś wolno na warunkach GPLv3; po usunięciu biblioteki tylko za zgodą autora (pkt 3a) |
 | Firmware STM32, własny kod | `02_Firmware/02_STM32/Radio_main/Core` (bez plików ST) | własna, niekomercyjna | tylko za zgodą autora |
 | Płatne funkcje STM32 | osobne pliki, poza repo publicznym | własna, zamknięta, klucz na jedno radio | tylko za zgodą autora |
 | Sprzęt: schematy, płytki, obudowy | `01 Hardware - *`, `03 Manufacturing`, `05 Mustang radio final version` | propozycja: CC BY-NC-SA 4.0 | tylko za zgodą autora (pkt 3b) |
 | Biblioteki innych autorów | `Middlewares/`, `Drivers/`, `Components/` | każda zostaje na swojej | według ich licencji |
 | Materiały producentów | `02_Firmware/04_si468x`, noty katalogowe PDF | producenta | pkt 5 |
 
-### 3a. Sprzeczność do rozstrzygnięcia: ESP32
-Biblioteka `arduino-audio-tools` jest na GPLv3, więc cały program ESP32 też musi być na GPLv3. GPLv3 pozwala każdemu używać go i sprzedawać (z kodem źródłowym) i **zabrania dopisywania ograniczeń takich jak „tylko niekomercyjnie”**. Do wyboru:
-1. **Zostawić GPLv3 (propozycja).** ESP32 jest naprawdę open source, a komercyjnie chronione są STM32 i sprzęt. Bez nich sam ESP32 nie jest radiem.
-2. Zastąpić `I2SStream` własnym wyjściem I2S i dać ESP32 na licencję niekomercyjną. Wtedy jest to „kod dostępny”, a nie open source w ścisłym znaczeniu.
-
-Pliki wspólne `main/common` są własne: w ESP32 na GPLv3, w STM32 na własnej licencji.
+### 3a. ESP32: freemium, jak STM32 (decyzja użytkownika 2026-12-31)
+- Własny firmware ESP32 ma być freemium, użycie komercyjne za zgodą autora; licencje stosu Bluetooth mają być dochowane. Bluedroid / ESP-IDF, ESP32-A2DP i `led_strip` są na Apache 2.0: pozwalają na to, trzeba dołączyć tekst licencji, noty autorów i oznaczyć zmienione pliki.
+- **Przeszkoda: `arduino-audio-tools` (GPLv3).** Dopóki jest w programie, cały program ESP32 musi być na GPLv3, a ona zabrania dopisywania zakazu użycia komercyjnego.
+- **DO ZROBIENIA po muzyce retro (kod ESP32: najpierw diff i zgoda):** zastąpić `I2SStream` w `main/bt_audio/` własną klasą wyjścia dziedziczącą po `BluetoothA2DPOutput` (ESP32-A2DP), na sterowniku I2S z ESP-IDF. Kodu z `arduino-audio-tools` nie kopiować. Potem usunąć bibliotekę z `main/CMakeLists.txt` i `Components/ESP32-A2DP/CMakeLists.txt`. Zachować high-Z I2S (start, Off, DOWN, power off) i sprawdzić granie z telefonu.
+- Wersje wydane wcześniej z tą biblioteką pozostają na GPLv3.
+- Płatnych funkcji i klucza nadal pilnuje STM32 (monetyzacja pkt 3).
 
 ### 3b. Sprzęt
 Prawo autorskie chroni rysunki i pliki projektu. Samo wykonanie i sprzedaż urządzenia według schematu może nie być nim objęte. Zapytać prawnika, czy potrzebna jest dodatkowa ochrona (umowa, wzór, znak towarowy).
@@ -41,12 +41,12 @@ Prawo autorskie chroni rysunki i pliki projektu. Samo wykonanie i sprzedaż urz�
 - Patenty (AAC, HE-AAC, WMA) nie są objęte żadną z tych licencji.
 
 ## 4. Projekt własnej licencji (DO POPRAWY I ZATWIERDZENIA, NIE OBOWIĄZUJE)
-Dotyczy własnego kodu STM32. Zamiast własnego tekstu można wziąć gotową, sprawdzoną licencję **PolyForm Noncommercial 1.0.0** (propozycja: ją, z osobną informacją o zgodzie komercyjnej). Potrzebna wersja angielska.
+Dotyczy własnego kodu STM32 i, po usunięciu `arduino-audio-tools`, ESP32. Zamiast własnego tekstu można wziąć gotową, sprawdzoną licencję **PolyForm Noncommercial 1.0.0** (propozycja: ją, z osobną informacją o zgodzie komercyjnej). Potrzebna wersja angielska.
 
 > **Licencja Mustang Radio, użytek niekomercyjny**
 > Copyright (c) [lata] [autor]
 >
-> 1. **Zakres.** Licencja obejmuje własny kod STM32 autora w tym repozytorium. Nie obejmuje bibliotek innych autorów, materiałów producentów, firmware ESP32 (GPLv3) ani projektów sprzętu (osobna licencja).
+> 1. **Zakres.** Licencja obejmuje własny kod STM32 i ESP32 autora w tym repozytorium. Nie obejmuje bibliotek innych autorów, materiałów producentów ani projektów sprzętu (osobna licencja).
 > 2. **Co wolno bezpłatnie.** Używać, kopiować, zmieniać i przekazywać kod dalej wyłącznie w celach niekomercyjnych: na własny użytek, do nauki, badań i hobby.
 > 3. **Warunki.** Zachować tę licencję i informację o autorze, oznaczyć zmiany, a zmienioną wersję przekazywać na tych samych zasadach.
 > 4. **Użycie komercyjne** wymaga wcześniejszej pisemnej zgody autora. Jest nim w szczególności sprzedaż kodu, programu, urządzeń lub zestawów, które go zawierają, oraz płatny montaż i płatne usługi z jego użyciem.
@@ -66,15 +66,16 @@ Dotyczy własnego kodu STM32. Zamiast własnego tekstu można wziąć gotową, s
 - **Biblioteki retro** (libxmp, cRSID, Game Music Emu): licencję przeczytać w źródle przed dodaniem; Game Music Emu bez emulatora YM2612 z MAME (z nim całość jest na GPL).
 
 ## 6. Do zrobienia
+0. ESP32: usunąć `arduino-audio-tools` (pkt 3a).
 1. Odpowiedzi użytkownika (pkt 7).
 2. Prawnik: tekst licencji, Unlicense z przeszłości, sprzęt, sprzedaż, patenty.
-3. Pliki: `LICENSE` (krótki podział jak w pkt 3), licencja STM32, `LICENSE` GPLv3 w katalogu ESP32, licencja sprzętu w katalogach sprzętu, krótka nota w nagłówkach własnych plików.
+3. Pliki: `LICENSE` (krótki podział jak w pkt 3), licencja STM32, licencja w katalogu ESP32 (dopiero po usunięciu `arduino-audio-tools`), licencja sprzętu w katalogach sprzętu, krótka nota w nagłówkach własnych plików.
 4. `THIRD_PARTY_LICENSES` (lista: monetyzacja pkt 4b) do firmware, instrukcji i menu „o radiu”.
 5. Repo publiczne z nową historią i listą dozwolonych plików (monetyzacja pkt 2).
 6. Po każdej zmianie licencji poprawić sekcję „Licencje” w `README.md`.
 
 ## 7. Pytania do użytkownika
-1. ESP32: zostaje GPLv3 (komercyjnie wolno bez zgody), czy usuwamy `arduino-audio-tools`?
+1. ~~ESP32~~: freemium, usuwamy `arduino-audio-tools` (pkt 3a).
 2. Licencja STM32: gotowa PolyForm Noncommercial czy własny tekst z pkt 4?
 3. Sprzęt: czy CC BY-NC-SA 4.0 pasuje?
 4. Jaki podpis autora ma być w licencji (imię i nazwisko, nick, firma) i jaki kontakt w sprawie zgody komercyjnej?
