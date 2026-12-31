@@ -69,6 +69,10 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | K8 | Opus 510 kbit/s: 2 braki na samym początku pliku (`max_510k.opus`) | N | nie jest mała (sprawdzone w kodzie 2026-12-31): DMA rusza dopiero przy obu pełnych połowach `i2sBuffer`, więc więcej zapasu = większy bufor (RAM) w `device_audioFilesPlayer.h`. Dla 2 braków nie warto |
 | K9 | HE-AAC: wysokie tony o ok. 1–2,5 dB głośniejsze niż w `ffmpeg` | N | trudna: wewnątrz biblioteki `pvaac` |
 | K10 | MIDI: bardzo krótkie pliki wznawiają się od początku; kilka nut na długi czas = plik urywa się za wcześnie; to samo robi sztuczny APE z samą ciszą | N | średnia: odtwarzacz liczy postęp w bajtach pliku, trzeba by zmienić jego zasadę |
+| K12 | WMA po wyjęciu karty: cisza od razu (poniżej 1 s), ale piny I2S w high-Z dopiero po 3–6 s (inne formaty 0,4–2,5 s) | N | nie warto; prawdopodobnie dekoder kilka razy z rzędu próbuje czytać i czeka na błąd karty |
+| K13 | WMA: krótka cisza po FF / FR, ok. 1–2 braki na skok (14–18 po 15 skokach) w plikach 44,1 kHz; przy 8 kHz brak | N | nie warto; cache pewnie skróci (niezmierzone) |
+| K14 | Długi M4A / MP4 w kawałkach (1 h, 3600 kawałków): rusza po ok. 4 s, w tym czasie klawisze i wyjście z SD czekają | N | średnia: czytać nagłówki kawałków w trakcie grania, nie wszystkie przy otwarciu |
+| K15 | HE-AAC v2: miejscami inna faza prawego kanału niż w `ffmpeg` (mniej przestrzenny dźwięk, bez trzasków) | N | nie warto: `pvaac` nie obsługuje opcjonalnych parametrów IPD / OPD |
 
 **Nieobsługiwane pliki** (pomijane, radio gra dalej; poważność N):
 
@@ -88,11 +92,12 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 **Proponowana kolejność:** I-Cache i D-Cache (K3, K4) → reszta tylko, gdy będzie przeszkadzać.
 
 ### Szczegóły
+- **Wyjęcie karty przy małym pliku (MIDI):** poprawione 2026-12-31 w `audioFilesPlayer::decodeFile()`: `isMediaReady()` jest sprawdzane przed każdą ramką, nie tylko w pauzie. Nie cofać: mały plik jest cały w `fileBuffer`, więc błędu odczytu nie będzie i muzyka grałaby do końca utworu.
 - **M4A / MP4 w kawałkach (`moof`):** od 2026-12-31 gra (`audioFilesPlayerM4aFile::openFragments()`). Sprawdzone na PC i na radiu, na plikach zrobionych `ffmpeg` (AAC i ALAC, DASH, CMAF, film): próbki jak w `ffmpeg`, skoki do ok. 75 ms. Przy otwarciu czyta nagłówki wszystkich kawałków, więc długi plik z krótkimi kawałkami rusza z opóźnieniem: 1 h po 1 s (3600 kawałków) ok. 4 s; w tym czasie klawisz następny / poprzedni i wyjście z SD też czekają. Czas ramki bierze z drugiej ramki pliku; plik, w którym czasy ramek są różne, gra, ale skok może trafić obok.
 - **M4A / MP4 ucięte bez `moov`, tabela `stz2`:** plik pomijany, log „M4A: no decoder or out of memory”. Sprawdzone: `uciety.m4a` na PC i radiu.
 - **AAC 5.1:** nie gra (na PC 0 próbek). Miejsce: `device_audioFilesPlayer_aac.cpp`, biblioteka `pvaac` obsługuje najwyżej 2 kanały.
 - **HE-AAC:** wysokie tony ok. 1–2,5 dB głośniejsze niż w `ffmpeg` (do ok. 6 dB przy 18–20 kHz w `sbr_48`) – cecha biblioteki `pvaac`. Na radiu gra (obciążenie do 37 %); FF, FR, pauza, następny / poprzedni na pliku `.aac` sprawdzone 2026-12-30.
-- **HE-AAC v2 (parametryczne stereo):** na PC gra (2 pliki, zgodność z `ffmpeg` 0,999 w pliku `al_sbr_ps_06_new.mp4`, skoki do 56 ms, ok. 650 uszkodzonych plików bez błędu pamięci). **Testować tylko 32-bitowym programem (`pc\b32.sh`, `HOST=.../host32.exe`):** `ps_allocate_decoder.cpp` w `pvaac` zakłada wskaźniki 4-bajtowe, więc 64-bitowy `host.exe` się wywala; na STM32 (32 bity) tego błędu nie ma. Na radiu niesprawdzone.
+- **HE-AAC v2 (parametryczne stereo):** na PC gra (2 pliki, zgodność z `ffmpeg` 0,999 w pliku `al_sbr_ps_06_new.mp4`, skoki do 56 ms, ok. 650 uszkodzonych plików bez błędu pamięci). **Testować tylko 32-bitowym programem (`pc\b32.sh`, `HOST=.../host32.exe`):** `ps_allocate_decoder.cpp` w `pvaac` zakłada wskaźniki 4-bajtowe, więc 64-bitowy `host.exe` się wywala; na STM32 (32 bity) tego błędu nie ma. Różnica wobec `ffmpeg` w `al_sbr_ps_04_new.mp4` (wyjaśniona 2026-12-31): przez ok. 1 s, w paśmie 0,5–2 kHz, prawy kanał ma inną fazę przy tej samej głośności; reszta pliku różni się najwyżej o pojedyncze jednostki. To pasuje do opcjonalnych parametrów IPD / OPD, których nie ma w kodzie `pvaac` (K15). Na radiu niesprawdzone.
 - **MIDI:** pliki krótsze niż 4 KB po powrocie na SD grają od początku (`audioFilesPlayer::resumeFile()` wymaga 4096 B za miejscem wznowienia); plik z dwiema nutami na 200 s urywa się wcześniej (za mało bajtów na czas utworu, `device_audioFilesPlayer_midi.cpp`, `openFile()`, `MAX_PCM_SAMPLES`). MIDI w pliku RIFF (`.rmi`): od 2026-12-31 gra, sprawdzone na PC i na radiu.
 - **WavPack:** przy FF / FR krótka cisza (2–5 połówek bufora I2S po 46 ms na skok): biblioteka wczytuje cały blok i dekoduje w nim do 0,5 s dźwięku, zanim trafi w miejsce (`WavpackSeekSample64()`, wołane z `audioFilesPlayerDecoderWavpack::seekTo()`). W zwykłym graniu braków nie ma. Nie grają (plik pomijany): powyżej 96 kHz, DSD, pliki sprzed wersji 4. 96 kHz / 24 bit gra na radiu (63 %). Tryb stratny: na PC zgodny z `ffmpeg` do ±1 (2026-12-31), na radiu niesprawdzony.
 - **Musepack SV7:** wznowienie w środku bardzo długiego pliku może trwać kilka sekund: SV7 nie ma tabeli miejsc, więc `mpc_demux_seek_sample()` (`Third_Party/musepack/libmpcdec/mpc_demux.c`) przechodzi ramka po ramce od początku. Wniosek z kodu, na radiu niesprawdzony (plik testowy ma 12 s). SV8 ma tabelę.
@@ -120,12 +125,33 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
   | TTA 96 kHz / 24 bit | 101 %, rwie się | 75 % | 37 % |
   | WavPack 96 kHz / 24 bit | 63 % | 37 % | 23 % |
 
+  **Zwykłe pliki, każdy format** (najwyższe obciążenie w 8 s grania, `obciaz.py`, 0 braków we wszystkich 45 próbach; Speex 32 kHz, Opus i WMA 48 kHz, reszta 44,1 kHz):
+
+  | Format | Bez cache | I-Cache | I + D-Cache |
+  |---|---|---|---|
+  | APE (`sh3.ape`) | 52 % | 37 % | 20 % |
+  | ALAC (`luckynight.m4a`) | 41 % | 17 % | 12 % |
+  | Opus (`paper_lights.opus`) | 41 % | 27 % | 12 % |
+  | TTA (`inside.tta`) | 41 % | 32 % | 15 % |
+  | MIDI (`venture.mid`) | 39 % | 20 % | 10 % |
+  | HE-AAC (`nero_heaac.mp4`) | 31 % | 21 % | 9 % |
+  | WMA v2 (`v2_48k_st_1000.wma`) | 24 % | 16 % | 10 % |
+  | WavPack (`minuet_g.wv`) | 23 % | 15 % | 9 % |
+  | MP3 (`soundhelix4.mp3`) | 20 % | 15 % | 6 % |
+  | OGG Vorbis (`sample2.ogg`) | 20 % | 15 % | 6 % |
+  | M4A (AAC) (`sample2.m4a`) | 17 % | 12 % | 6 % |
+  | Speex (`minuet_g.spx`) | 17 % | 13 % | 6 % |
+  | Musepack SV7 (`inside_sv7.mpc`) | 16 % | 13 % | 6 % |
+  | AAC (`sample1.aac`) | 15 % | 11 % | 5 % |
+  | FLAC (`sample1.flac`) | 12 % | 11 % | 6 % |
+
   Cofanie w APE High po zwykłym słuchaniu, 4 skoki: braki 22 → 6 → 0. APE 96 kHz po FF / FR przestał się rwać. Z oboma cache: ALAC 15 %, WMA 8 %, MP3 6 %, MIDI 6–13 %, HE-AAC 8 %; bufor I2S zgodny ze wzorcem (WMA, ALAC). To krótka próba (kilka minut), nie zastępuje testów z 9.8: I2C z ESP32, źródła, wyjęcie karty, 1 h grania.
   **Wniosek Claude z pomiaru: APE może zostać, pomijać tylko Insane.** **DECYZJA UŻYTKOWNIKA po włączeniu obu cache i powtórzeniu `Testy2/APE`:** gdy z APE nadal będzie problem, użytkownik zdecyduje, czy kodek zostaje. Do wyboru: zostawić; pomijać z logiem tylko Insane (ew. Extra High); usunąć APE (katalog `monkeysaudio`, 7 KB).
 - **APE, cisza po FF / FR:** dekodować można tylko od początku ramki, a ramka trwa 1,7 s (Fast–High), 6,7 s (Extra High i pliki 3.95–3.97) albo 27 s (Insane). Radio liczy po cichu od początku ramki do wskazanego miejsca; w `sh3.ape` trwa to do kilku sekund i szybko naciskane klawisze się zlewają. Miejsce: `audioFilesPlayerDecoderApe::seekTo()`. Od 2026-12-31 dekoder zapamiętuje stan (`saveState()`, `loadState()`, do 64 KB sterty), więc cofanie w miejsce niedawno grane jest szybkie.
 - **APE, czego nie gra (plik pomijany):** pliki sprzed wersji 3.95, zmiennoprzecinkowe, 32 bity, więcej niż 2 kanały. Uszkodzona ramka (dawne K11, poprawione 2026-12-31): próbka spoza zakresu pliku = reszta ramki pominięta; w próbach szum 0–4 ms (było do 14 ms). Suma kontrolna ramki nic by nie dała: znana jest dopiero, gdy cała ramka już zagrała. Sztuczny plik z samą ciszą (190 B na 12 s) kończy się za wcześnie: odtwarzacz potrzebuje co najmniej 1 bajtu na każde wywołanie dekodera (`audioFilesPlayerDecoderTimeline::decodeFrame()`).
 - **WMA (2026-12-31):** miejsce po skoku zależy od czasów zapisanych w pliku. Zwykle błąd do 25 ms, ale w jednym pliku `.asf` z archiwum FFmpeg (`saltnpepa-doyouwantme.asf`) do 0,4 s, bo czasy w nim są niedokładne; słychać tylko inne miejsce skoku. `audioFilesPlayerDecoderWma::seekTo()`. Poważność N, nie warto poprawiać.
 - **Funkcje `inline` w bibliotekach (rozstrzygnięte):** projekt kompiluje się z `-O0`, więc GCC ich nie wstawia mimo `#pragma GCC optimize ("O2")`. Wymuszenie (`always_inline`) mają APE (107 → ok. 70 %), TTA (52 → 50 %), AAC, ALAC, Tremor i Opus. W MIDI, WavPack, Musepack i Speex sprawdzone na radiu: nie pomaga albo pogarsza (MIDI 33 → 40 %, WavPack 35 → 39 %, Speex 26 → 29 %), więc tam go nie ma.
+- **Uszkodzone pliki, powtórka 2026-12-31:** 2400 nowych (WMA, M4A w kawałkach, `.rmi`, APE, HE-AAC v2, stratny WavPack), 0 błędów pamięci i zawieszeń; 1 plik zniknął z dysku także przy ponowieniu.
 - **Testy uszkodzonych plików na PC:** kilka procent popsutych plików blokuje i usuwa prawdopodobnie Bitdefender (kod 2 programu testowego) – to nie błąd dekodera.
 
 ## LED-1: złe kolory diod na BT: led1 zielona, led2 czerwona, led3 czerwona (2026-12-30, 1 raz)

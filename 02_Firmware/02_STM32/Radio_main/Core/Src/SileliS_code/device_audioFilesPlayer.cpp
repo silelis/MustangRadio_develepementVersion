@@ -1412,10 +1412,10 @@ audioFilesPlayer::playResult_t audioFilesPlayer::decodeFile(audioFilesPlayerDeco
 		default:
 			break;
 		}
+		if (!this->isMediaReady()) {
+			return PLAY_FILE_FAILED;	//karta wyjęta; mały plik (MIDI) jest cały w fileBuffer i błędu odczytu by nie było
+		}
 		if (this->workingVariables.isPaused && (now.frameCount > 0)) {	//pauza: zera zamiast ramki, plik stoi w miejscu; frameCount == 0 - I2S jeszcze nieustawione
-			if (!this->isMediaReady()) {
-				return PLAY_FILE_FAILED;	//karta wyjęta w pauzie
-			}
 			memset(pPcm, 0, pDecoder->getMaxPcmSamples() * sizeof(int16_t));
 			if (!this->writeStereoToI2s(pPcm, pDecoder->getMaxPcmSamples() / 2)) {	//śpi, aż DMA zagra połowę - jak przy graniu
 				return PLAY_STOPPED;
