@@ -67,6 +67,9 @@
 #if __has_include("../../../Middlewares/Third_Party/monkeysaudio/apeDecoder.h")
 #define AUDIO_CODEC_APE
 #endif
+#if __has_include("../../../Middlewares/Third_Party/ffmpeg_wma/wmaDecoder.h")
+#define AUDIO_CODEC_WMA
+#endif
 
 //Wspólny interfejs dekoderów odtwarzacza. Każdy format = klasa pochodna w device_audioFilesPlayer_<kodek>.h/.cpp;
 //klasę wybiera createDecoder() (switch) po formacie z detectFormat(). Dekoder nie zna FatFs, I2S ani FreeRTOS.
@@ -117,6 +120,9 @@ public:
 #endif
 #ifdef AUDIO_CODEC_APE
 			"ape",
+#endif
+#ifdef AUDIO_CODEC_WMA
+			"wma",
 #endif
 			"" };													//pusty wpis na końcu: tablica nie może mieć 0 elementów, gdy nie ma żadnego
 																	//kodeka

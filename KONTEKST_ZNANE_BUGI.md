@@ -81,7 +81,8 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | WavPack powyżej 96 kHz | średnie: zmniejszanie częstotliwości, dużo pracy procesora |
 | WavPack DSD, TTA2, TTA z hasłem, APE sprzed 3.95, APE 32 bity i float | nie warto, bardzo rzadkie |
 | M4A ucięte (bez `moov`) | niemożliwe: w pliku nie ma tabeli miejsc |
-| WMA | licencja LGPL, warunki: `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5 |
+| WMA Pro, Lossless, Voice | średnie: następne pliki FFmpeg (LGPL); mało plików |
+| WMA z DRM | niemożliwe: plik zaszyfrowany |
 
 FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko dwa (dodanie miksu na stereo: łatwe do średniego).
 
@@ -113,6 +114,7 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
   **DECYZJA UŻYTKOWNIKA po włączeniu obu cache i powtórzeniu `Testy2/APE`:** gdy z APE nadal będzie problem, użytkownik zdecyduje, czy kodek zostaje. Do wyboru: zostawić; pomijać z logiem tylko Insane (ew. Extra High); usunąć APE (katalog `monkeysaudio`, 7 KB).
 - **APE, cisza po FF / FR:** dekodować można tylko od początku ramki, a ramka trwa 1,7 s (Fast–High), 6,7 s (Extra High i pliki 3.95–3.97) albo 27 s (Insane). Radio liczy po cichu od początku ramki do wskazanego miejsca; w `sh3.ape` trwa to do kilku sekund i szybko naciskane klawisze się zlewają. Miejsce: `audioFilesPlayerDecoderApe::seekTo()`. Pomysł: zapamiętywać co ok. 0,5 s stan dekodera (w Normal ok. 0,4 KB na zapis).
 - **APE, czego nie gra (plik pomijany):** pliki sprzed wersji 3.95, zmiennoprzecinkowe, 32 bity, więcej niż 2 kanały. Sumy kontrolne ramek nie są sprawdzane, więc uszkodzona ramka może dać szum. Sztuczny plik z samą ciszą (190 B na 12 s) kończy się za wcześnie: odtwarzacz potrzebuje co najmniej 1 bajtu na każde wywołanie dekodera (`audioFilesPlayerDecoderTimeline::decodeFrame()`).
+- **WMA (2026-12-31):** miejsce po skoku zależy od czasów zapisanych w pliku. Zwykle błąd do 25 ms, ale w jednym pliku `.asf` z archiwum FFmpeg (`saltnpepa-doyouwantme.asf`) do 0,4 s, bo czasy w nim są niedokładne; słychać tylko inne miejsce skoku. `audioFilesPlayerDecoderWma::seekTo()`. Poważność N, nie warto poprawiać.
 - **Funkcje `inline` w bibliotekach (rozstrzygnięte):** projekt kompiluje się z `-O0`, więc GCC ich nie wstawia mimo `#pragma GCC optimize ("O2")`. Wymuszenie (`always_inline`) mają APE (107 → ok. 70 %), TTA (52 → 50 %), AAC, ALAC, Tremor i Opus. W MIDI, WavPack, Musepack i Speex sprawdzone na radiu: nie pomaga albo pogarsza (MIDI 33 → 40 %, WavPack 35 → 39 %, Speex 26 → 29 %), więc tam go nie ma.
 - **Testy uszkodzonych plików na PC:** kilka procent popsutych plików blokuje i usuwa prawdopodobnie Bitdefender (kod 2 programu testowego) – to nie błąd dekodera.
 

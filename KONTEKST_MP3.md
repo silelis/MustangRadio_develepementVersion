@@ -1,6 +1,6 @@
 # KONTEKST: Mustang Radio – odtwarzacz plików audio (MP3 / AAC / MP4 / WAV / WMA / FLAC …) – „jukebox”
 
-> Stan 2026-12-30: **odtwarzacz gra z karty SD wszystkie tradycyjne formaty** (tabela E w 9.12); testy `Testy2` zrobione, został przegląd kodu z użytkownikiem i testy ręczne, potem I-Cache i D-Cache. **Zacząć od 9.0**; wyniki testów 9.10; nowy kodek 9.12; testy nośnika 9.9. Uporządkowany 2026-12-30: rzeczy zrobione usunięte, pełna poprzednia wersja: `git show 9f7307b7:KONTEKST_MP3.md`.
+> Stan 2026-12-30: **odtwarzacz gra z karty SD wszystkie tradycyjne formaty** (tabela E w 9.12; WMA od 2026-12-31); testy `Testy2` zrobione, został przegląd kodu z użytkownikiem i testy ręczne, potem I-Cache i D-Cache. **Zacząć od 9.0**; wyniki testów 9.10; nowy kodek 9.12; testy nośnika 9.9. Uporządkowany 2026-12-30: rzeczy zrobione usunięte, pełna poprzednia wersja: `git show 9f7307b7:KONTEKST_MP3.md`.
 > Zasady pracy jak w `KONTEKST_I2C.md`, sekcja 0 (małe kroki, diff → akceptacja → zmiana, test na sprzęcie).
 
 ## 1. Cel
@@ -54,7 +54,7 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ## 9. FatFs / nośniki USB i SD – fundament odtwarzacza
 
-> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek (od 2026-12-30 w podkatalogach `device_audioFilesPlayer_codecs/<kodek>/`, układ: 9.12 „Struktura katalogów”): `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG; skoki według czasu zapisanego w stronach, granice części pliku sklejonego), `_m4aFile` (tabele MP4). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
+> Pliki STM32: `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer_threadSafe`, `device_audioFilesPlayer`, `device_audioFilesPlayer_decoderSwitch`, `device_audioFilesPlayer_mp3` i po jednym na kodek (od 2026-12-30 w podkatalogach `device_audioFilesPlayer_codecs/<kodek>/`, układ: 9.12 „Struktura katalogów”): `_wav`, `_flac`, `_ogg`, `_opus`, `_aac`, `_m4a`, `_alac`, `_midi`, `_wavpack`, `_musepack`, `_tta`, `_speex`, `_ape`, `_wma` (`.h/.cpp`). Wspólne dla kodeków: `_decoderFile` (drugi uchwyt pliku), `_decoderTimeline` (klasa bazowa dla bibliotek, które same czytają plik i umieją skoczyć do próbki; kodek pisze tylko `seekTo()` i `decodePart()`), `_oggContainer` (strony OGG; skoki według czasu zapisanego w stronach, granice części pliku sklejonego), `_m4aFile` (tabele MP4), `_asfFile` (pakiety ASF, WMA). `_<nazwa>Library.c/.cpp` – kompilują biblioteki z `Middlewares/Third_Party/`.
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
@@ -75,22 +75,11 @@ Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających forma
 - Po naprawie i teście od razu usuwam wpis albo zmieniam jego stan, w tym samym commicie co poprawka.
 - Nieudaną próbę naprawy też zapisuję: co sprawdziłem i dlaczego nie pomogło.
 
-##### Etap 1: WMA
-1. Zakres: WMA Standard (v1 i v2), mono i stereo. WMA Pro, Lossless, Voice i pliki z DRM: pomijane z logiem.
-2. Źródło: FFmpeg n7.1, tylko pliki na LGPL 2.1. Rockboxa nie używam.
-3. Biblioteka: `Middlewares/Third_Party/ffmpeg_wma/` z `COPYING.LGPLv2.1`, zmienione pliki oznaczone z datą.
-4. Nasza klasa: `device_audioFilesPlayer_codecs/wma/` (Src i Inc), w tym własny parser pliku ASF.
-5. Wpis w `decoderSwitch` i `enums_structs`; `.cproject` tylko ścieżki i wykluczenia. Bez katalogu biblioteki program ma się budować bez WMA.
-6. `device_audioFilesPlayer.cpp/.h`: bez zmian; gdyby były konieczne, tylko małe, z diffem w raporcie.
-
-##### Etap 2: testy WMA
-7. PC: zgodność z `ffmpeg`, skoki, 1000 uszkodzonych plików, plik ucięty i o złym rozszerzeniu.
-8. Clean bez biblioteki WMA i z nią; rozmiar programu, RAM i stos.
-9. Radio: granie, pauza, następny, poprzedni, początek, FF, FR, koniec pliku, losowo, powrót z innych źródeł, obciążenie, ton 1000 Hz mikrofonem, jeden plik MP3 dla kontroli.
-10. Na karcie są już 2 pliki WMA (v2, 44,1 kHz stereo, 128 kbit/s). Pozostałe warianty zrobię w `ffmpeg` i sprawdzę na PC; na radiu dopiero, gdy dograsz je na kartę.
-
-##### Etap 3: zapis
-11. Wyniki WMA do `KONTEKST_MP3.md` (błędy są już wpisane na bieżąco), warunki LGPL do `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md`, wiersz w `README.md`. Commit i push.
+##### Etapy 1–3: WMA – ZROBIONE 2026-12-31
+- Gra WMA Standard v1 i v2, mono i stereo, 8–48 kHz (tylko rozszerzenie `.wma`). WMA Pro, Lossless, Voice i pliki z DRM są pomijane z logiem „WMA: no decoder or out of memory”. `device_audioFilesPlayer.cpp/.h` bez zmian.
+- Biblioteka `Middlewares/Third_Party/ffmpeg_wma/`: pliki FFmpeg n7.1 (zmienione oznaczone na początku), nasze `ffmpeg_compat.*` (bity, VLC, MDCT zamiast libavutil) i `wmaDecoder.*`. Dekoder oddaje po jednej ramce; oryginał oddawał cały blok (do 15 ramek, ok. 245 KB).
+- Nasze klasy w `wma/`: `audioFilesPlayerDecoderWma` i parser ASF `audioFilesPlayerAsfFile`. Skok: wyszukiwanie połówkowe po czasie w pakietach.
+- Wyniki: tabela E w 9.12. Na radiu 2 pliki z karty (v2, 44,1 kHz stereo, 128 kbit/s). **Zostało (potrzebny użytkownik):** ton 1000 Hz mikrofonem i inne warianty (v1, mono, inne częstotliwości, prawdziwe pliki Microsoftu z rezerwuarem bitów) – na karcie takich plików nie ma, sprawdzone tylko na PC; wyjęcie karty; słuch.
 
 ##### Etap 4: znane błędy kodeków, po jednym: poprawka, test tego formatu, kontekst, commit i push
 12. K11, APE: sprawdzanie sumy kontrolnej ramki, żeby uszkodzony plik nie dawał szumu.
@@ -111,7 +100,7 @@ Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających forma
   - zmiana w kodzie wspólnym (`device_audioFilesPlayer`, `decoderSwitch`, `_decoderFile`, `_decoderTimeline`, `_oggContainer`, nośnik, bufory) – wtedy po jednym pliku z formatów, których dotyczy;
   - włączenie I-Cache albo D-Cache (9.8), zmiana kompilatora lub jego opcji;
   - zgłoszony błąd albo polecenie użytkownika.
-- **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; w radiu jest program z commita `9f7307b7`. WMA: następne w kolejce (plan wyżej), warunki LGPL w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
+- **Zrobione:** MP3 / MP2 / MP1, WAV / AIFF / W64, FLAC, OGG Vorbis, Opus, Speex, AAC, M4A (AAC i ALAC), MIDI, WavPack, Musepack, TTA, APE. Wszystko w gałęzi `praca_nad_usb`; WMA: dodane 2026-12-31 (plan wyżej), warunki LGPL w `KONTEKST_MONETYZACJA_PODPIS_Ed25519.md` pkt 5.
 - **Testy na radiu z plikami `Testy2` – ZROBIONE 2026-12-30** (18 plików po ok. 5 s, bez cache; powtórzyć po włączeniu I-Cache i D-Cache, 9.8):
 
 | Plik | Obciążenie | Wynik |
@@ -140,8 +129,8 @@ Praca samodzielna. Zasady z `KONTEKST_MP3.md` pkt 4 i 9.12. Działających forma
 - **Samodzielność Claude (użytkownik 2026-12-30):** kodeki i błędy kodeków pisze, sprawdza, wgrywa, commituje i wypycha sam. Każda inna zmiana kodu: diff z numerami linii i czekanie na zgodę. Do gita zawsze wszystkie zmiany, bez muzyki i sekretów.
 
 **Narzędzia i pliki poza repo (dysk D:):**
-- `D:\MustangRadio_narzedzia_testowe_2026-12-30\` – skrypty Claude, uruchamiać w tym katalogu z Git Bash. Najpierw `build.sh` (kompilacja), `flash.sh` (wgranie STM32), `cleanchk.sh <biblioteka>` (Clean bez biblioteki i z nią; na chwilę przenosi jej katalog; wtedy nie uruchamiać skryptów radia). Radio przez ST-LINK i COM5 (PuTTY na COM5 zamknięte): `radio.py WZORZEC SEK d,f RAZEM` (gra pliki po kolei: braki, obciążenie), `ops.py WZORZEC d,f` (FF, FR, następny, poprzedni, pauza), `endlog.py d,f SEK` (stos), `mem.py d,f` (sterta), `pcmchk.py WZORZEC d,f wzorzec.raw` (porównuje bufor I2S z dźwiękiem z `ffmpeg`), `prof.py` (gdzie idzie czas procesora), `hz.py d,f WZORZEC S1 [S2]` (przejście przez zmianę częstotliwości; S = sekunda tuż przed zmianą), `klawisze.sh` (`ops.py` na każdym formacie), `wznow.py d,f:OPIS ...` (VOL przez wszystkie źródła i powrót do tego samego miejsca). `d,f` = numer katalogu i pliku, PO którym zacząć; numery wypisuje `radio.py`, po dodaniu `Testy2` mogą być inne.
-- W podkatalogu `pc\`: `b.sh` (dekodery radia jako `host.exe` z AddressSanitizerem), `cmp.py` (zgodność z `ffmpeg`), `seek9.py` (skoki), `fuzz.py N SEK pliki` (uszkodzone pliki). `apesdk\mac.exe` – koder APE.
+- `D:\MustangRadio_narzedzia_testowe_2026-12-30\` – skrypty Claude, uruchamiać w tym katalogu z Git Bash. Najpierw `build.sh` (kompilacja), `flash.sh` (wgranie STM32), `cleanchk.sh <biblioteka>` (Clean bez biblioteki i z nią; na chwilę przenosi jej katalog; wtedy nie uruchamiać skryptów radia). Radio przez ST-LINK i COM5 (PuTTY na COM5 zamknięte): `radio.py WZORZEC SEK d,f RAZEM` (gra pliki po kolei: braki, obciążenie), `ops.py WZORZEC d,f` (FF, FR, następny, poprzedni, pauza), `endlog.py d,f SEK` (stos), `mem.py d,f` (sterta), `pcmchk.py WZORZEC d,f wzorzec.raw` (porównuje bufor I2S z dźwiękiem z `ffmpeg`), `prof.py` (gdzie idzie czas procesora), `hz.py d,f WZORZEC S1 [S2]` (przejście przez zmianę częstotliwości; S = sekunda tuż przed zmianą), `klawisze.sh` (`ops.py` na każdym formacie), `wznow.py d,f:OPIS ...` (VOL przez wszystkie źródła i powrót do tego samego miejsca), `pcmcor.py d,f wzorzec.raw` (jak `pcmchk.py`, ale z dopuszczeniem różnicy ±1 – dekodery zmiennoprzecinkowe), `koniec.py d,f SEKUNDY` (naturalny koniec pliku, następny plik, losowo, stos). `d,f` = numer katalogu i pliku, PO którym zacząć; numery wypisuje `radio.py`, po dodaniu `Testy2` mogą być inne.
+- W podkatalogu `pc\`: `b.sh` (dekodery radia jako `host.exe` z AddressSanitizerem; `ONLY='wzorzec' ./b.sh` kompiluje tylko pasujące pliki), `cmp.py` (zgodność z `ffmpeg`), `seek9.py` (skoki), `fuzz.py N SEK pliki` (uszkodzone pliki). `apesdk\mac.exe` – koder APE.
 - `D:\MustangRadio_SD_do_dogrania_2026-12-30\` – oryginał `Testy2`; `D:\MustangRadio_SD_kopia_2026-12-29\` – kopia karty sprzed `Testy2`.
 
 #### ZARAZ PO ZAKOŃCZENIU KODEKÓW (użytkownik 2026-12-30) – przed wszystkim innym
@@ -212,7 +201,7 @@ Zachowanie OCZEKIWANE, nie błąd: `resume` poza `serialNumber` puste (wypełni 
 Karta 16 GB, FAT32, włożona do radia; kopia na D: (9.0 „Narzędzia”).
 - `Muzyka/`, `Muzyka — kopia/` – pliki użytkownika; nazwa drugiego katalogu jest spoza ASCII.
 - `Formaty/<FORMAT>/` – po 2 pliki na format. Bardzo krótkie (skrypt może ich nie złapać): `MP1/` 0,4 i 0,6 s, `W64/pcm16.w64` 1,7 s. `SPEEX/talk109.spx`: 27 min.
-- Jeszcze nieobsługiwane, też w `Formaty/`: `MOD`, `XM`, `S3M`, `IT` (`bookworm.it` 2,3 MB – większy niż cały RAM, test „za duży plik”), `SID` (PSID v2), `WMA` (Standard v2).
+- Jeszcze nieobsługiwane, też w `Formaty/`: `MOD`, `XM`, `S3M`, `IT` (`bookworm.it` 2,3 MB – większy niż cały RAM, test „za duży plik”), `SID` (PSID v2).
 - `Testy/` – pliki do testów 9.10 (15 katalogów i 35 plików `.mp3` razem z `Muzyka` i `Formaty/MP3`). `Testy2/` – 9.0.
 - Pliki tylko do testów: licencje utworów niesprawdzone → nie dodawać do repo ani do produktu.
 
@@ -324,7 +313,6 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 | MOD, XM, S3M, IT | libxmp | swobodna | cały plik w RAM |
 | SID | cRSID | swobodna | cały plik w RAM |
 | NSF, SPC, GBS, VGM, KSS, HES, AY, SAP | Game Music Emu | LGPL | cały plik w RAM |
-| WMA | FFmpeg | LGPL | następne w kolejce, plan w 9.0 |
 | AC3, ATRAC3, RealAudio (Cook), Shorten, DSD | FFmpeg | LGPL | |
 | ADX, SMAF, VOX, SGC, VTX | nie znaleziono / nie szukano dokładnie | – | |
 
@@ -579,6 +567,7 @@ Radio_main/
 │       ├── opus/  speex/
 │       ├── aac/       aac, aacLibrary, aacLibraryTables
 │       ├── m4a/       m4a, m4aFile (tabele MP4), alac, alacLibrary
+│       ├── wma/       wma, asfFile (pakiety ASF), wmaLibrary
 │       └── midi/  wavpack/  musepack/  tta/  ape/
 ├── Core/Inc/SileliS_code/                         (.h) – taki sam układ
 │   └── enums_structs/device_audioFilesPlayer_decoderSwitch_enums_structs.h   lista formatów
@@ -628,6 +617,7 @@ Radio_main/
 | TTA (.tta), TTA1: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | libtta 1.2, `Middlewares/Third_Party/libtta` | zgodne z `ffmpeg` co do bitu; 700 uszkodzonych plików bez błędu | 5 KB flasha, 5 KB RAM | 43 % przy 44,1 kHz (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne co do próbki, przy skoku krótka cisza (ok. 0,1–0,3 s) | do oceny |
 | SPEEX (.spx), mono i stereo, 8 / 16 / 32 kHz i nietypowe (48 kHz), także VBR i kilka ramek w pakiecie | libspeex (sam dekoder, liczby zmiennoprzecinkowe), `Middlewares/Third_Party/speex`; pojemnik OGG wspólny z Vorbis i Opus | zgodne z libspeex w `ffmpeg` do ±2; 1300 uszkodzonych plików bez błędu | 28 KB flasha | 17–26 % (I-Cache wyłączony) | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne do ok. 11 ms, przy skoku ok. 0,2 s ciszy | do oceny |
 | APE (.ape), Monkey's Audio 3.95 i nowsze: 8 / 16 / 24 bity, mono i stereo, 8–96 kHz | nasz dekoder w C na podstawie SDK 13.74, `Middlewares/Third_Party/monkeysaudio` | zgodne z `ffmpeg` co do bitu na PC (poziomy 1000–5000); na radiu bufor I2S zgodny ze wzorcem; 1000 uszkodzonych plików bez błędu | 7 KB flasha | Normal 54–60 % (I-Cache wyłączony), na próbę z I-Cache 49 % | FF, FR, pauza, następny / poprzedni sprawdzone na radiu; skoki dokładne, ale z ciszą: zwykle do ok. 1 s, w plikach 3.95–3.97 do kilku sekund (KODEKI-1) | do oceny |
+| WMA (.wma): Standard v1 i v2, mono i stereo, 8–48 kHz, także z rezerwuarem bitów | FFmpeg n7.1 (LGPL 2.1), `Middlewares/Third_Party/ffmpeg_wma`; parser ASF własny | 39 plików zgodnych z `ffmpeg` do ±1 (24 zakodowane w `ffmpeg`, 2 z karty, 13 z archiwum próbek FFmpeg); 1298 uszkodzonych plików bez błędu | 51 KB flasha, ok. 311 KB sterty zajęte w czasie grania (wolne 497 KB), wolny stos 6324 B | 20 % (bufor I2S zgodny z `ffmpeg` do ±1) | FF, FR, pauza, następny / poprzedni, początek, koniec pliku, losowo i powrót z innych źródeł sprawdzone na radiu; skoki dokładne do 1 ms, z rezerwuarem bitów do ok. 25 ms, przy skoku krótka cisza (ok. 0,1 s) | do oceny |
 
 **AAC nie gra:** więcej niż 2 kanały, AAC Main / SSR, kilka bloków w ramce ADTS (plik jest pomijany). **M4A nie gra:** plików w kawałkach (`moof`), uciętych bez `moov`, dźwięku innego niż AAC / ALAC. **FDK-AAC niepotrzebny** – odpada obowiązek udostępniania źródeł.
 
@@ -651,4 +641,5 @@ Radio_main/
 | `musepack` | Musepack | 28 KB |
 | `libtta` | TTA | 5 KB |
 | `monkeysaudio` | APE | 7 KB |
-| wszystkie | odtwarzacz nie gra niczego | 965 KB |
+| `ffmpeg_wma` | WMA | 51 KB |
+| wszystkie (bez WMA, sprawdzone przed jego dodaniem) | odtwarzacz nie gra niczego | 965 KB |

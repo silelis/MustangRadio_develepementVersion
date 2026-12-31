@@ -47,7 +47,8 @@ Stan na 2026-12-30, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.mpc` | Musepack SV7 / SV8 | libmpcdec | BSD |
 | `.tta` | True Audio (TTA1) | libtta 1.2 | BSD |
 | `.ape` | Monkey's Audio 3.95 i nowsze | własny dekoder na podstawie Monkey's Audio SDK | BSD |
+| `.wma` | WMA Standard (v1, v2) | FFmpeg | LGPL 2.1 |
 
-Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA nie jest obsługiwane.
+Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane.
 
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.

@@ -69,6 +69,7 @@
 | libtta 1.2 (STM32, `Middlewares/Third_Party/libtta`) | BSD 3-Clause (True Audio Software 2004) | OK; tekst licencji jest w nagłówku każdego pliku; kopia z Rockboxa, bez jego plików GPL; zmienione i oznaczone: `ttadec.c`, `ttalib.h`, `filter.h`. NIE brać nowszej libtta (LGPL) ani libttaR (GPL 3) |
 | libspeex (STM32, `Middlewares/Third_Party/speex`, https://github.com/xiph/speex, commit `09b569d1`) | BSD 3-Clause (Xiph.Org) | OK; `COPYING` w katalogu; pliki biblioteki niezmienione, nasz jest tylko `include/speex/speex_config_types.h` |
 | Monkey's Audio (STM32, `Middlewares/Third_Party/monkeysaudio`) | BSD 3-Clause (Matthew T. Ashland) | OK; `License.txt` w katalogu; `apeDecoder.c/.h` to nasz dekoder w C napisany na podstawie SDK 13.74, oznaczony na początku plików; tekst licencji dołączyć do programu. NIE brać dekoderów APE z Rockboxa ani `ffmpeg` (GPL / LGPL) |
+| **FFmpeg, dekoder WMA (STM32, `Middlewares/Third_Party/ffmpeg_wma`)** | **LGPL 2.1 lub nowsza** | n7.1; `COPYING.LGPLv2.1` w katalogu. Bez zmian: `wma_common.h`, `wma_freqs.c/.h`, `wmadata.h`; zmienione i oznaczone z datą: `wma.c`, `wma.h`, `wmadec.c`, `wma_common.c`, `aactab.c`; nasze, na tej samej licencji: `ffmpeg_compat.*`, `wmaDecoder.*`. **Dopóki katalog jest w programie, obowiązują warunki z pkt 5 dla CAŁEGO programu STM32** (wszystkie `.o`, źródła dekodera). Wersja bez nich: usunąć katalog |
 | Tremor (STM32, `Middlewares/Third_Party/tremor`) | BSD (Xiph.Org) | OK; `COPYING` w katalogu; commit `820fb323`, pliki bez zmian; tekst licencji dołączyć też do programu w postaci binarnej |
 | libogg (STM32, `Middlewares/Third_Party/libogg`) | BSD (Xiph.Org) | jak Tremor; commit `06a5e026`; `config_types.h` nasz |
 | dr_flac (STM32, `Middlewares/Third_Party/dr_libs`) | domena publiczna albo MIT-0 | OK; ten sam `LICENSE` co dr_wav; v0.13.5, commit `dfbebc36`, pliki bez zmian |
@@ -83,7 +84,7 @@
 - Plik `LICENSE` w repo jest pusty → formalnie nikt nie ma praw do kodu. Licencję własnego kodu wybrać przed utworzeniem repo publicznego.
 
 ### 4b. Kodeki STM32 – co zrobić, żeby zachować zgodność z licencjami (2026-12-30)
-Obecne kodeki pozwalają zamknąć nasz kod w `.o` (także Ed25519) i sprzedawać radio. Nie trzeba pokazywać naszych źródeł. Trzeba natomiast:
+Kodeki poza WMA (LGPL, warunki w pkt 5) pozwalają zamknąć nasz kod w `.o` (także Ed25519) i sprzedawać radio. Nie trzeba pokazywać naszych źródeł. Trzeba natomiast:
 
 **W repo (źródła):**
 1. Nie usuwać plików licencji (`LICENSE`, `COPYING`, `NOTICE`, `License.txt`, `AUTHORS`) ani nagłówków w plikach bibliotek.
@@ -101,6 +102,7 @@ Obecne kodeki pozwalają zamknąć nasz kod w `.o` (także Ed25519) i sprzedawa�
 | `alac` | ALAC | tekst Apache 2.0 (`LICENSE`) |
 | `sonivox` | MIDI | tekst Apache 2.0 i `NOTICE` |
 | `pvaac` | AAC, M4A | tekst Apache 2.0, `NOTICE` i informacja, które 3 pliki zmieniono |
+| `ffmpeg_wma` | WMA | tekst LGPL 2.1, wyraźna informacja o użyciu FFmpeg, źródła i wszystkie `.o` – pkt 5 |
 | `minimp3`, `dr_libs` | MP3, WAV, FLAC | nic nie trzeba (CC0, domena publiczna / MIT-0); autorów i tak wpisać |
 
 - BSD 3-Clause: nie reklamować radia nazwami autorów bibliotek.
@@ -165,7 +167,7 @@ Licencje sprawdzone w źródłach 2026-12-26, chyba że zaznaczono inaczej.
 - **Możliwa droga na LGPL:** FFmpeg `wmadec.c` (Standard), `wmaprodec.c` (Pro), `wmalosslessdec.c` (Lossless) albo stałoprzecinkowy `libwma/wmadeci.c` z Rockboxa, który też jest na LGPL.
 - Z Rockboxa NIE brać: `wmafixed.c/.h`, `libasf/asf.c`, `codecs/wma.c` – są na GPL. Matematykę stałoprzecinkową i parser kontenera ASF napisać samemu.
 - Do tego możliwe patenty (WMA należy do Microsoftu). **Decyzja do podjęcia na końcu:** port LGPL albo brak WMA (konwersja plików na komputerze).
-- **Stan 2026-12-30: WMA piszemy w następnej sesji (użytkownik), plan: `KONTEKST_MP3.md` 9.0.** W repo nie ma jeszcze żadnego kodu WMA. Baza to FFmpeg, nie Rockbox (niżej).
+- **Stan 2026-12-31: WMA Standard jest w repo i gra na radiu** (`Third_Party/ffmpeg_wma`, FFmpeg, nie Rockbox). Przed sprzedażą zdecydować: spełnić warunki niżej albo usunąć katalog.
 
 #### Co spełnić, żeby użyć WMA z FFmpeg (LGPL 2.1)
 Plan użytkownika (2026-12-30): kodeki i klasy kodeków jawne (`.h`, `.c`, `.cpp`), zamknięta (`.o`) tylko część z Ed25519. Ten plan da się pogodzić z LGPL, jeśli przy każdym przekazaniu programu (repo, plik firmware, sprzedane radio):
