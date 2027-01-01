@@ -63,6 +63,7 @@ protected:																//tylko dla audioFilesPlayer
 	enum playResult_t : uint8_t {										//czym skończyło się granie pliku
 		PLAY_FILE_END = 0,												//zagrany do końca albo przerwany klawiszem (command)
 		PLAY_FILE_FAILED,												//nie do zagrania - następny plik
+		PLAY_FILE_HW_LIMITATION,										//dobry plik, za duży albo za trudny dla radia - następny plik
 		PLAY_STOPPED													//wyjście z menu albo błąd DMA I2S
 	};
 	enum playerCommand_t : uint8_t {									//jednorazowe polecenie klawisza dla audioDecodeTask

@@ -19,6 +19,7 @@ class audioFilesPlayerDecoderApe : public audioFilesPlayerDecoderTimeline {
 public:
 	audioFilesPlayerDecoderApe(void);
 	~audioFilesPlayerDecoderApe(void) override;
+	bool isCpuTooSlow(void) const override { return info.compressionLevel >= TOO_SLOW_LEVEL; }
 
 private:
 	bool seekTo(uint64_t sample) override;
@@ -31,6 +32,7 @@ private:
 	static constexpr size_t MAX_HISTORY_SIZE = 65536;				//[B]
 	static constexpr uint32_t MAX_HISTORY_COUNT = 160;				//zapisów; co 0,1 s, gdy tyle się zmieści
 	static constexpr uint32_t HISTORY_TIME_S = 16;					//z ilu ostatnich sekund
+	static constexpr uint32_t TOO_SLOW_LEVEL = 5000;				//Insane: ok. 211 % procesora
 
 	apeDecoder_t *pApe;
 	apeInfo_t info;

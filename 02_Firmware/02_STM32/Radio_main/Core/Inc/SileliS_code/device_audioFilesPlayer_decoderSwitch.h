@@ -149,12 +149,13 @@ public:
 
 	static audioFormat_t detectFormat(const uint8_t *pData, size_t size);
 																	//rozpoznaje format po danych pliku
-	static audioFilesPlayerDecoderSwitch *createDecoder(audioFormat_t format);
+	static audioFilesPlayerDecoderSwitch *createDecoder(audioFormat_t format, hwLimitation_t *pLimitation);
 																	//nullptr = brak dekodera albo pamięci; usuwa wywołujący (delete)
 	static const formatInfo_t &getFormatInfo(audioFormat_t format);	//nazwa i dozwolone operacje
 
 	virtual ~audioFilesPlayerDecoderSwitch() = default;
 	virtual bool isReady(void) const { return true; }				//false = zły nagłówek albo brak pamięci: createDecoder() usuwa taki dekoder
+	virtual bool isCpuTooSlow(void) const { return false; }			//true = dobry plik, ale procesor nie nadąży: createDecoder() usuwa taki dekoder
 	virtual void reset(void) = 0;									//nowy plik albo zmiana miejsca w pliku
 	virtual void decodeFrame(const uint8_t *pData, size_t size, int16_t *pPcm, frame_t *pFrame) = 0;
 																	//pPcm: getMaxPcmSamples() próbek

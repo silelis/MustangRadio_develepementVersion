@@ -2915,6 +2915,16 @@
 		)
 		(uuid "8b292011-9d35-4c22-8ac9-78ec3453477a")
 	)
+	(text "HMI stepper motor use 5v0\nCar audio DSP use its own 9V0 LDO"
+		(exclude_from_sim no)
+		(at 378.968 147.32 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "f5c9ae9f-60f1-4a4c-889a-e3a985ea848e")
+	)
 	(junction
 		(at 129.54 175.26)
 		(diameter 0)
@@ -5567,7 +5577,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "00000000-0000-0000-0000-000060403540")
 		(property "Reference" "B2"
 			(at 351.155 149.225 0)
@@ -6228,7 +6238,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "00000000-0000-0000-0000-00006043192d")
 		(property "Reference" "C4"
 			(at 382.651 157.5816 0)
@@ -10464,7 +10474,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "aae70f2f-dc64-4b08-b059-c775ec6ef3bc")
 		(property "Reference" "C12"
 			(at 362.4072 157.5816 0)

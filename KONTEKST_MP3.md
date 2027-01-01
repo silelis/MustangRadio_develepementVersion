@@ -66,7 +66,7 @@ Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8), pierwsza czę
 **A. Programowanie SD – co zostało**
 1. **Jeden wspólny plik menu SD / USB** `menu_radioMenu_audio_sd_usb.h/.cpp` i granie z USB (opis: „Menu USB” niżej). Dziś wejście na USB tylko ustawia diody, nic nie gra.
 2. **Zapis punktu wznowienia do NVS przy power off** (9.2 A; gdzie zapisywać: `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`).
-3. **Znane błędy do decyzji użytkownika:** MP3-4 (rwanie po zatrzymaniu procesora debuggerem; propozycja: zostawić), K3 APE Insane (propozycja: pomijać z logiem). MP3-3 („poprzedni” przepada przy szybkim wyjściu z SD) zostaje, decyzja z 2026-12-29.
+3. **Znane błędy do decyzji użytkownika:** MP3-4 (rwanie po zatrzymaniu procesora debuggerem; propozycja: zostawić), K3 APE Insane: decyzja 2027-01-01 – pomijać z logiem `HW_LIMITATION_ERROR`, razem z plikami za dużymi na RAM; **zrobione i sprawdzone na radiu** (`createDecoder()` oddaje przyczynę `hwLimitation_t`, wynik `PLAY_FILE_HW_LIMITATION`; skrypt `hwlim.py`, katalogi 47, 62, 69). Uszkodzone pliki dalej mają log `no decoder or bad file`. MP3-3 („poprzedni” przepada przy szybkim wyjściu z SD) zostaje, decyzja z 2026-12-29.
 4. **Przegląd i audyt kodeków:** „ZARAZ PO ZAKOŃCZENIU KODEKÓW” i „ZADANIA KOŃCOWE” niżej; zaczyna się, gdy użytkownik uzna kodeki za skończone.
 5. **Przed wersją Release:** przegląd `assert` i `NDEBUG`.
 

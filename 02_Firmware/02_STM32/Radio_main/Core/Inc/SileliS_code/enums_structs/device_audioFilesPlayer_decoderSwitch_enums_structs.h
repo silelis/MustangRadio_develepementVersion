@@ -47,6 +47,11 @@ public:
 				format(format), name(name), canPause(canPause), canSeekForward(canSeekForward), canSeekBackward(canSeekBackward) {
 		}
 	};
+	enum hwLimitation_t : uint8_t {	//dobry plik, ale nie na ten sprzęt
+		HW_LIMITATION_NONE = 0,
+		HW_LIMITATION_RAM,			//nie mieści się w pamięci
+		HW_LIMITATION_CPU			//procesor za wolny
+	};
 	struct frame_t {				//wynik dekodowania jednej ramki
 		size_t bytesUsed;			//ile bajtów wejścia zużyto; 0 = za mało danych
 		uint16_t samples;			//próbek na kanał; 0 = bez dźwięku (pominięty tag, śmieci)

@@ -575,6 +575,7 @@ void audioFilesPlayer::audioDecodeTask(void) {
 			fileCommand = (this->workingVariables.command == COMMAND_PREVIOUS_FILE) ? COMMAND_PREVIOUS_FILE : COMMAND_NEXT_FILE;	//zwykły koniec = następny
 			this->changeFile(fileCommand);
 			break;
+		case PLAY_FILE_HW_LIMITATION:	//dalej tak samo jak uszkodzony plik
 		case PLAY_FILE_FAILED:
 			failedFiles++;
 			fileCommand = ((fileCommand == COMMAND_PREVIOUS_FILE) || (fileCommand == COMMAND_PREVIOUS_FILE_CURRENT_CORRUPTED)) ? COMMAND_PREVIOUS_FILE_CURRENT_CORRUPTED
@@ -1207,6 +1208,7 @@ void audioFilesPlayer::sendCommand(playerCommand_t command, const char *pName) {
  * @retval [PLAY_FILE_END] zagrany do końca albo przerwany klawiszem
  * 			(command)
  * @retval [PLAY_FILE_FAILED] nie do zagrania albo błąd odczytu (log)
+ * @retval [PLAY_FILE_HW_LIMITATION] za mało RAM albo za wolny procesor (log)
  * @retval [PLAY_STOPPED] wyjście z menu albo błąd DMA I2S
  *******************************************************************/
 audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
@@ -1218,14 +1220,19 @@ audioFilesPlayer::playResult_t audioFilesPlayer::playFile(const char *pPath) {
 		const uint64_t audioStart = this->fileData.filePosition;	//za ID3; po resumeFile() filePosition jest już w środku utworu
 		this->pMedia->nowPlaying.format = audioFilesPlayerDecoderSwitch::detectFormat(this->fileData.pData, this->fileData.size);
 		//Dekoder i pPcm: zwykły RAM, Z CACHE (po włączeniu D-Cache) - używa ich tylko procesor, DMA ich nie dotyka. Do bufora DMA próbki kopiuje writeStereoToI2s().
-		audioFilesPlayerDecoderSwitch *pDecoder = audioFilesPlayerDecoderSwitch::createDecoder(this->pMedia->nowPlaying.format);	//usuwany niżej - jedyne wyjście z tego bloku
+		audioFilesPlayerDecoderSwitch::hwLimitation_t limitation;
+		audioFilesPlayerDecoderSwitch *pDecoder = audioFilesPlayerDecoderSwitch::createDecoder(this->pMedia->nowPlaying.format, &limitation);	//usuwany niżej - jedyne wyjście z tego bloku
 		int16_t *pPcm = (pDecoder != nullptr) ? new (std::nothrow) int16_t[pDecoder->getMaxPcmSamples()] : nullptr;
 		if (pPcm != nullptr) {
 			result = this->resumeFile(&fileSize) ? this->decodeFile(pDecoder, pPcm, audioStart) : PLAY_FILE_FAILED;
 		} else if (this->pMedia->nowPlaying.format == audioFilesPlayerDecoderSwitch::AUDIO_FORMAT_UNKNOWN) {
 			pPrintf->feedPrintf("%s unknown format, file skipped: %s", TAG, pPath);
+		} else if ((limitation != audioFilesPlayerDecoderSwitch::HW_LIMITATION_NONE) || (pDecoder != nullptr)) {	//jest dekoder, a nie ma pPcm = brak RAM
+			pPrintf->feedPrintf("%s HW_LIMITATION_ERROR (%s) %s, file skipped: %s", TAG, (limitation == audioFilesPlayerDecoderSwitch::HW_LIMITATION_CPU) ? "CPU too slow" : "not enough RAM",
+					audioFilesPlayerDecoderSwitch::getFormatInfo(this->pMedia->nowPlaying.format).name, pPath);
+			result = PLAY_FILE_HW_LIMITATION;
 		} else {
-			pPrintf->feedPrintf("%s %s: no decoder or out of memory, file skipped: %s", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(this->pMedia->nowPlaying.format).name, pPath);
+			pPrintf->feedPrintf("%s %s: no decoder or bad file, file skipped: %s", TAG, audioFilesPlayerDecoderSwitch::getFormatInfo(this->pMedia->nowPlaying.format).name, pPath);
 		}
 		delete[] pPcm;
 		delete pDecoder;

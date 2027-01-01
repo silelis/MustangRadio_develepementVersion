@@ -2717,7 +2717,7 @@
 		(path "/aae70f2f-dc64-4b08-b059-c775ec6ef3bc")
 		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
-		(attr smd)
+		(attr smd dnp)
 		(fp_line
 			(start -5.5 -2.51)
 			(end -4.5 -2.51)
@@ -3180,7 +3180,7 @@
 		(path "/00000000-0000-0000-0000-000060403540")
 		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
-		(attr through_hole)
+		(attr through_hole dnp)
 		(fp_line
 			(start -2.225 11.25)
 			(end -2.225 -0.25)
@@ -3779,7 +3779,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.tme.eu/Document/facc22af0219a1d2944a33df4662b473/LEG-F-SERIES.pdf"
-			(at 0 0 270)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "96cc1f89-327d-4542-a949-f68e372cb689")
@@ -3791,7 +3791,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 0 0 270)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
 			(uuid "99fbb98a-8916-4ae5-abab-439dea5aab45")
@@ -4257,13 +4257,13 @@
 		(embedded_fonts no)
 		(model "${KICAD6_3DMODEL_DIR}/Relay_THT.3dshapes/Relay_SPDT_Finder_36.11.wrl"
 			(offset
-				(xyz 0 0 0)
+				(xyz 2 -6 0)
 			)
 			(scale
 				(xyz 1 1 1)
 			)
 			(rotate
-				(xyz 0 0 0)
+				(xyz -0 -0 -90)
 			)
 		)
 	)
@@ -10718,7 +10718,7 @@
 		(path "/00000000-0000-0000-0000-00006043192d")
 		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
-		(attr smd)
+		(attr smd dnp)
 		(fp_line
 			(start -0.14058 -0.51)
 			(end 0.14058 -0.51)

@@ -29,6 +29,7 @@
 #include <assert.h>
 #include <string.h>	//memcmp
 #include <new>		//std::nothrow
+#include <errno.h>	//ENOMEM
 
 /********************************************************************
  * @brief  Rozpoznaje format pliku po jego danych
@@ -132,13 +133,17 @@ audioFilesPlayerDecoderSwitch::audioFormat_t audioFilesPlayerDecoderSwitch::dete
  * KTO WOŁA: audioFilesPlayer::playFile().
  *
  * @param  [format] [audioFormat_t] wynik detectFormat()
+ * @param  [pLimitation] [hwLimitation_t*] wynik: dlaczego sprzęt nie
+ * 			zagra tego pliku; HW_LIMITATION_NONE - inny powód albo sukces
  *
  * @return [audioFilesPlayerDecoderSwitch*] dekoder, zwalnia wywołujący
  * 			(delete); nullptr - nieznany format, zły nagłówek, brak
  * 			biblioteki albo pamięci
  *******************************************************************/
-audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audioFormat_t format) {
+audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audioFormat_t format, hwLimitation_t *pLimitation) {
 	audioFilesPlayerDecoderSwitch *pDecoder = nullptr;
+	*pLimitation = HW_LIMITATION_NONE;
+	errno = 0;	//malloc / new ustawi ENOMEM, gdy zabraknie RAM (osobne dla każdego taska)
 	switch (format) {
 	case AUDIO_FORMAT_MP3:
 #ifdef MINIMP3_H
@@ -232,7 +237,12 @@ audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audi
 		break;
 	}
 	//bez default: kompilator ostrzeże o formacie bez case
-	if ((pDecoder != nullptr) && !pDecoder->isReady()) {
+	if ((pDecoder != nullptr) && pDecoder->isCpuTooSlow()) {
+		*pLimitation = HW_LIMITATION_CPU;
+	} else if (((pDecoder == nullptr) || !pDecoder->isReady()) && (errno == ENOMEM)) {
+		*pLimitation = HW_LIMITATION_RAM;
+	}
+	if ((pDecoder != nullptr) && (!pDecoder->isReady() || (*pLimitation != HW_LIMITATION_NONE))) {
 		delete pDecoder;
 		pDecoder = nullptr;
 	}
