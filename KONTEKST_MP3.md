@@ -10,6 +10,8 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 - STM32H7A3 (Cortex-M7 280 MHz, FPU podwójnej precyzji, ~1,4 MB RAM). FatFs, SDMMC1, USB Host MSC i I2S1 skonfigurowane.
 - **Wspólna szyna I2S → DAC** (STM32, ESP32, Si4689): naraz nadaje jedno źródło, reszta w high-Z. Obsługa w kodzie: STM32 `audioFilesPlayer::i2sOn()` / `i2sOff()`, ESP32 `bt_audio_sink` (`bt_audio.h` – „HIGH-Z”).
 - **Tor I2S (ze schematów, 2026-12-23):** STM32 **PA5 = CLK (BCK), PA4 = WS (LRCK), PA7 = SDO** (piny I2S1 / SPI1) → płytka TDA741x, złącze **I2S3** → rezystory szeregowe R18 (BCK), R16 (WCK), R17 (DIN) → DAC **GY-PCM5102** (bez osobnej linii MCLK). Na tym samym DAC: ESP32 przez złącze I2S2, Si468x przez I2S1 – dlatego naraz nadaje tylko jedno źródło, reszta w high-Z.
+- **Przewody I2S na płytce developerskiej (2027-01-01):** złącza I2S1–I2S3 mają 3 piny, bez GND; masa idzie tylko przez zasilanie. Przy graniu BT trzeszczy, gdy na szynie wisi przewód STM32 albo Si4689 (także z Si4689 w resecie); po wyjęciu przewodu czysto. Piny STM32 sprawdzone w rejestrach: high-Z, ESP32 nadaje prawidłowo; najsłabsze wyjścia ESP32 nic nie zmieniły. Jednorazowa cisza na SD: styk przewodu (wnioskowane, po przełożeniu gra). Przyczyna trzasków niepotwierdzona (brak masy, przesłuch, odbicia). Do próby: osobny przewód masy ESP32 – PCM5102 i STM32 – PCM5102.
+- **Wersja final, propozycja:** przełącznik 2 × SN74HCS153DR (SO-16, 3,3 V) przy PCM5102, każde źródło ma własne 3 linie; S0 = PC0, S1 = PC1 (00 cisza, 01 STM32, 10 ESP32, 11 Si4689 jako master). Złącza I2S z GND obok BCK. Rysunek i symbol KiCad: katalog `02 TDA7419 preamp NRFND` (`przelacznik_I2S_2x_SN74HCS153DR.png`, `SymbolFootprint3D/SN74HCS153DR.kicad_sym`). Po wdrożeniu program ustawia PC0 / PC1 przy zmianie źródła.
 
 ## 3. Podstawowe decyzje
 - Dekoduje STM32H7 (nośniki są w menu STM32, dużo RAM, szybki rdzeń); ESP32 zajęty BT.
@@ -59,26 +61,42 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### CO ZOSTAŁO (stan 2027-01-01, gałąź `praca_nad_usb`) – przypomnieć na początku sesji
-Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8).
+Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8), pierwsza część testów ręcznych z cache.
 
-**A. Potrzebny użytkownik**
-1. **Diody:** sprawdzić styki; potem płytka LED final z buforem i zmiana pozycji diod w programie – LED-1 w `KONTEKST_ZNANE_BUGI.md`.
-2. **Klawisze na radiu z cache:** BUT2 / BUT3 / BUT4 krótko i długo, VOL przez wszystkie źródła z powrotem na SD, silnik; czy nie słychać trzasków. Potem **prawdziwe wyjęcie karty** w graniu, pauzie i przewijaniu (9.9), najważniejsze: MIDI, WMA, M4A, APE. Udawane debuggerem działa na wszystkich formatach. Także: wyjęcie w trakcie skanu, inna karta, karta bez muzyki (led3 czerwony / zielony na zmianę).
-3. **Słuch:** po jednym utworze z nowych kodeków, także MOD, SID i gry; 10 min słuchania: trzaski w utworze, przy zmianie pliku, pauzie i przewijaniu; czy skok 3 s jest wygodny.
-4. **Telefon na BT:** led3, BUT2 / BUT4, korektor nie steruje telefonem, SD ↔ BT 3 razy, kilkanaście minut grania bez rozłączenia. Power off w środku utworu, reszta stanów led3.
-5. **Brak keep-alive i power off w trakcie grania** (użytkownik 2026-12-31). Obsługa jest wspólna (`esp32Link`, menu, `audioFilesPlayer`), wystarczy po jednym pliku: MP3, MOD, SID, gra. Z kodu wynika (na radiu niesprawdzone):
+**A. Programowanie SD – co zostało**
+1. **Jeden wspólny plik menu SD / USB** `menu_radioMenu_audio_sd_usb.h/.cpp` i granie z USB (opis: „Menu USB” niżej). Dziś wejście na USB tylko ustawia diody, nic nie gra.
+2. **Zapis punktu wznowienia do NVS przy power off** (9.2 A; gdzie zapisywać: `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`).
+3. **Znane błędy do decyzji użytkownika:** MP3-4 (rwanie po zatrzymaniu procesora debuggerem; propozycja: zostawić), K3 APE Insane (propozycja: pomijać z logiem). MP3-3 („poprzedni” przepada przy szybkim wyjściu z SD) zostaje, decyzja z 2026-12-29.
+4. **Przegląd i audyt kodeków:** „ZARAZ PO ZAKOŃCZENIU KODEKÓW” i „ZADANIA KOŃCOWE” niżej; zaczyna się, gdy użytkownik uzna kodeki za skończone.
+5. **Przed wersją Release:** przegląd `assert` i `NDEBUG`.
+
+**B. Testy ręczne 2027-01-01, program z oboma cache (log STM32)**
+
+| Test | Wynik |
+|---|---|
+| BUT2 / BUT3 / BUT4 krótko i długo: pauza, wznowienie, następny, poprzedni, początek utworu, FF, FR, losowo; naturalny koniec pliku | dobrze, bez braków |
+| VOL przez wszystkie źródła i powrót na SD | dobrze, utwór od zapamiętanego miejsca |
+| Prawdziwe wyjęcie karty: 3 razy w graniu, raz w pauzie, raz w FF | 5 z 5 dobrze |
+| MIDI; zmiana źródła bez karty, włożenie karty na Aux i powrót na SD | dobrze |
+| Telefon na BT: połączenie, granie, korektor w trakcie, ponowne połączenie bez parowania | działa; trzaski i jednorazowa cisza na SD po BT = przewody I2S, nie program (sekcja 2) |
+| Power off, gdy radio było na AM; ponowny start | dobrze; w środku utworu niesprawdzone |
+
+**Testy ręczne, które zostały (użytkownik 2027-01-01: na razie pominąć). Wykonać na SD, a po dodaniu grania z USB WSZYSTKIE testy ręczne, także te z tabeli, powtórzyć na pendrivie:**
+1. **Power off w środku utworu:** utwór zajmuje potem 0 KB, piny I2S w high-Z, bez stuknięcia.
+2. **Utrata łącza z ESP32 w trakcie grania** (użytkownik 2026-12-31). Obsługa jest wspólna (`esp32Link`, menu, `audioFilesPlayer`), wystarczy po jednym pliku: MP3, MOD, SID, gra. Z kodu wynika (na radiu niesprawdzone):
    - **Brak odpowiedzi ok. 5 s → łącze DOWN:** plik gra dalej, RAM utworu zostaje; klawisze i diody z ESP32 nie działają. Gdy karta zostanie w tym czasie wyjęta i włożona, granie czeka na powrót łącza (`i2sOn()`). Test: zatrzymać ESP32 na 10–15 s, sprawdzić dźwięk, braki i log.
    - **Łącze wraca → `ReturnInit`:** diody i klawisze odtworzone, BT OFF wysłane, ten sam utwór bez przerwy, drugi `audioFilesPlayer` nie powstaje, wolna pamięć bez zmian.
-   - **DOWN 30 s:** Debug tylko loguje i gra dalej; Release robi `radioPowerOff()` → `DestroyInit` → zwolnienie RAM utworu. Sprawdzić w Release oraz zwykły power off w trakcie grania: utwór zajmuje potem 0 KB, piny I2S w high-Z.
-6. **Pozostałe testy sprzętu:** „Testy HW do zrobienia z użytkownikiem” niżej. Nie kręcić VOL (`assert`).
-7. **Brakujące pliki:** K6 w `KONTEKST_ZNANE_BUGI.md`. Koder SV7: `mppenc 1.16` w `musepack_windows_sv7.zip` ze strony musepack.net; uruchomienie pobranego programu wymaga zgody użytkownika.
-8. **Decyzje i pytania:** czy APE zostaje (propozycja: zostaje, pomijać tylko Insane, z logiem); czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; nowy kabel micro USB do ST-LINK (obserwacja resetów w `KONTEKST_ZNANE_BUGI.md`).
+   - **DOWN 30 s:** Debug tylko loguje i gra dalej; Release robi `radioPowerOff()` → `DestroyInit` → zwolnienie RAM utworu. Sprawdzić w Release.
+3. **Wyjęcie nośnika w trakcie skanu**, kilka razy; szybkie wyjęcie i włożenie.
+4. **Inna karta / pendrive i nośnik bez muzyki** (led3 czerwony / zielony na zmianę).
+5. **Diody:** kolor led3 bez karty i przy losowym; reszta stanów led3. Najpierw styki i płytka LED final (LED-1 w `KONTEKST_ZNANE_BUGI.md`).
+6. **Telefon:** SD ↔ BT 3 razy z grającym telefonem, kilkanaście minut grania bez rozłączenia. Silnik.
+7. **Słuch:** dźwięk sprawdzony mikrofonem i porównaniem z `ffmpeg`, osobny test pominięty; trzaski, które użytkownik usłyszy, zgłasza na bieżąco.
+8. **Pozostałe testy sprzętu:** „Testy HW do zrobienia z użytkownikiem” niżej. Nie kręcić VOL (`assert`), tylko naciskać.
+9. **Brakujące pliki:** K6 w `KONTEKST_ZNANE_BUGI.md`. Koder SV7: `mppenc 1.16` w `musepack_windows_sv7.zip` ze strony musepack.net; uruchomienie pobranego programu wymaga zgody użytkownika.
+10. **Pytania:** czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; nowy kabel micro USB do ST-LINK (obserwacja resetów w `KONTEKST_ZNANE_BUGI.md`).
 
-**B. Przegląd kodeków:** „ZADANIA KOŃCOWE” niżej.
-
-**C. Claude sam:** 1 h grania z cache (`dlugo.py`; muzykę słychać, zapytać kiedy); cisza po skoku SID i gier z cache (K19, K22). Obciążeń nie mierzyć ponownie (użytkownik 2027-01-01).
-
-**Później:** jeden wspólny plik menu SD / USB i granie z USB (gdy będzie przewód); zapis punktu wznowienia do NVS przy power off (9.2 A).
+**C. Claude sam:** 1 h grania z cache (`dlugo.py`; muzykę słychać, zapytać kiedy); cisza po skoku SID i gier z cache (K19, K22). Obciążeń nie mierzyć ponownie (użytkownik 2027-01-01). Log do testów ręcznych: `logtest2.py MINUT plik` (wznawia się po zniknięciu COM5).
 
 Do testów na radiu: radio włączone, ST-LINK i COM5 podłączone, PuTTY na COM5 zamknięte, karta w radiu, mikrofon przy głośniku. Na koniec pracy wyłączyć radio.
 
@@ -175,7 +193,7 @@ Wynik: lista z plikiem, linią, skutkiem i poważnością (W / Ś / N) → błę
 0. **Odtwarzacz SD, telefon BT, diody: lista „CO ZOSTAŁO” na początku 9.0.**
 1. **Nieudany Init** (zasada: `KONTEKST_I2C.md` sekcja 0 pkt 20): wymusić debuggerem brak pamięci (`pAudioFilesPlayer` / `pEsp32BtControl` = `nullptr` po `new`). Debug: log i zatrzymanie na `assert`. Release – dopiero po dodaniu `NDEBUG`: led3 czerwona, radio zostaje w menu, pozostałe klawisze i przejście do następnego źródła działają, bez HardFault.
 2. **Pendrive – ODŁOŻONE do etapu odtwarzania z USB** (brak przewodu): `USB: inserted` → `mounted` → `scanned`, wyjęcie → `no media`, ponowne włożenie kilka razy, wyjęcie w trakcie skanu, oba nośniki naraz, zapas stosu `usbScan`, led3; nie działa → 9.7.
-3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu (razem z A4 na początku 9.0).
+3. **Telefon BT:** połącz → led3 zielony ciągły, rozłącz → miga czerwony/zielony; po przełączeniu VOL na BT dioda od razu wg stanu (razem z B6 na początku 9.0).
 4. **SDIO bez zewnętrznych rezystorów podciągających – MP3 z SD już gra, więc można robić; PRZYPOMNIEĆ użytkownikowi** (2026-12-25): wylutować fizyczne rezystory podciągające z linii SDIO (R25–R29, R31 – 9.7) i sprawdzić, czy karta nadal działa: detekcja, montowanie, skan, odtwarzanie, wyjęcie / ponowne włożenie. Wewnętrzne podciąganie STM32 jest już włączone na CMD i D0–D3 (`sdmmc.c`, `GPIO_PULLUP`), CLK bez podciągania. Gdy nie działa – wlutować z powrotem na CMD / D0–D3.
    - **WYMAGANE (użytkownik 2026-12-30): odczytać wszystkie pliki z karty i porównać sumy CRC32** z listą z PC (test D2, 9.10): przed wylutowaniem (punkt odniesienia) i po nim. Samo granie nie wystarcza: pojedyncze przekłamane bajty dekoder MP3 potrafi ukryć. Wynik dobry = dla każdego pliku ta sama suma i rozmiar, brak `TEST CRC32: ERROR`.
    - **Kod testu** jest w historii gita, usunięty w `a53eaebb` (`audioFilesPlayer::logFileCrc32()`, makro `TEST_FILE_CRC32`, wywołanie w `playFile()`). Odtworzyć: `git show a53eaebb -- 02_Firmware`, linie z `-` wkleić ręcznie w 3 pliki (`git apply -R` nie działa, bo `device_audioFilesPlayer.h` się zmienił; używane metody mają te same parametry – sprawdzone 2026-12-30), a po teście znowu usunąć. Liczy sumę przed graniem każdego pliku (cisza na ten czas), więc trzeba przejść przez wszystkie pliki.
@@ -311,7 +329,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 **Pamięć utworu retro (MOD, SID, gry) – zasady (użytkownik 2026-12-31):**
 - Cały plik jest w RAM, przydzielany dynamicznie według rozmiaru. Nie mieści się = plik pomijany (log, następny plik; NIE `reportIoError()`, bo cały nośnik przeszedłby w `ERROR`). Bez stałego limitu rozmiaru. To obsługa błędu, nie usterka.
 - Każdy przydział biblioteki idzie przez `common/device_audioFilesPlayer_decoderMemory` (`#define malloc / calloc / realloc / free` w jej `...Library.c`): lista bloków jednego utworu; po każdym przydziale sprawdza, czy zostaje `RAM_RESERVE_FOR_RADIO` (64 KB w jednym kawałku). Destruktor dekodera woła `decoderMemoryFreeAll()`.
-- **Pamięć musi się zwolnić w KAŻDEJ sytuacji:** koniec utworu, następny / poprzedni, wyjęcie karty (także w trakcie otwierania), zmiana źródła, power off, utrata łącza, zły plik, brak pamięci w połowie otwierania. Sprawdzone na radiu oprócz power off i utraty łącza (9.0 A5). Narzędzia: `wyciek.py`, `zrodla.py`, `otwieranie.py`, `retro_radio.py`.
+- **Pamięć musi się zwolnić w KAŻDEJ sytuacji:** koniec utworu, następny / poprzedni, wyjęcie karty (także w trakcie otwierania), zmiana źródła, power off, utrata łącza, zły plik, brak pamięci w połowie otwierania. Sprawdzone na radiu oprócz power off w trakcie grania i utraty łącza (9.0 B1, B2). Narzędzia: `wyciek.py`, `zrodla.py`, `otwieranie.py`, `retro_radio.py`.
 - **RAM (z `.map` / `.ld`, 2026-12-31):** główna 960 KB, na stałe zajęte ok. 156 KB, więc na dekoder i plik do ok. 800 KB. Całkiem wolne: `RAM_CD` 128 KB, DTCM 2 × 64 KB, `RAM_SRD` 32 KB. Pomysł, niesprawdzony: `ucHeap` do `RAM_CD` = 128 KB więcej w głównej.
 - Gdyby RAM nie wystarczał (bez prób): VGM czytać buforem, a VGZ rozpakowywać w locie (okno 32 KB); w modułach próbki doczytywać z karty. SID, NSF, SPC, GBS muszą być całe.
 

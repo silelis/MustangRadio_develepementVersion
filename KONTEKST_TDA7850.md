@@ -54,8 +54,8 @@
 |---|---|---|
 | TDA7850 +12VA | L1 50 µH 0,2 Ω + C2 10000 µF + C3 470 µF + C4 470 nF + C21 100 nF; fc ~220 Hz, bez rezonansu (Q ~0,35) | L1 0,2 Ω przy 10 A = **2 V spadku i 20 W ciepła** → dławik ≤ 20 mΩ o prądzie nasycenia ≥ 15 A (po zmianie sprawdzić rezonans z C2). Sprawdzić prąd złącza J11 (po 2 piny na biegun) i bezpiecznik. 100 nF przy pinach 6 i 20 |
 | BA3121F | wprost z +12VA wzmacniacza | sekcja 2: 100 nF, opcjonalnie RC |
-| TDA741x VDD, wariant A | +9 V → BC817 z R5 150 Ω + C10 100 µF (fc ~11 Hz) → ~8,3 V | minimum układu to 8,0 V – mały zapas; zmierzyć |
-| TDA741x VDD, wariant B | +12 V → AP2204K-ADJ → ~9 V | brak kondensatora wejściowego przy U5 → min. 1 µF (lepiej 10 µF); sprawdzić przepięcia z instalacji auta |
+| TDA741x VDD, wariant A | +9 V → BC817 z R5 150 Ω + C10 100 µF (fc ~11 Hz) → ~8,3 V | minimum układu to 8,0 V – mały zapas; zmierzyć. Zalecany wariant B (2027-01-01) |
+| TDA741x VDD, wariant B | +12 V → AP2204K-ADJ → ~9 V | **zalecany.** Ferryt 600 Ω, na wejściu U5 10 µF / 50 V + 100 nF; JP1 zlutować 2-3; AP2204K zamienić na AP2205K lub MIC5235 (sprawdzić nóżki i ADJ). Ciepło przy 14,4 V i 40 mA: 0,22 W, dać pole miedzi. Sprawdzić przepięcia z instalacji auta |
 | DAC GY-PCM5102 (+5 V) | wprost z przetwornicy HW-613, bez filtra na płytce | ferryt + 10 µF + 100 nF |
 | +5VA (Si468x, TDA7050, antena DAB) | LDO U2 w `08 All_togother`, C20 / C21 po 10 µF, z +12VA | +12VA wraca z płytki TDA7850 **zza L1** – spadki od prądu wzmacniacza trafiają na zasilanie anten → osobny filtr wprost z +12 V |
 | Antena AM/FM (J3) | +12VA → R4 160 Ω → U4 → J3, **bez żadnego kondensatora** | dławik / ferryt + 1–10 µF + 100 nF + 100 pF przy J3; R4 wg poboru anteny (SI468X pkt 13) |

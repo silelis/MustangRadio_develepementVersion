@@ -8515,6 +8515,19 @@
 		)
 		(uuid "091edf82-b259-4596-bee1-ab77b67719a1")
 	)
+	(text "W ostatecznej wersji\n PullUp i2c (R6 i R7) \nmają być 4k7."
+		(exclude_from_sim no)
+		(at 75.438 208.28 0)
+		(effects
+			(font
+				(size 2.54 2.54)
+				(bold yes)
+				(color 255 0 11 1)
+			)
+			(justify left bottom)
+		)
+		(uuid "09cbb01c-810b-4209-aaf3-4688b6c07563")
+	)
 	(text "Przetestować czy I2C\ndo ESP32 może być na\ntej samej szynie co\nreszta I2C (pojemność\nszyny)\nJeśli tak to wykasować\ndrugą szynę i2c."
 		(exclude_from_sim no)
 		(at 130.81 219.71 0)
@@ -25837,7 +25850,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "9e12ec83-c798-4bd7-a711-f712c6ed163f")
 		(property "Reference" "R18"
 			(at 120.65 180.34 90)
@@ -29189,7 +29202,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "d51bfff9-c01f-43f6-bed9-b9a1b333e235")
 		(property "Reference" "R17"
 			(at 115.57 180.34 90)
