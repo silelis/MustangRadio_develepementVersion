@@ -153,3 +153,25 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **Drugi raz, ok. 20:17,** w trakcie testów ręcznych: znowu jednocześnie zniknął COM5. `RCC_RSR` = 0x00400000: tylko pin NRST, bez watchdoga i bez zaniku zasilania (POR / BOR). To nie dowód, bo flaga NRST mogła zostać po wgrywaniu. Nie wiadomo, czy ktoś ruszał wtedy kabel (pytanie do użytkownika bez odpowiedzi).
 - **Miejsce w kodzie:** nieznane. Podejrzenie: ST-LINK, jego kabel / port USB albo zasilanie; bez dowodu. **Użytkownik 2026-12-29: kabel micro USB słabo trzyma w gnieździe ST-LINK** – najbardziej prawdopodobna przyczyna, do potwierdzenia: nowy kabel (z liniami danych) i kilka godzin grania bez resetu → usunąć ten wpis. Gdy reset wróci na dobrym kablu: gniazdo w ST-LINK, port USB, zasilanie, program.
 - **Co zrobić przy powtórce:** nie wgrywać i nie resetować; odczytać `RCC_RSR` (0x58024530, znaczenie bitów: RM0455) przez CubeProgrammer w trybie HOTPLUG, potem skasować flagi bitem RMVF (0x00010000) i zapisać 0. Sprawdzić, czy w logu COM5 przed resetem jest `assert` albo HardFault.
+
+## AUDYT 2027-01-01 – do poprawy (3 agenty na krzyż + sprawdzenie Claude; nic nie odtworzono na radiu)
+Każdy krok: diff → zgoda → test. W normalnej pracy nie znaleziono wycieku ani zakleszczenia. Wyników B4, B7–B9 i D2–D6 nikt nie sprawdził drugi raz.
+
+| Krok | Nr | Co | Miejsce | Poprawka |
+|---|---|---|---|---|
+| 1 ESP32 | B1 | przerwanie klawiszy z `ESP_INTR_FLAG_IRAM` woła kod z flash; klawisz w czasie zapisu NVS (parowanie BT) → restart | `keyboard.cpp` `gpio_install_isr_service()` | `0` zamiast flagi |
+| 1 | B3 | odejmowanie ticków w złej kolejności → fałszywy DOWN | `i2c_link_stm32.cpp` `downLedsTask()` | najpierw `lastKeepaliveTick`, potem tick |
+| 1 | A6 | mały zapas stosu (szacunek 0,1–0,5 KB z 2560 B) | `app_main.cpp` Keyboard Param, Stepper morot, I2C parser | 4096 B, potem pomiar |
+| 2 STM32 łącze | B2 | `setDown()` kasuje bit UP przed zapisem czasu → w Release możliwy power off od razu | `comunication_esp32Link.cpp` | czas i flaga przed bitem |
+| 2 | C4 | brak RAM przy odbiorze ramki: z NDEBUG odbiór z ESP32 staje na stałe | `masterReceiveData()` | stan `idle` + `setDown()` |
+| 2 | C7 | power off po 30 s DOWN ginie przy pełnej kolejce menu | `checkDownTooLong()` | flaga dopiero po udanym wysłaniu |
+| 3 STM32 | C6 | `assert` przy braku RAM mimo gotowej obsługi (10 miejsc) | m.in. `myPrintfTask.cpp`, `comunication_esp32Link.cpp`, `i2c_link_stm32.cpp` | usunąć assert, zostawić `if` |
+| 3 | C1 | VOL i reset fabryczny: `assert(0)` zatrzymuje menu | `menu_radioMenu.cpp` | w Release tylko log; decyzja użytkownika |
+| 3 | C2 | wyłączanie czeka bez limitu na stojący task | `radioPowerOff()`, `stopTasks()` | termin w i2cLink (ok. 8 s → PA0 High); obiektu odtwarzacza po limicie NIE kasować |
+| 4 kodeki | Y1 / C5 | spreparowany OGG: `malloc` NULL → zapis pod adres 0, `abort()` | `tremor/codebook.c`, `oggTempAlloc()` | `decoderMemoryAlloc()` + `longjmp` |
+| 4 | A2, A7, X1 | MIDI: wyciek przy braku RAM; brak rezerwy 64 KB; Musepack SV8: zapis 4 B za tabelą | `eas_public.c`, `createDecoder()`, `mpc_demux_ST()` | wspólna pamięć dekodera, próbny `malloc(64 KB)`, poprawny warunek |
+| 5 ESP32 | A3, A4, B5, B6, C8, C9, C13, Y4, Y5 | BT: gubiona pamięć przy pełnej kolejce; `assert(!ESP_OK)`; pętla silnika bez końca; mruganie diod; pętla restartów przy uszkodzonym NVS; nieznana komenda silnika | różne | osobne diffy |
+| 6 Release | C3, C14, C15, Y2 | błąd krytyczny zatrzymuje radio; brak watchdoga; stary build; brak konfiguracji ESP32; `nullptr` trafia w ITCM bez HardFault | `main.c`, `FreeRTOSConfig.h`, `.cproject`, `.ld`, `sdkconfig` | reset z zapisem przyczyny, po kilku błędach wyłączenie; decyzja użytkownika |
+| przed USB | A1, Y3 | nośnik z sektorem 4096 B nadpisuje RAM; zacięty pendrive blokuje procesor | `usbMedia::lockIo()`, `usbh_msc.c` | odrzucić `block_size != 512`; przerwa w pętli |
+| przed NVS | A5 | `get_str()` / `get_blob()` bez rozmiaru bufora | `NVSeeprom.cpp` | dodać rozmiar |
+| duplikaty | D1–D6 | `i2sState` tylko zapisywane; czas DOWN osobno w STM32 i ESP32; `execute_t` = `_execute_t`; klasa `menuPrototype`; nieużywane pola i funkcje | różne | lista i zgoda przed usunięciem |

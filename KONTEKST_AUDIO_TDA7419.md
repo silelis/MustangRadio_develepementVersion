@@ -23,7 +23,10 @@
 - **Nóżka 27 (VREF) jest połączona z GNDA, a według noty ST to wyjście** → odłączyć; propozycja 10 µF / 25 V X7R do GNDA. Porównać z rys. 24 na str. 28 noty (rysunku nie udało się odczytać).
 - **C5 (10 µF, zasilanie 9 V) ma plus na masie** → odwrócić albo dać ceramik X7R 25 V; sprawdzić też na zmontowanej płytce.
 - **C14, C15:** 22 nF → 1 µF X7R (przy 22 nF i 50 kΩ basy obcięte poniżej ok. 145 Hz w trybie AC). C6, C8, C11, C13: 0 Ω, bo wzmacniacz ma kondensatory na wejściach. C4 (CREF) zostaje elektrolitem.
-- **Przełącznik I2S** 2 × SN74HCS153DR i złącza I2S z GND: `KONTEKST_MP3.md` sekcja 2.
+- **Stan TDA7419 nieznany:** radio gra z gniazda jack modułu GY-PCM5102, z pominięciem TDA7419. Zasilać przez U5 (AP2204K-ADJ, wejście do 24 V, ok. 9,0 V z +12 V; JP1 w pozycji 2-3), dodać 1 µF / 50 V na wejściu U5. Przez Q1 (JP1 1-2) nie ma ograniczenia prądu.
+- **Linia 9 V w zasilaczu była na zwarciu** (przyczyna nieznaleziona): mierzyć osobno zasilacz i płytkę TDA7419; podejrzane D5 (PDZ10B, mała moc), C5 na płytce TDA7419, Q1, przetwornica B2. Do tego czasu nie podłączać +9 V do płytki TDA7419.
+- **D6 na +5 V (zasilacz final):** SD05T1G zamiast Zenera 5,1 V; lepiej dopasowana 1SMB5919BT3G (5,6 V, 3 W, SMB). Najsłabsze na 5 V są WS2812B (maks. 5,3 V) → ustawić 5,0 V; zalecany bezpiecznik przed każdą przetwornicą.
+- **Przełącznik I2S** (bramki albo 2 × SN74HCS153DR) i złącza I2S z GND: `KONTEKST_MP3.md` sekcja 2.
 - **Następcy:** DSP programowane (ADAU1452 / 1701) odrzucone przez użytkownika. ROHM BU32107EFV-M (nota w katalogu `02 TDA741x preamp`): wejścia I2S, korektor i DAC w jednym, sterowanie I2C bez programu; przeszkody: nóżki co 0,65 mm (użytkownik lutuje ręcznie, TSSOP odpada), brak 11,025 / 12 / 22,05 kHz, dostępność niepotwierdzona.
 
 ---
