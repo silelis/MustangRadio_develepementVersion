@@ -76,7 +76,9 @@ Ostatnio zrobione: błąd karty SD-2 (wyjęcie w chwili zlecenia odczytu) popraw
 
 **B. Przegląd kodeków:** „ZADANIA KOŃCOWE” niżej.
 
-**C. TERAZ cache (użytkownik 2027-01-01: najpierw kod I / D cache, potem reszta spraw MP3; wcześniej miało być na końcu).** Włącza go użytkownik razem z Claude, KROK PO KROKU, żeby się tego nauczyć. Claude sam go nie wprowadza (ani w kodzie, ani w CubeMX); wolno tylko mierzyć na próbę przez debugger (`cache_i.py`, `cache_d.py`, do resetu). Najpierw I-Cache, potem D-Cache, nigdy oba naraz; plan: 9.8. Próba na plikach retro zrobiona 2027-01-01 (`obciaz_retro.py`, wyniki w `README.md`): SPC 63 → 35 → 14 %, SID 2 układy 68 → 39 → 17 %, `Arkanoid` 124 → 77 → 31 %. Po włączeniu w programie sprawdzić jeszcze ciszę po skoku (K19, K22). `cache_d.py` uruchamiać raz po resecie.
+**C. Cache: WŁĄCZONE OBA 2027-01-01** (użytkownik w CubeMX; I-Cache `5f9c34ad`, D-Cache następny commit). Sprawdzone: start, skan 71 katalogów / 298 plików, łącze z ESP32, FLAC i TTA w buforze I2S zgodne ze wzorcem, udawane wyjęcie karty (FLAC granie / pauza / FF / FR, SID granie / pauza), 2 obiegi źródeł z powrotem na SD, 0 braków. Obciążeń nie mierzyć ponownie (użytkownik). **Zostało z cache:** fizyczne klawisze, prawdziwe wyjęcie karty, BT z telefonem, silnik, power off, 1 h grania; cisza po skoku SID i gier (K19, K22), APE i TTA 96 kHz (K3, K4).
+- `pcmchk.py` pokazuje 1–3 niezgodne kawałki na 320: to odczyt debuggerem w chwili zapisu bufora (`pcmroz2.py`: stare dane przed rozdarciem, nowe za nim, różnica dokładnie 16384 B), nie błąd.
+- `cache_i.py` i `cache_d.py` nie są już potrzebne.
 
 **Później:** jeden wspólny plik menu SD / USB i granie z USB (gdy będzie przewód); zapis punktu wznowienia do NVS przy power off (9.2 A).
 
@@ -274,7 +276,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
-- **I-Cache:** włączony 2027-01-01 (CubeMX), radio startuje i gra; testy z listy 9.8 pkt 2 jeszcze niezrobione. **D-Cache:** wyłączony, następny krok → 9.8.
+- **I-Cache i D-Cache:** włączone 2027-01-01 (CubeMX) → 9.0 C i 9.8. Region 0 MPU ma zostać Not Cacheable.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `ENABLE_SCRATCH_BUFFER` (sekcja `enableScratchBuffer`) – IDMA SDMMC wymaga wyrównanych adresów, bufory FatFs nie muszą być wyrównane. USB ma to już w `usbh_diskio.c` (`scratch`).
@@ -339,7 +341,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 **Zasada:** DMA omija cache procesora, więc sam transfer nie przyspieszy. Zyskuje CPU: dekodowanie, kopiowanie, FatFs. Bez MPU (albo clean / invalidate) po włączeniu D-Cache CPU i DMA widzą różne dane. Dlatego: **bufory DMA w regionie MPU bez cache, cała reszta RAM z cache.**
 
-**Stan w kodzie (2026-12-29):** wszystkie bufory DMA są w `RAM_DMA`. I-Cache włączony (2027-01-01), D-Cache wyłączony, MPU włączone (jeden region, `RAM_DMA`); DMA mają I2C1 (DMA1 Stream0 / 1), I2S1 TX (DMA1 Stream2, kołowe), SDMMC1 (własne IDMA) i USB HS (własne DMA). RAM AXI `0x24000000`, 1024 KB.
+**Stan w kodzie (2026-12-29):** wszystkie bufory DMA są w `RAM_DMA`. I-Cache i D-Cache włączone (2027-01-01), MPU włączone (jeden region, `RAM_DMA`); DMA mają I2C1 (DMA1 Stream0 / 1), I2S1 TX (DMA1 Stream2, kołowe), SDMMC1 (własne IDMA) i USB HS (własne DMA). RAM AXI `0x24000000`, 1024 KB.
 
 | Tor | Bufor w `RAM_DMA` |
 |---|---|
@@ -361,7 +363,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 **Po co, skoro nie ma QSPI:** kod idzie z wewnętrznego flasha z `FLASH_LATENCY_6` (6 dodatkowych taktów na odczyt przy 280 MHz), a pętle dekodera powtarzają się, więc w dużej części pójdą z cache. MP3 tego nie potrzebuje (najwyżej 27 %), zapas jest dla cięższych kodeków (APE, TTA, Opus, ALAC) i dla QSPI.
 
-**PLAN WŁĄCZENIA (użytkownik 2027-01-01: teraz; najpierw I, potem D; nigdy oba naraz, bo nie byłoby wiadomo, który psuje):**
+**PLAN WŁĄCZENIA – WYKONANY 2027-01-01, zostały testy z 9.0 C (użytkownik 2027-01-01: teraz; najpierw I, potem D; nigdy oba naraz, bo nie byłoby wiadomo, który psuje):**
 1. Punkt odniesienia bez cache: dekodowanie MP3 najwyżej 27 % (48 kHz stereo), najdłuższa ramka 8,5 ms.
 2. **I-Cache:** użytkownik w CubeMX (Cortex_M7 → CPU ICache) włącza i generuje kod. Claude: przejrzeć `git diff` po generowaniu (9.0 „Po każdym generowaniu z CubeMX”, `FLASH.ld`, `MPU_Config()`, sekcje USER CODE), kompilacja, wgranie.
    - Test: start, klawisze, przejście przez wszystkie źródła, SD ↔ BT, wyjęcie karty, 15 min grania; D16. Commit i push.

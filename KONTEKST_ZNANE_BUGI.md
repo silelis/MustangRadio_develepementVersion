@@ -72,8 +72,8 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 |---|---|---|---|
 | K1 | ALAC: 31–45 % procesora, wynik waha się między próbami tego samego pliku (raz 22 %); braków 0. Przeniesienie plików nic nie zmieniło: 45 % było też przed nim | N | nic nie trzeba; przyczyna wahań nieustalona |
 | K2 | APE: cisza po FF / FR. **Cofanie poprawione 2026-12-31** (zapis stanu dekodera co 0,1–0,3 s z ostatnich 16 s): po zwykłym słuchaniu 2 braki na skok (ok. 0,1 s) w High. Zostaje FF i cofanie w miejsce przeskoczone: do ok. 1 s, w plikach o długich ramkach kilka sekund | N | w przód nie da się: trzeba liczyć od początku ramki; cache skróci |
-| K3 | APE bez cache: Extra High (4000) 196 % procesora, rwie się; Insane (5000) 803 %; High (3000) 81 %, gra. **Próba z I-Cache i D-Cache 2026-12-31: Extra High 54 %, gra bez braków; High 28 %; Insane 211 %, nadal się rwie** | Ś | włączyć oba cache w CubeMX. Insane: nie do naprawy, procesor za wolny (można pomijać takie pliki z logiem) |
-| K4 | Bez cache: TTA 96 kHz / 24 bit 101 %, rwie się; APE 96 kHz Fast 91–94 %, rwie się po pierwszym FF / FR; WavPack 96 kHz 63 %, gra. **Próba 2026-12-31: z samym I-Cache wszystkie trzy grają bez braków (75 / 62 / 37 %), z obydwoma 37 / 43 / 23 %** | Ś | włączyć cache w CubeMX (wystarczy I-Cache) |
+| K3 | APE bez cache: Extra High (4000) 196 % procesora, rwie się; Insane (5000) 803 %; High (3000) 81 %, gra. **Próba z I-Cache i D-Cache 2026-12-31: Extra High 54 %, gra bez braków; High 28 %; Insane 211 %, nadal się rwie** **Cache jest w programie od 2027-01-01; na nim niepowtórzone.** | Ś | włączyć oba cache w CubeMX. Insane: nie do naprawy, procesor za wolny (można pomijać takie pliki z logiem) |
+| K4 | Bez cache: TTA 96 kHz / 24 bit 101 %, rwie się; APE 96 kHz Fast 91–94 %, rwie się po pierwszym FF / FR; WavPack 96 kHz 63 %, gra. **Próba 2026-12-31: z samym I-Cache wszystkie trzy grają bez braków (75 / 62 / 37 %), z obydwoma 37 / 43 / 23 %** **Cache jest w programie od 2027-01-01; na nim niepowtórzone.** | Ś | włączyć cache w CubeMX (wystarczy I-Cache) |
 | K6 | Brak plików do sprawdzenia: długi Musepack SV7, sklejony Opus o zmiennej częstotliwości, NSF z układami innymi niż FDS, SID z 3 układami | N | test na radiu, gdy będą pliki |
 | K7 | OGG, Opus, Speex, WavPack, TTA: krótka cisza po skoku (ok. 0,1–0,5 s; TTA niezmierzone) | N | nie warto: dekoder musi się rozpędzić |
 | K8 | Opus 510 kbit/s: 2 braki na samym początku pliku (`max_510k.opus`) | N | nie jest mała (sprawdzone w kodzie 2026-12-31): DMA rusza dopiero przy obu pełnych połowach `i2sBuffer`, więc więcej zapasu = większy bufor (RAM) w `device_audioFilesPlayer.h`. Dla 2 braków nie warto |
@@ -84,7 +84,6 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | K14 | Długi M4A / MP4 w kawałkach (1 h, 3600 kawałków): rusza po ok. 4 s, w tym czasie klawisze i wyjście z SD czekają | N | średnia: czytać nagłówki kawałków w trakcie grania, nie wszystkie przy otwarciu |
 | K16 | MOD / XM / S3M / IT: moduł po rozpakowaniu zajmuje 1,5–4 razy więcej RAM niż plik, bo biblioteka trzyma każdą nutę w 8 B, a próbki bez kompresji. Nie mieści się np. `river boat.it` (512 KB → 1,4 MB), `alien incident…s3m` (293 KB → 1,1 MB). Plik jest pomijany z logiem `no decoder or out of memory` | N | **nie będzie naprawiane – ograniczenie sprzętu (RAM)** (użytkownik 2026-12-31). To obsługa błędu, nie usterka: za duży plik jest pomijany i rusza następny |
 | K17 | MOD / XM / S3M / IT: krótka cisza po FF / FR, zwykle 0,1–0,2 s (0–4 braki), przy dużych modułach do 0,35 s | N | **nie będzie naprawiane – ograniczenie sprzętu (szybkość procesora)**, zaakceptowane dla kodeków retro (użytkownik 2026-12-31). Biblioteka skacze tylko na początek wzoru, dalej nuty trzeba przejść (już bez miksowania) |
-| K18 | SID: najcięższe pliki RSID rwą się bez cache (`Arkanoid.sid`: 124 %). **Próba 2027-01-01: z I-Cache 77 %, z I + D-Cache 31 %, 0 braków** | N | usunąć wpis po włączeniu I-Cache w programie i sprawdzeniu |
 | K19 | SID: cisza po FF ok. 1,1–1,6 s, po FR do ok. 1 s: program C64 trzeba wykonać od najbliższego zapisu stanu (co 5 s) do nowego miejsca | N | ograniczenie sprzętu (szybkość procesora); po włączeniu cache zmierzyć ponownie, powinna być ok. 3 razy krótsza |
 | K20 | SID: plik poniżej ok. 1 KB kończy się przed 3 minutami (każde wywołanie dekodera musi oddać 1 bajt pliku); prawdziwe pliki są większe | N | nie warto |
 | K21 | Gry: plik niemieszczący się w RAM jest pomijany (np. VGM 656 KB po rozpakowaniu potrzebuje ok. 860 KB) | N | ograniczenie sprzętu, jak K16 |
@@ -106,7 +105,7 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 
 **Brakujące funkcje odtwarzacza (nie błędy):** granie z USB, tytuł i wykonawca na wyświetlaczu, listy odtwarzania, wznowienie po wyłączeniu radia (NVS).
 
-**Proponowana kolejność:** I-Cache i D-Cache (K3, K4) → reszta tylko, gdy będzie przeszkadzać.
+**Proponowana kolejność:** powtórzyć K3 i K4 z cache → reszta tylko, gdy będzie przeszkadzać.
 
 ### Szczegóły
 - **Nie cofać w `audioFilesPlayer::decodeFile()`:** `isMediaReady()` jest sprawdzane przed każdą ramką. Mały plik jest cały w `fileBuffer`, więc po wyjęciu karty błędu odczytu nie będzie i muzyka grałaby do końca.

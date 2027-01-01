@@ -56,13 +56,13 @@ Stan na 2027-01-01, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.nsf` `.spc` `.gbs` `.vgm` `.vgz` | muzyka z gier: NES, SNES, Game Boy, Sega | Game Music Emu 0.6.4, puff 2.3 (VGZ) | LGPL 2.1; emu2413: MIT; puff: zlib |
 | `.sid` | muzyka z Commodore 64 (PSID, RSID; do 3 układów SID) | cRSID 1.0 (Hermit), przyspieszony | WTF (dowolne użycie) |
 
-Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Ograniczenia muzyki retro są niżej.
+Ograniczenia: AAC tylko mono i stereo; APE Insane się rwie (niższe poziomy grają). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Ograniczenia muzyki retro są niżej.
 
 ### Muzyka retro: moduły, Commodore 64 i gry
 
 Te pliki nie zawierają nagranego dźwięku, tylko nuty i próbki albo program dla dawnego układu dźwiękowego. Radio odtwarza go na bieżąco, udając ten układ.
 
-| Pliki | Skąd pochodzą | Dźwięk | Pamięć RAM na utwór | Obciążenie (bez cache) | Cisza po przewinięciu |
+| Pliki | Skąd pochodzą | Dźwięk | Pamięć RAM na utwór | Obciążenie (pomiar bez cache) | Cisza po przewinięciu (pomiar bez cache) |
 |---|---|---|---:|---:|---|
 | `.mod` `.xm` `.s3m` `.it` | Amiga, PC | 44,1 kHz stereo | 105–665 KB | 4–12 % | zwykle 0,1–0,2 s |
 | `.sid` | Commodore 64, do 3 układów SID | 44,1 kHz mono | 332–590 KB | 32–88 %, wyjątkowo ponad 100 % | do ok. 1,6 s |
@@ -78,12 +78,12 @@ Zakres 80–550 KB dotyczy wszystkich formatów z gier razem.
 - **Pliki z wieloma utworami** (SID, NSF, GBS): gra tylko domyślny utwór.
 - **Pliki `.vgz`** (spakowane VGM) są rozpakowywane do pamięci RAM.
 - **Za duże pliki są pomijane.** Cały utwór musi zmieścić się w RAM. Moduły grają zwykle do 150–300 KB, większe zależnie od zawartości; największe VGM się nie mieszczą.
-- **Nie grają:** SID w BASIC-u i pliki `MUS`; część plików NSF z dyskietek (FDS). Najcięższe pliki RSID się rwą.
+- **Nie grają:** SID w BASIC-u i pliki `MUS`; część plików NSF z dyskietek (FDS).
 - **Niesprawdzone, bo brakuje plików:** SID z 3 układami oraz NSF z dodatkowymi układami innymi niż FDS (VRC6, VRC7, Namco, MMC5, FME7).
 
 ### Obciążenie procesora
 
-STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31, muzyka retro 2027-01-01. W próbach z tabeli nie było przerw w dźwięku, oprócz najcięższego SID bez cache. Obecny firmware ma włączony I-Cache; kolumna I + D-Cache to próba, włączenie jest planowane.
+STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31, muzyka retro 2027-01-01. W próbach z tabeli nie było przerw w dźwięku, oprócz najcięższego SID bez cache. Obecny firmware ma włączone oba cache, więc obowiązuje kolumna I + D-Cache; dwie pozostałe są do porównania.
 
 **Audio**
 
@@ -122,7 +122,7 @@ STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku
 | VGM (YM2612)   |      56 % |    42 % |        16 % |
 | XM             |      18 % |    10 % |         4 % |
 
-SID najcięższy to `Arkanoid` (RSID): bez cache się rwie, z I-Cache gra bez przerw.
+SID najcięższy to `Arkanoid` (RSID): bez cache się rwał, z cache gra bez przerw.
 
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.
 
