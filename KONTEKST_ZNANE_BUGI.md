@@ -72,8 +72,7 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 |---|---|---|---|
 | K1 | ALAC: 31–45 % procesora, wynik waha się między próbami tego samego pliku (raz 22 %); braków 0. Przeniesienie plików nic nie zmieniło: 45 % było też przed nim | N | nic nie trzeba; przyczyna wahań nieustalona |
 | K2 | APE: cisza po FF / FR. **Cofanie poprawione 2026-12-31** (zapis stanu dekodera co 0,1–0,3 s z ostatnich 16 s): po zwykłym słuchaniu 2 braki na skok (ok. 0,1 s) w High. Zostaje FF i cofanie w miejsce przeskoczone: do ok. 1 s, w plikach o długich ramkach kilka sekund | N | w przód nie da się: trzeba liczyć od początku ramki; cache skróci |
-| K3 | APE bez cache: Extra High (4000) 196 % procesora, rwie się; Insane (5000) 803 %; High (3000) 81 %, gra. **Próba z I-Cache i D-Cache 2026-12-31: Extra High 54 %, gra bez braków; High 28 %; Insane 211 %, nadal się rwie** **Cache jest w programie od 2027-01-01; na nim niepowtórzone.** | Ś | włączyć oba cache w CubeMX. Insane: nie do naprawy, procesor za wolny (można pomijać takie pliki z logiem) |
-| K4 | Bez cache: TTA 96 kHz / 24 bit 101 %, rwie się; APE 96 kHz Fast 91–94 %, rwie się po pierwszym FF / FR; WavPack 96 kHz 63 %, gra. **Próba 2026-12-31: z samym I-Cache wszystkie trzy grają bez braków (75 / 62 / 37 %), z obydwoma 37 / 43 / 23 %** **Cache jest w programie od 2027-01-01; na nim niepowtórzone.** | Ś | włączyć cache w CubeMX (wystarczy I-Cache) |
+| K3 | APE Insane (5000): 211 % procesora z oboma cache, rwie się. Niższe poziomy grają (Extra High 54 %, High 28 %; próba 2026-12-31 z tym samym ustawieniem cache) | Ś | propozycja: pomijać z logiem; decyzja użytkownika |
 | K6 | Brak plików do sprawdzenia: długi Musepack SV7, sklejony Opus o zmiennej częstotliwości, NSF z układami innymi niż FDS, SID z 3 układami | N | test na radiu, gdy będą pliki |
 | K7 | OGG, Opus, Speex, WavPack, TTA: krótka cisza po skoku (ok. 0,1–0,5 s; TTA niezmierzone) | N | nie warto: dekoder musi się rozpędzić |
 | K8 | Opus 510 kbit/s: 2 braki na samym początku pliku (`max_510k.opus`) | N | nie jest mała (sprawdzone w kodzie 2026-12-31): DMA rusza dopiero przy obu pełnych połowach `i2sBuffer`, więc więcej zapasu = większy bufor (RAM) w `device_audioFilesPlayer.h`. Dla 2 braków nie warto |
@@ -84,10 +83,10 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | K14 | Długi M4A / MP4 w kawałkach (1 h, 3600 kawałków): rusza po ok. 4 s, w tym czasie klawisze i wyjście z SD czekają | N | średnia: czytać nagłówki kawałków w trakcie grania, nie wszystkie przy otwarciu |
 | K16 | MOD / XM / S3M / IT: moduł po rozpakowaniu zajmuje 1,5–4 razy więcej RAM niż plik, bo biblioteka trzyma każdą nutę w 8 B, a próbki bez kompresji. Nie mieści się np. `river boat.it` (512 KB → 1,4 MB), `alien incident…s3m` (293 KB → 1,1 MB). Plik jest pomijany z logiem `no decoder or out of memory` | N | **nie będzie naprawiane – ograniczenie sprzętu (RAM)** (użytkownik 2026-12-31). To obsługa błędu, nie usterka: za duży plik jest pomijany i rusza następny |
 | K17 | MOD / XM / S3M / IT: krótka cisza po FF / FR, zwykle 0,1–0,2 s (0–4 braki), przy dużych modułach do 0,35 s | N | **nie będzie naprawiane – ograniczenie sprzętu (szybkość procesora)**, zaakceptowane dla kodeków retro (użytkownik 2026-12-31). Biblioteka skacze tylko na początek wzoru, dalej nuty trzeba przejść (już bez miksowania) |
-| K19 | SID: cisza po FF ok. 1,1–1,6 s, po FR do ok. 1 s: program C64 trzeba wykonać od najbliższego zapisu stanu (co 5 s) do nowego miejsca | N | ograniczenie sprzętu (szybkość procesora); po włączeniu cache zmierzyć ponownie, powinna być ok. 3 razy krótsza |
+| K19 | SID: cisza po FF ok. 1,1–1,6 s, po FR do ok. 1 s: program C64 trzeba wykonać od najbliższego zapisu stanu (co 5 s) do nowego miejsca | N | ograniczenie sprzętu (szybkość procesora); czasy sprzed włączenia cache, zmierzyć ponownie |
 | K20 | SID: plik poniżej ok. 1 KB kończy się przed 3 minutami (każde wywołanie dekodera musi oddać 1 bajt pliku); prawdziwe pliki są większe | N | nie warto |
 | K21 | Gry: plik niemieszczący się w RAM jest pomijany (np. VGM 656 KB po rozpakowaniu potrzebuje ok. 860 KB) | N | ograniczenie sprzętu, jak K16 |
-| K22 | Gry: cisza po skoku. SPC do ok. 2 s, NSF i GBS 0,3–0,7 s, VGM z YM2612 FF bez ciszy, FR do ok. 1,7 s: jak K19, emulator musi dojść do nowego miejsca | N | ograniczenie sprzętu; po włączeniu cache zmierzyć ponownie |
+| K22 | Gry: cisza po skoku. SPC do ok. 2 s, NSF i GBS 0,3–0,7 s, VGM z YM2612 FF bez ciszy, FR do ok. 1,7 s: jak K19, emulator musi dojść do nowego miejsca | N | ograniczenie sprzętu; czasy sprzed włączenia cache, zmierzyć ponownie |
 | K15 | HE-AAC v2: miejscami inna faza prawego kanału niż w `ffmpeg` (mniej przestrzenny dźwięk, bez trzasków) | N | nie warto: `pvaac` nie obsługuje opcjonalnych parametrów IPD / OPD |
 
 **Nieobsługiwane pliki** (pomijane, radio gra dalej; poważność N):
@@ -105,7 +104,7 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 
 **Brakujące funkcje odtwarzacza (nie błędy):** granie z USB, tytuł i wykonawca na wyświetlaczu, listy odtwarzania, wznowienie po wyłączeniu radia (NVS).
 
-**Proponowana kolejność:** powtórzyć K3 i K4 z cache → reszta tylko, gdy będzie przeszkadzać.
+**Proponowana kolejność:** decyzja o APE Insane (K3), reszta tylko, gdy będzie przeszkadzać.
 
 ### Szczegóły
 - **Nie cofać w `audioFilesPlayer::decodeFile()`:** `isMediaReady()` jest sprawdzane przed każdą ramką. Mały plik jest cały w `fileBuffer`, więc po wyjęciu karty błędu odczytu nie będzie i muzyka grałaby do końca.
@@ -117,24 +116,8 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **MIDI:** w ostatniej 1/8 krótkiego pliku wznowienie zaczyna od początku (`audioFilesPlayer::resumeFile()`); plik z dwiema nutami na 200 s urywa się wcześniej (za mało bajtów na czas utworu, `device_audioFilesPlayer_midi.cpp`, `openFile()`, `MAX_PCM_SAMPLES`).
 - **WavPack:** przy FF / FR krótka cisza (2–5 połówek bufora I2S po 46 ms na skok): biblioteka wczytuje cały blok i dekoduje w nim do 0,5 s dźwięku, zanim trafi w miejsce (`WavpackSeekSample64()`, wołane z `audioFilesPlayerDecoderWavpack::seekTo()`). W zwykłym graniu braków nie ma. Nie grają (plik pomijany): powyżej 96 kHz, DSD, pliki sprzed wersji 4. 96 kHz / 24 bit gra na radiu (63 %). Tryb stratny: zgodny z `ffmpeg` do ±1, na radiu 38–44 %.
 - **Musepack SV7:** wznowienie w środku bardzo długiego pliku może trwać kilka sekund: SV7 nie ma tabeli miejsc, więc `mpc_demux_seek_sample()` (`Third_Party/musepack/libmpcdec/mpc_demux.c`) przechodzi ramka po ramce od początku. Wniosek z kodu, na radiu niesprawdzony (plik testowy ma 12 s). SV8 ma tabelę.
-- **TTA:** 44,1 kHz zajmuje 43 % procesora, 96 kHz / 24 bit 101 % i się rwie (`Testy2/TTA/tta_96k_24.tta`, 2026-12-30). Miejsce: `get_samples()` w `Third_Party/libtta/ttadec.c`. Pomóc może włączenie I-Cache. Nie grają: TTA2, pliki z hasłem, więcej niż 2 kanały. Skok zawsze dekoduje od początku ramki (1,04 s), stąd krótka cisza (`audioFilesPlayerDecoderTta::seekTo()`).
-- **APE, wyższe poziomy kompresji (zmierzone 2026-12-30, 44,1 kHz):** Fast 39 %, Normal 58 %, High 81 % – grają; Extra High 196 % i Insane 803 % – rwą się (filtry 18 i 97 razy dłuższe niż w Normal). Na PC wszystkie dekodują się poprawnie. Miejsce: `filterStep()` w `Third_Party/monkeysaudio/apeDecoder.c`. Pomoże I-Cache (Normal: 68 → 49 %, próba przez debugger) i D-Cache.
-- **Ciężkie pliki a cache:**
-
-  **POMIAR 2026-12-31 (cache włączone na próbę przez debugger, `cache_i.py`, `cache_d.py`; reset je wyłącza; kod bez zmian):**
-
-  | Plik | Bez cache | I-Cache | I + D-Cache |
-  |---|---|---|---|
-  | APE Fast / Normal | 39 / 58 % | 28 / 40 % | 18 / 22 % |
-  | APE High | 81 % | 61 % | 28 % |
-  | APE Extra High | 196 %, rwie się | 165 %, rwie się | **54 %, 0 braków** |
-  | APE Insane | 803 % | 725 % | 211 %, rwie się |
-  | APE Fast 96 kHz | 91 % | 62 % | 43 % |
-  | TTA 96 kHz / 24 bit | 101 %, rwie się | 75 % | 37 % |
-  | WavPack 96 kHz / 24 bit | 63 % | 37 % | 23 % |
-
-  Cofanie w APE High po zwykłym słuchaniu, 4 skoki: braki 22 → 6 → 0. APE 96 kHz po FF / FR przestał się rwać. Z oboma cache: ALAC 15 %, WMA 8 %, MP3 6 %, MIDI 6–13 %, HE-AAC 8 %; bufor I2S zgodny ze wzorcem (WMA, ALAC). To krótka próba (kilka minut), nie zastępuje testów z 9.8: I2C z ESP32, źródła, wyjęcie karty, 1 h grania.
-  **Wniosek Claude z pomiaru: APE może zostać, pomijać tylko Insane.** **DECYZJA UŻYTKOWNIKA po włączeniu obu cache i powtórzeniu `Testy2/APE`:** gdy z APE nadal będzie problem, użytkownik zdecyduje, czy kodek zostaje. Do wyboru: zostawić; pomijać z logiem tylko Insane (ew. Extra High); usunąć APE (katalog `monkeysaudio`, 7 KB).
+- **TTA:** nie grają: TTA2, pliki z hasłem, więcej niż 2 kanały. Skok zawsze dekoduje od początku ramki (1,04 s), stąd krótka cisza (`audioFilesPlayerDecoderTta::seekTo()`).
+- **APE Insane:** filtry 97 razy dłuższe niż w Normal, `filterStep()` w `Third_Party/monkeysaudio/apeDecoder.c`; na PC dekoduje się poprawnie. **DECYZJA UŻYTKOWNIKA do podjęcia:** zostawić; pomijać z logiem tylko Insane (propozycja Claude); usunąć APE (katalog `monkeysaudio`, 7 KB).
 - **APE, cisza po FF / FR:** dekodować można tylko od początku ramki, a ramka trwa 1,7 s (Fast–High), 6,7 s (Extra High i pliki 3.95–3.97) albo 27 s (Insane). Radio liczy po cichu od początku ramki do wskazanego miejsca; w `sh3.ape` trwa to do kilku sekund i szybko naciskane klawisze się zlewają. Miejsce: `audioFilesPlayerDecoderApe::seekTo()`. Od 2026-12-31 dekoder zapamiętuje stan (`saveState()`, `loadState()`, do 64 KB sterty), więc cofanie w miejsce niedawno grane jest szybkie.
 - **APE, czego nie gra (plik pomijany):** pliki sprzed wersji 3.95, zmiennoprzecinkowe, 32 bity, więcej niż 2 kanały. Uszkodzona ramka (dawne K11, poprawione 2026-12-31): próbka spoza zakresu pliku = reszta ramki pominięta; w próbach szum 0–4 ms (było do 14 ms). Suma kontrolna ramki nic by nie dała: znana jest dopiero, gdy cała ramka już zagrała. Sztuczny plik z samą ciszą (190 B na 12 s) kończy się za wcześnie: odtwarzacz potrzebuje co najmniej 1 bajtu na każde wywołanie dekodera (`audioFilesPlayerDecoderTimeline::decodeFrame()`).
 - **WMA (2026-12-31):** miejsce po skoku zależy od czasów zapisanych w pliku. Zwykle błąd do 25 ms, ale w jednym pliku `.asf` z archiwum FFmpeg (`saltnpepa-doyouwantme.asf`) do 0,4 s, bo czasy w nim są niedokładne; słychać tylko inne miejsce skoku. `audioFilesPlayerDecoderWma::seekTo()`. Poważność N, nie warto poprawiać.

@@ -59,11 +59,11 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### CO ZOSTAŁO (stan 2027-01-01, gałąź `praca_nad_usb`) – przypomnieć na początku sesji
-Ostatnio zrobione: błąd karty SD-2 (wyjęcie w chwili zlecenia odczytu) poprawiony, 41 z 41 udawanych wyjęć dobrze; bufor 74AHCT1G125 na płytce LED final; pozycje diod na taśmie jako ustawienie w ESP32.
+Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8).
 
 **A. Potrzebny użytkownik**
 1. **Diody:** sprawdzić styki; potem płytka LED final z buforem i zmiana pozycji diod w programie – LED-1 w `KONTEKST_ZNANE_BUGI.md`.
-2. **Prawdziwe wyjęcie karty** w graniu, pauzie i przewijaniu (9.9), najważniejsze: MIDI, WMA, M4A, APE. Udawane debuggerem działa na wszystkich formatach. Także: wyjęcie w trakcie skanu, inna karta, karta bez muzyki (led3 czerwony / zielony na zmianę).
+2. **Klawisze na radiu z cache:** BUT2 / BUT3 / BUT4 krótko i długo, VOL przez wszystkie źródła z powrotem na SD, silnik; czy nie słychać trzasków. Potem **prawdziwe wyjęcie karty** w graniu, pauzie i przewijaniu (9.9), najważniejsze: MIDI, WMA, M4A, APE. Udawane debuggerem działa na wszystkich formatach. Także: wyjęcie w trakcie skanu, inna karta, karta bez muzyki (led3 czerwony / zielony na zmianę).
 3. **Słuch:** po jednym utworze z nowych kodeków, także MOD, SID i gry; 10 min słuchania: trzaski w utworze, przy zmianie pliku, pauzie i przewijaniu; czy skok 3 s jest wygodny.
 4. **Telefon na BT:** led3, BUT2 / BUT4, korektor nie steruje telefonem, SD ↔ BT 3 razy, kilkanaście minut grania bez rozłączenia. Power off w środku utworu, reszta stanów led3.
 5. **Brak keep-alive i power off w trakcie grania** (użytkownik 2026-12-31). Obsługa jest wspólna (`esp32Link`, menu, `audioFilesPlayer`), wystarczy po jednym pliku: MP3, MOD, SID, gra. Z kodu wynika (na radiu niesprawdzone):
@@ -76,9 +76,7 @@ Ostatnio zrobione: błąd karty SD-2 (wyjęcie w chwili zlecenia odczytu) popraw
 
 **B. Przegląd kodeków:** „ZADANIA KOŃCOWE” niżej.
 
-**C. Cache: WŁĄCZONE OBA 2027-01-01** (użytkownik w CubeMX; I-Cache `5f9c34ad`, D-Cache następny commit). Sprawdzone: start, skan 71 katalogów / 298 plików, łącze z ESP32, FLAC i TTA w buforze I2S zgodne ze wzorcem, udawane wyjęcie karty (FLAC granie / pauza / FF / FR, SID granie / pauza), 2 obiegi źródeł z powrotem na SD, 0 braków. Obciążeń nie mierzyć ponownie (użytkownik). **Zostało z cache:** fizyczne klawisze, prawdziwe wyjęcie karty, BT z telefonem, silnik, power off, 1 h grania; cisza po skoku SID i gier (K19, K22), APE i TTA 96 kHz (K3, K4).
-- `pcmchk.py` pokazuje 1–3 niezgodne kawałki na 320: to odczyt debuggerem w chwili zapisu bufora (`pcmroz2.py`: stare dane przed rozdarciem, nowe za nim, różnica dokładnie 16384 B), nie błąd.
-- `cache_i.py` i `cache_d.py` nie są już potrzebne.
+**C. Claude sam:** 1 h grania z cache (`dlugo.py`; muzykę słychać, zapytać kiedy); cisza po skoku SID i gier z cache (K19, K22). Obciążeń nie mierzyć ponownie (użytkownik 2027-01-01).
 
 **Później:** jeden wspólny plik menu SD / USB i granie z USB (gdy będzie przewód); zapis punktu wznowienia do NVS przy power off (9.2 A).
 
@@ -100,13 +98,13 @@ Katalog `device_audioFilesPlayer_codecs/` (Src i Inc):
 - Znaleziony błąd od razu do `KONTEKST_ZNANE_BUGI.md` (plik, metoda, objaw, poważność, naprawa); po naprawie i teście wpis usunąć w tym samym commicie. Nieudaną próbę też zapisać.
 - **NIE SPRAWDZAĆ PONOWNIE działających formatów i plików (użytkownik 2026-12-30).** Powtórzyć tylko, gdy:
   - zmienił się kod wspólny (`device_audioFilesPlayer`, `decoderSwitch`, `_decoderFile`, `_decoderTimeline`, `_oggContainer`, nośnik, bufory) – po jednym pliku z formatów, których dotyczy;
-  - włączono I-Cache albo D-Cache (9.8), zmieniono kompilator lub jego opcje, przeniesiono stałe kodeków do QSPI;
+  - zmieniono ustawienia cache albo regionu MPU (9.8), kompilator lub jego opcje, przeniesiono stałe kodeków do QSPI;
   - jest zgłoszony błąd albo polecenie użytkownika.
 - **Redundantnych kodeków nie ma, żadnego nie usuwamy (użytkownik 2026-12-30).** Nie wracać do tematu.
 - **`README.md` repo:** aktualizować po każdym nowym lub usuniętym kodeku i na koniec prac (funkcje, klawisze, formaty, licencje, USB, ograniczenia, data).
 
 ##### Co sprawdzono bez użytkownika (do 2027-01-01): NIE POWTARZAĆ
-Firmware bez cache, klawisze i wyjęcie karty udawane debuggerem. Wyniki MOD, SID i gier: tabela E w 9.12. „Każdy format” = MP3, AAC, HE-AAC, M4A, ALAC, WAV, AIFF, FLAC, OGG, Opus, Speex, MIDI, WavPack, Musepack, TTA, APE, WMA.
+Firmware jeszcze bez cache, klawisze i wyjęcie karty udawane debuggerem (sprawdzone z cache: 9.8). Wyniki MOD, SID i gier: tabela E w 9.12. „Każdy format” = MP3, AAC, HE-AAC, M4A, ALAC, WAV, AIFF, FLAC, OGG, Opus, Speex, MIDI, WavPack, Musepack, TTA, APE, WMA.
 
 | Test | Zakres | Wynik | Skrypt |
 |---|---|---|---|
@@ -121,7 +119,7 @@ Firmware bez cache, klawisze i wyjęcie karty udawane debuggerem. Wyniki MOD, SI
 | Zgodność dźwięku | na PC z `ffmpeg` (tabela E w 9.12); na radiu ton 1000 Hz mikrofonem (WMA, AAC, ALAC) i bufor I2S (6 plików) | zgodne | `pc/cmp.py`, `tone.py`, `pcmcor.py` |
 | Uszkodzone pliki (PC) | wszystkie kodeki, ostatnio 2400 plików | 0 błędów pamięci i zawieszeń | `pc/fuzz.py` |
 
-Po dodaniu następnego kodeka: pełne testy tylko dla niego, a dla starych formatów jeden przebieg `obciaz.py` (ok. 2 min), bo nowy kodek zmienia wspólne rozpoznawanie plików (`decoderSwitch`). Po włączeniu cache powtórzyć według 9.8.
+Po dodaniu następnego kodeka: pełne testy tylko dla niego, a dla starych formatów jeden przebieg `obciaz.py` (ok. 2 min; z cache), bo nowy kodek zmienia wspólne rozpoznawanie plików (`decoderSwitch`).
 
 Szczegóły:
 - **Udawane wyjęcie karty** (`wyjecie.py`: granie, pauza, FF, FR; 18 plików, wszystkie formaty): cisza i piny w high-Z, po powrocie karty skan i granie od pierwszego pliku, pamięć bez zmian. 
@@ -337,7 +335,6 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Zmiany w plikach KiCad – tylko przez użytkownika.
 
 ### 9.8 Cache + MPU dla wszystkich DMA (życzenie użytkownika 2026-12-25)
-**Cel:** cały tor danych ma korzystać z cache: I2C (ESP32), odczyt plików z SD (SDIO) i USB, kopiowanie zdekodowanego audio do bufora I2S, wysyłanie I2S na szynę. Wymaga konfiguracji MPU.
 
 **Zasada:** DMA omija cache procesora, więc sam transfer nie przyspieszy. Zyskuje CPU: dekodowanie, kopiowanie, FatFs. Bez MPU (albo clean / invalidate) po włączeniu D-Cache CPU i DMA widzą różne dane. Dlatego: **bufory DMA w regionie MPU bez cache, cała reszta RAM z cache.**
 
@@ -361,25 +358,12 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Clean / invalidate działa na liniach 32 B: bufor z cache musi mieć adres i rozmiar wyrównane do 32 B, inaczej invalidate niszczy sąsiednie zmienne. Dlatego nie robić tego na ramkach `pData` ze sterty.
 - `sd_diskio.c` przy `ENABLE_SD_DMA_CACHE_MAINTENANCE` wyrównuje tylko adres początku w dół – ten sam problem przy niewyrównanym buforze.
 
-**Po co, skoro nie ma QSPI:** kod idzie z wewnętrznego flasha z `FLASH_LATENCY_6` (6 dodatkowych taktów na odczyt przy 280 MHz), a pętle dekodera powtarzają się, więc w dużej części pójdą z cache. MP3 tego nie potrzebuje (najwyżej 27 %), zapas jest dla cięższych kodeków (APE, TTA, Opus, ALAC) i dla QSPI.
-
-**PLAN WŁĄCZENIA – WYKONANY 2027-01-01, zostały testy z 9.0 C (użytkownik 2027-01-01: teraz; najpierw I, potem D; nigdy oba naraz, bo nie byłoby wiadomo, który psuje):**
-1. Punkt odniesienia bez cache: dekodowanie MP3 najwyżej 27 % (48 kHz stereo), najdłuższa ramka 8,5 ms.
-2. **I-Cache:** użytkownik w CubeMX (Cortex_M7 → CPU ICache) włącza i generuje kod. Claude: przejrzeć `git diff` po generowaniu (9.0 „Po każdym generowaniu z CubeMX”, `FLASH.ld`, `MPU_Config()`, sekcje USER CODE), kompilacja, wgranie.
-   - Test: start, klawisze, przejście przez wszystkie źródła, SD ↔ BT, wyjęcie karty, 15 min grania; D16. Commit i push.
-3. **Przed D-Cache, na kodzie po I-Cache:** jeszcze raz sprawdzić każdy bufor przekazywany do DMA (tabela wyżej, `grep DMA_NOCACHE`) i plik `.map`: wszystkie w `0x240F0000–0x240FFFFF`. Szczególnie `f_read()` do bufora podanego przez wywołującego: przy pełnych sektorach IDMA pisze wprost do niego. `MPU_Config()` ma się wykonać przed włączeniem D-Cache.
-4. **D-Cache:** użytkownik w CubeMX (CPU DCache). Claude: `git diff`, kompilacja, wgranie. `ENABLE_SD_DMA_CACHE_MAINTENANCE` zostaje wyłączone (bufory są poza cache).
-   - Test: I2C z ESP32 (BT, diody, silnik, power off), skan karty (15 katalogów, 35 plików), D2 (dane pliku = CRC z PC), D3, przewijanie, wyjęcie karty w graniu, pauzie i przewijaniu, wznowienie przez wszystkie źródła, D14, D16, na koniec D13 (1 h). Commit i push.
-   - Objawy błędu z cache: stare albo poszatkowane dane, szum, zła lista plików, błędne ramki I2C, często losowo. Wtedy wyłączyć tylko D-Cache i sprawdzić, czy objaw znika.
-   - Wstrzykiwanie przez debugger: najpierw sprawdzić na jednej zmiennej, że zapis z debuggera widzi program (przy D-Cache może trafić tylko do RAM), inaczej wyniki testów będą fałszywe.
-5. USB z D-Cache: dopiero, gdy będzie przewód (bufory USB już są w `RAM_DMA`, nietestowane).
-6. Wyniki wpisać tutaj i do 9.10 D16:
-
-| | bez cache | I-Cache | I + D-Cache |
-|---|---|---|---|
-| Dekodowanie MP3 44,1 kHz (próba przez debugger 2026-12-31) | 19–20 % | 15 % | 6 % |
-| Dekodowanie MP3 48 kHz stereo, najwyżej | 27 % | – | – |
-| Najdłuższa ramka | 8,5 ms | – | – |
+**WŁĄCZONE 2027-01-01** (CubeMX: CORTEX_M7 → CPU ICache, CPU DCache; `5f9c34ad`, `2c055823`). Region 0 MPU ma zostać **Not Cacheable**, `ENABLE_SD_DMA_CACHE_MAINTENANCE` wyłączone. Obciążenie: `README.md`.
+- **Sprawdzone na radiu z oboma:** start, skan (71 katalogów, 298 plików), łącze z ESP32, FLAC i TTA w buforze I2S zgodne ze wzorcem, udawane wyjęcie karty (FLAC granie / pauza / FF / FR, SID granie / pauza), 2 obiegi źródeł, 0 braków. Na próbę 2026-12-31: 1 h grania. Zostało: 9.0 A i C.
+- **Nowy bufor DMA:** `DMA_NOCACHE`, potem sprawdzić w `.map`, czy leży w `0x240F0000–0x240FFFFF`. Bufor podawany do `f_read()` też: przy pełnych sektorach IDMA pisze wprost do niego.
+- **Objawy błędu z cache:** stare albo poszatkowane dane, szum, zła lista plików, błędne ramki I2C, często losowo. Wtedy wyłączyć tylko D-Cache i sprawdzić, czy objaw znika.
+- **USB z D-Cache:** nietestowane, bufory są w `RAM_DMA`.
+- **Debugger:** `pcmchk.py` pokazuje 1–3 niezgodne kawałki na 320, to odczyt w chwili zapisu bufora (`pcmroz2.py`), nie błąd. Nie unieważniać D-Cache w działającym programie (HardFault). `cache_i.py`, `cache_d.py` niepotrzebne.
 
 ### 9.9 Testy obsługi nośnika dla KAŻDEGO formatu – po napisaniu dekoderów (użytkownik 2026-12-27)
 **Przebieg przy błędzie odczytu (także wyjęcie nośnika w czasie grania) – tak ma działać kod:**
@@ -407,7 +391,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Dźwięk sprawdzać mikrofonem i słuchem, high-Z w rejestrze `GPIOA MODER` (PA4 / PA5 / PA7 = `11`).
 
 ### 9.10 TESTY odtwarzacza SD: plan i wyniki (automatyczne wykonane 2026-12-29, ręczne w trakcie)
-Wykonuje Claude na komputerze **w domu**: ST-LINK na STM32, port COM z logiem (USART1, 115200), głośniki podłączone, mikrofon (kamera internetowa) przy PC. Na komputerze w pracy nie ma sprzętu. Użytkownik jest potrzebny do: przekładania karty, fizycznych klawiszy (E) i oceny słuchem (F, na końcu). Plan zostaje, bo te same testy powtarza się po włączeniu cache (9.8) i dla każdego kodeka (9.12).
+Wykonuje Claude na komputerze **w domu**: ST-LINK na STM32, port COM z logiem (USART1, 115200), głośniki podłączone, mikrofon (kamera internetowa) przy PC. Na komputerze w pracy nie ma sprzętu. Użytkownik jest potrzebny do: przekładania karty, fizycznych klawiszy (E) i oceny słuchem (F, na końcu). Plan zostaje, bo te same testy powtarza się dla każdego kodeka (9.12).
 
 **A. Przygotowanie**
 1. Sprawdzić: COM (log STM32, osobno ESP32), ST-LINK, mikrofon (`ffmpeg -list_devices true -f dshow -i dummy`), kompilacja Debug bez błędów. Wgranie programu do STM32 – zapytać przed pierwszym razem.
@@ -495,7 +479,7 @@ Osobne zestawy karty (karta wraca do PC): bez plików audio; same uszkodzone pli
 
 **ZOSTAŁO:** lista „CO ZOSTAŁO” na początku 9.0.
 
-Potem I-Cache i D-Cache wg 9.8. Test D2 (CRC32) wymaga odtworzenia kodu z historii git albo porównania danych debuggerem.
+Test D2 (CRC32) wymaga odtworzenia kodu z historii git albo porównania danych debuggerem.
 
 ### 9.11 Przeglądy kodu odtwarzacza (2026-12-29) – wynik
 Trzy przeglądy i testy na radiu. **Wycieków, zakleszczeń ani drogi do nadawania STM32 i ESP32 naraz nie znaleziono;** sterta stała (D14). Wszystkie znalezione błędy (pkt 1–5, N1–N9, L1–L4, SD-1, klawisze w korektorze, zmiana częstotliwości w środku pliku) są poprawione i sprawdzone na radiu. Pełne opisy: komentarze w kodzie, `git show 85025cd2:KONTEKST_MP3.md` (9.11). Niepoprawione celowo: `KONTEKST_ZNANE_BUGI.md`.
@@ -536,7 +520,7 @@ Wiadomo i zostaje: klawisz naciśnięty dokładnie w chwili zmiany pliku może p
 - Jeden kodek naraz: następny dopiero, gdy poprzedni przeszedł testy na PC i na radiu (także FF, FR, następny / poprzedni) i jest w commicie.
 - `device_audioFilesPlayer.cpp` bez zmian: tylko klasa kodeka i wpis w `decoderSwitch`. Tylko biblioteki bez warunków otwarcia naszego kodu.
 
-**Do powrotu:** KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` – tabela z poważnością i trudnością naprawy, pliki nieobsługiwane i proponowana kolejność. Poważnych (klasa W) nie ma. Najpierw cache (K3, K4), potem powtórzyć `Testy2`.
+**Do powrotu:** KODEKI-1 w `KONTEKST_ZNANE_BUGI.md` – tabela z poważnością i trudnością naprawy, pliki nieobsługiwane i proponowana kolejność. Poważnych (klasa W) nie ma.
 
 **Gdy coś nie działa i nie da się szybko naprawić (użytkownik 2026-12-30):** opisać tutaj i w `KONTEKST_ZNANE_BUGI.md` (plik, metoda, miejsce, objaw, co sprawdzono), iść dalej i wrócić później.
 
