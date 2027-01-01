@@ -274,7 +274,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
-- **I-Cache / D-Cache:** wyłączone; włączamy oba, po kolei, teraz (użytkownik 2027-01-01) → 9.8.
+- **I-Cache:** włączony 2027-01-01 (CubeMX), radio startuje i gra; testy z listy 9.8 pkt 2 jeszcze niezrobione. **D-Cache:** wyłączony, następny krok → 9.8.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `ENABLE_SCRATCH_BUFFER` (sekcja `enableScratchBuffer`) – IDMA SDMMC wymaga wyrównanych adresów, bufory FatFs nie muszą być wyrównane. USB ma to już w `usbh_diskio.c` (`scratch`).
@@ -339,7 +339,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 **Zasada:** DMA omija cache procesora, więc sam transfer nie przyspieszy. Zyskuje CPU: dekodowanie, kopiowanie, FatFs. Bez MPU (albo clean / invalidate) po włączeniu D-Cache CPU i DMA widzą różne dane. Dlatego: **bufory DMA w regionie MPU bez cache, cała reszta RAM z cache.**
 
-**Stan w kodzie (2026-12-29):** wszystkie bufory DMA są w `RAM_DMA`. I-Cache i D-Cache wyłączone, MPU włączone (jeden region, `RAM_DMA`); DMA mają I2C1 (DMA1 Stream0 / 1), I2S1 TX (DMA1 Stream2, kołowe), SDMMC1 (własne IDMA) i USB HS (własne DMA). RAM AXI `0x24000000`, 1024 KB.
+**Stan w kodzie (2026-12-29):** wszystkie bufory DMA są w `RAM_DMA`. I-Cache włączony (2027-01-01), D-Cache wyłączony, MPU włączone (jeden region, `RAM_DMA`); DMA mają I2C1 (DMA1 Stream0 / 1), I2S1 TX (DMA1 Stream2, kołowe), SDMMC1 (własne IDMA) i USB HS (własne DMA). RAM AXI `0x24000000`, 1024 KB.
 
 | Tor | Bufor w `RAM_DMA` |
 |---|---|

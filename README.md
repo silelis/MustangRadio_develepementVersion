@@ -83,7 +83,7 @@ Zakres 80–550 KB dotyczy wszystkich formatów z gier razem.
 
 ### Obciążenie procesora
 
-STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31, muzyka retro 2027-01-01. W próbach z tabeli nie było przerw w dźwięku, oprócz najcięższego SID bez cache. Obecny firmware działa bez pamięci cache; kolumny z cache to próba, włączenie jest planowane.
+STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31, muzyka retro 2027-01-01. W próbach z tabeli nie było przerw w dźwięku, oprócz najcięższego SID bez cache. Obecny firmware ma włączony I-Cache; kolumna I + D-Cache to próba, włączenie jest planowane.
 
 **Audio**
 
@@ -122,7 +122,7 @@ STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku
 | VGM (YM2612)   |      56 % |    42 % |        16 % |
 | XM             |      18 % |    10 % |         4 % |
 
-SID najcięższy to `Arkanoid` (RSID): bez cache się rwie, z samym I-Cache gra bez przerw.
+SID najcięższy to `Arkanoid` (RSID): bez cache się rwie, z I-Cache gra bez przerw.
 
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.
 
