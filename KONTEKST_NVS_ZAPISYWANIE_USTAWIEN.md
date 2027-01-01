@@ -5,14 +5,14 @@
 
 ---
 
-## 1. STAN (2026-12-07)
+## 1. STAN (2027-01-01)
 
-### 1.1 Reset do ustawień fabrycznych – NIE WDROŻONY (tylko `assert`)
+### 1.1 Reset do ustawień fabrycznych – NIE WDROŻONY (tylko log)
 - **STM32:** `radioMenu::menuFunction_resetToDefaultLongPress()` (`Core/Src/SileliS_code/menu_radioMenu.cpp`) – dziś tylko log `Dorobic reset do ustawien fabrycznych` (od 2027-01-01 bez `assert(0)`, menu działa dalej).
 - **ESP32 `NVS` (2027-01-01):** `get_str()` / `get_blob()` mają parametr z rozmiarem bufora; błąd otwarcia NVS daje log zamiast restartu, odczyty zwracają błąd i zostają wartości domyślne (zob. Y5 w `KONTEKST_ZNANE_BUGI.md`).
   - Wywołanie: klawisz `RESET_TO_DEFAULT` = `BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED` = **`{'b', 0xa3}`** – przytrzymanie naraz BUT2 + BUT3 + BUT4 + EQ i puszczenie po long press (`menu_bindKeyboardToFunction_buttonDefinitions.h`), bindowany w konstruktorze `radioMenu`.
-  - **Decyzja użytkownika 2026-12-07: zostaje `assert` do czasu wdrożenia zapisu ustawień** (EEPROM 24C16 po stronie STM32 / NVS ESP32) – wtedy prawdziwy reset do ustawień fabrycznych.
-- **ESP32 – ścieżka awaryjna (istnieje):** `keyboardQueueParameters_isEmergencyResetRequired()` (`main/tasksFunctions/tasksFunctions.cpp`) – gdy klawisza nie da się wysłać do STM32 (np. łącze DOWN), ta sama kombinacja `{'b', 0xa3}` → `pSTORAGE->CAUTION_NVS_ereaseAndInit(10)` (kasuje NVS ESP32, log `Emergency NVS reset`, `Please restart device`). Przy łączu UP kombinacja idzie do STM32 (→ dziś `assert`).
+  - Prawdziwy reset powstanie razem z zapisem ustawień (EEPROM 24C16 po stronie STM32 / NVS ESP32).
+- **ESP32 – ścieżka awaryjna (istnieje):** `keyboardQueueParameters_isEmergencyResetRequired()` (`main/tasksFunctions/tasksFunctions.cpp`) – gdy klawisza nie da się wysłać do STM32 (np. łącze DOWN), ta sama kombinacja `{'b', 0xa3}` → `pSTORAGE->CAUTION_NVS_ereaseAndInit(10)` (kasuje NVS ESP32, log `Emergency NVS reset`, `Please restart device`). Przy łączu UP kombinacja idzie do STM32 (→ dziś tylko log).
 
 ### 1.2 Zapis ustawień przy power off – `todo` (S4a)
 - STM32 `radioPowerOff()` (`Core/Src/SileliS_code/device_powerOff.cpp`), sekcja 2: przy łączu UP (`isEsp32LinkUp()`) – `todo: przesłanie danych do zapisu w NVS ESP32 (komenda do ustalenia)` + `todo: detekcja, że ESP32 zapisał NVS (potwierdzenie od ESP32)`. Dziś pusty blok `if`.
@@ -63,5 +63,5 @@
 
 ---
 
-## 3. Powiązane miejsca z `assert` zostawione celowo (inne wątki)
+## 3. Powiązane miejsca (inne wątki)
 - `radioMenu::menuFunction_volIncrement()` / `menuFunction_volDecrement()` (`menu_radioMenu.cpp`) – obrót enkodera VOL daje tylko log. **Decyzja użytkownika 2026-12-07: zostają do wątku sterownika TDA7419 (procesor audio).**

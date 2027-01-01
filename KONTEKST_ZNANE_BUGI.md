@@ -3,7 +3,7 @@
 > **Dla Claude:** lista znanych, świadomie niepoprawionych błędów (objaw, przyczyna, dlaczego nie poprawione, możliwe rozwiązanie). Zasady pracy: `KONTEKST_I2C.md`, sekcja 0. Przy poprawieniu błędu – przenieść wpis do historii gita (usunąć stąd).
 > **Każdy wpis musi mieć** (wymaganie użytkownika 2026-12-29): objaw; **miejsce w kodzie** – układ (STM32 / ESP32), pełna ścieżka pliku, klasa i metoda, konkretny warunek / zmienna; przebieg krok po kroku; przyczynę; dlaczego nie poprawione; **jak naprawić** (co i w której metodzie zmienić); jak wymusić i sprawdzić. Szukać po nazwach metod i warunkach, nie po numerach linii (przesuwają się).
 > Skróty ścieżek: **STM** = `02_Firmware/02_STM32/Radio_main/Core/`, **ESP** = `02_Firmware/01_ESP32/HMI_and_bluetooth/main/`.
-> Stan na **2027-01-01**. Porządki 2027-01-01: usunięte rzeczy poprawione i nieaktualne (poprzednia wersja: `git show bf45bb95:KONTEKST_ZNANE_BUGI.md`).
+> Stan na **2027-01-01**. Porządki 2027-01-01: usunięte rzeczy poprawione i nieaktualne (poprzednia wersja, z wynikami testów pierwszego audytu: `git show 560622b9:KONTEKST_ZNANE_BUGI.md`).
 
 ---
 
@@ -104,8 +104,6 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 
 **Brakujące funkcje odtwarzacza (nie błędy):** granie z USB, tytuł i wykonawca na wyświetlaczu, listy odtwarzania, wznowienie po wyłączeniu radia (NVS).
 
-**Proponowana kolejność:** decyzja o APE Insane (K3), reszta tylko, gdy będzie przeszkadzać.
-
 ### Szczegóły
 - **Nie cofać w `audioFilesPlayer::decodeFile()`:** `isMediaReady()` jest sprawdzane przed każdą ramką. Mały plik jest cały w `fileBuffer`, więc po wyjęciu karty błędu odczytu nie będzie i muzyka grałaby do końca.
 - **M4A / MP4 w kawałkach (`moof`):** gra (`audioFilesPlayerM4aFile::openFragments()`), skoki do ok. 75 ms. Przy otwarciu czyta nagłówki wszystkich kawałków (K14). Czas ramki bierze z drugiej ramki pliku; gdy czasy ramek są różne, skok może trafić obok.
@@ -117,7 +115,7 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **WavPack:** przy FF / FR krótka cisza (2–5 połówek bufora I2S po 46 ms na skok): biblioteka wczytuje cały blok i dekoduje w nim do 0,5 s dźwięku, zanim trafi w miejsce (`WavpackSeekSample64()`, wołane z `audioFilesPlayerDecoderWavpack::seekTo()`). W zwykłym graniu braków nie ma. Nie grają (plik pomijany): powyżej 96 kHz, DSD, pliki sprzed wersji 4. 96 kHz / 24 bit gra na radiu (63 %). Tryb stratny: zgodny z `ffmpeg` do ±1, na radiu 38–44 %.
 - **Musepack SV7:** wznowienie w środku bardzo długiego pliku może trwać kilka sekund: SV7 nie ma tabeli miejsc, więc `mpc_demux_seek_sample()` (`Third_Party/musepack/libmpcdec/mpc_demux.c`) przechodzi ramka po ramce od początku. Wniosek z kodu, na radiu niesprawdzony (plik testowy ma 12 s). SV8 ma tabelę.
 - **TTA:** nie grają: TTA2, pliki z hasłem, więcej niż 2 kanały. Skok zawsze dekoduje od początku ramki (1,04 s), stąd krótka cisza (`audioFilesPlayerDecoderTta::seekTo()`).
-- **APE Insane:** filtry 97 razy dłuższe niż w Normal, `filterStep()` w `Third_Party/monkeysaudio/apeDecoder.c`; na PC dekoduje się poprawnie. **DECYZJA UŻYTKOWNIKA do podjęcia:** zostawić; pomijać z logiem tylko Insane (propozycja Claude); usunąć APE (katalog `monkeysaudio`, 7 KB).
+- **APE Insane:** filtry 97 razy dłuższe niż w Normal, `filterStep()` w `Third_Party/monkeysaudio/apeDecoder.c`; na PC dekoduje się poprawnie. Plik jest pomijany z logiem `HW_LIMITATION_ERROR` (decyzja użytkownika 2027-01-01).
 - **APE, cisza po FF / FR:** dekodować można tylko od początku ramki, a ramka trwa 1,7 s (Fast–High), 6,7 s (Extra High i pliki 3.95–3.97) albo 27 s (Insane). Radio liczy po cichu od początku ramki do wskazanego miejsca; w `sh3.ape` trwa to do kilku sekund i szybko naciskane klawisze się zlewają. Miejsce: `audioFilesPlayerDecoderApe::seekTo()`. Od 2026-12-31 dekoder zapamiętuje stan (`saveState()`, `loadState()`, do 64 KB sterty), więc cofanie w miejsce niedawno grane jest szybkie.
 - **APE, czego nie gra (plik pomijany):** pliki sprzed wersji 3.95, zmiennoprzecinkowe, 32 bity, więcej niż 2 kanały. Uszkodzona ramka (dawne K11, poprawione 2026-12-31): próbka spoza zakresu pliku = reszta ramki pominięta; w próbach szum 0–4 ms (było do 14 ms). Suma kontrolna ramki nic by nie dała: znana jest dopiero, gdy cała ramka już zagrała. Sztuczny plik z samą ciszą (190 B na 12 s) kończy się za wcześnie: odtwarzacz potrzebuje co najmniej 1 bajtu na każde wywołanie dekodera (`audioFilesPlayerDecoderTimeline::decodeFrame()`).
 - **WMA (2026-12-31):** miejsce po skoku zależy od czasów zapisanych w pliku. Zwykle błąd do 25 ms, ale w jednym pliku `.asf` z archiwum FFmpeg (`saltnpepa-doyouwantme.asf`) do 0,4 s, bo czasy w nim są niedokładne; słychać tylko inne miejsce skoku. `audioFilesPlayerDecoderWma::seekTo()`. Poważność N, nie warto poprawiać.
@@ -155,13 +153,7 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **Co zrobić przy powtórce:** nie wgrywać i nie resetować; odczytać `RCC_RSR` (0x58024530, znaczenie bitów: RM0455) przez CubeProgrammer w trybie HOTPLUG, potem skasować flagi bitem RMVF (0x00010000) i zapisać 0. Sprawdzić, czy w logu COM5 przed resetem jest `assert` albo HardFault.
 
 ## AUDYT 2027-01-01: co zostało
-Błędy znalezione przez agentów poprawione i sprawdzone 2027-01-01 (w kodzie komentarz z numerem: A1, A2, A4–A7, B1–B4, B6–B9, C1, C2, C4–C9, C11, X1, Y1, Y4, D1, D3–D6). Poprzednia pełna lista: `git show 149dc73f:KONTEKST_ZNANE_BUGI.md`. Zasada użytkownika: poprawki **tylko w naszych plikach**, nie w plikach ST, Espressif ani bibliotek.
-
-**Testy przez wstrzykiwanie z debuggera na radiu (2027-01-01), zaliczone:**
-- **A1** (udawany nośnik: sektor 512 przyjęty, 1024 / 2048 / 4096 odrzucone), **A4** (błąd pinów I2S), **C8** (brak RAM przy BT On; następne On działa), **C6** (brak RAM: ESP32 – odbiór, SYSTEM, diody, log, ramka BT, klawisz; STM32 – log, SYSTEM, diody, ramka BT), **B9b** (zmiana nośnika w trakcie czekania na blokadę).
-- **B1**: 117 przerwań klawiszy przy wyłączonym cache flash w czasie BT On, bez restartu.
-- **C5 / Y1** (OGG: 2 uszkodzone nagłówki tabel, brak RAM na tabele), **X1** (MPC SV8: za duża tabela i uszkodzone dane), **A2** (MIDI: brak RAM przy przydziale 1, 2, 3, 5, 9–13 z 13; pozostałe tylko na PC): plik pominięty, następny gra, 0 B wycieku.
-- **C7** (Release: pełna kolejka menu, ESP32 w resecie): po 30 s DOWN polecenie wyłączenia ponawiane co ok. 1,7 s, po zwolnieniu menu zwykłe wyłączenie.
+Błędy z pierwszego audytu są poprawione (w kodzie komentarz z numerem: A1, A2, A4–A7, B1–B4, B6–B9, C1, C2, C4–C9, C11, X1, Y1, Y4, D1, D3–D6) i sprawdzone na radiu, także przez wstrzykiwanie z debuggera; wyjątki niżej. Zasada użytkownika: poprawki **tylko w naszych plikach**, nie w plikach ST, Espressif ani bibliotek.
 
 **Nadal niesprawdzone:** B1 – ręcznie parowanie telefonu przy kręceniu gałkami; A1 – prawdziwy pendrive (po lutowaniu USB); A5 (`NVS::get_str()` / `get_blob()`) – funkcji nikt nie woła, linker je usuwa; C6 – ramka silnika w STM32 (wysyłana tylko przy kalibracji). C13 – sprawdzone w kodzie: zostaje celowy `assert` przy nieudanym Init BT / SD (decyzja przed Release).
 

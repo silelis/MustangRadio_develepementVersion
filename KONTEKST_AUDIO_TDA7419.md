@@ -6,13 +6,11 @@
 
 ---
 
-## 1. STAN (2026-12-07)
+## 1. STAN (2027-01-01)
 
-### 1.1 Głośność (VOL) – tylko `assert`
+### 1.1 Głośność (VOL) – tylko log
 - STM32 `radioMenu::menuFunction_volIncrement()` / `menuFunction_volDecrement()` (`Core/Src/SileliS_code/menu_radioMenu.cpp`) – log `Dorobic zwiekszenie / zmniejszenie glosnosci` (od 2027-01-01 bez `assert(0)`: gałka VOL nie zatrzymuje już menu).
-- Skutek: **każdy obrót enkodera VOL zatrzymuje task menu STM32** (reszta STM32 działa, łącze z ESP32 wraca, ale menu nie reaguje – np. brak ReturnInit po powrocie łącza). Zauważone w teście S4b3a 2026-12-07; naprawa: reset STM32.
-- **Decyzja użytkownika 2026-12-07: asserty zostają do napisania sterownika procesora audio** – zostaną zastąpione wywołaniem warstwy audio (pkt 3).
-- Przy testach innych wątków: nie kręcić VOL (albo liczyć się z resetem STM32).
+- Log zostaje do napisania sterownika procesora audio, potem w tym miejscu wywołanie warstwy audio (pkt 3).
 
 ### 1.2 Peryferia audio w menu – dziś tylko diody / wskazówka
 - Menu peryferiów STM32 (`menu_radioMenu_periphery_*`: treble, middle, bass, subwoofer, lhBoost, leftRight, frontRear, …) ustawia tylko stan w ESP32 (diody, silnik wskazówki, klawisze – `..._Init` / `..._ReturnInit` od M1); **nie steruje żadnym układem audio**. Docelowo każde peryferium = parametr procesora audio (wywołanie warstwy audio).

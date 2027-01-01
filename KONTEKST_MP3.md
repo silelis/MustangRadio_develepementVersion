@@ -68,8 +68,8 @@ Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8), pierwsza czę
 **A. Programowanie SD – co zostało**
 1. **Jeden wspólny plik menu SD / USB** `menu_radioMenu_audio_sd_usb.h/.cpp` i granie z USB (opis: „Menu USB” niżej). Dziś wejście na USB tylko ustawia diody, nic nie gra.
 2. **Zapis punktu wznowienia do NVS przy power off** (9.2 A; gdzie zapisywać: `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`).
-3. **Znane błędy do decyzji użytkownika:** MP3-4 (rwanie po zatrzymaniu procesora debuggerem; propozycja: zostawić), K3 APE Insane: decyzja 2027-01-01 – pomijać z logiem `HW_LIMITATION_ERROR`, razem z plikami za dużymi na RAM; **zrobione i sprawdzone na radiu** (`createDecoder()` oddaje przyczynę `hwLimitation_t`, wynik `PLAY_FILE_HW_LIMITATION`; skrypt `hwlim.py`, katalogi 47, 62, 69). Uszkodzone pliki dalej mają log `no decoder or bad file`. MP3-3 („poprzedni” przepada przy szybkim wyjściu z SD) zostaje, decyzja z 2026-12-29.
-4. **Audyt kodu:** zrobiony 2027-01-01, błędy poprawione i sprawdzone; co zostało: `KONTEKST_ZNANE_BUGI.md`, „AUDYT 2027-01-01”. Skrypty testów: `audyt_*.py` w katalogu narzędzi testowych. Zostaje raport i tabela kodek × funkcja („ZADANIA KOŃCOWE” A i C).
+3. **Znane błędy zostawione:** MP3-3 (decyzja 2026-12-29) i MP3-4 (propozycja: zostawić). APE Insane i pliki za duże na RAM są pomijane z logiem `HW_LIMITATION_ERROR` (`createDecoder()`, `hwLimitation_t`; skrypt `hwlim.py`).
+4. **Audyty kodu:** pierwszy poprawiony i sprawdzony; drugi (2027-01-01) dał błędy N1–N10, **jeszcze niepoprawione**: `KONTEKST_ZNANE_BUGI.md`, „Drugi audyt”. Odtwarzacza dotyczą N2, N5 i N6. Zostaje raport i tabela kodek × funkcja („ZADANIA KOŃCOWE” A i C).
 5. **Przed wersją Release:** przegląd `assert` i `NDEBUG`.
 
 **B. Testy ręczne 2027-01-01, program z oboma cache (log STM32)**
@@ -85,16 +85,16 @@ Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8), pierwsza czę
 
 **Testy ręczne, które zostały (użytkownik 2027-01-01: na razie pominąć). Wykonać na SD, a po dodaniu grania z USB WSZYSTKIE testy ręczne, także te z tabeli, powtórzyć na pendrivie:**
 1. **Power off w środku utworu:** utwór zajmuje potem 0 KB, piny I2S w high-Z, bez stuknięcia.
-2. **Utrata łącza z ESP32 w trakcie grania** (użytkownik 2026-12-31). Obsługa jest wspólna (`esp32Link`, menu, `audioFilesPlayer`), wystarczy po jednym pliku: MP3, MOD, SID, gra. Z kodu wynika (na radiu niesprawdzone):
+2. **Utrata łącza z ESP32 w trakcie grania** (użytkownik 2026-12-31). Obsługa jest wspólna (`esp32Link`, menu, `audioFilesPlayer`), wystarczy po jednym pliku: MP3, MOD, SID, gra. Sprawdzone 2027-01-01: powrót łącza po zatrzymaniu ESP32 i STM32 na 7 s. Do sprawdzenia słuchem i na pozostałych plikach:
    - **Brak odpowiedzi ok. 5 s → łącze DOWN:** plik gra dalej, RAM utworu zostaje; klawisze i diody z ESP32 nie działają. Gdy karta zostanie w tym czasie wyjęta i włożona, granie czeka na powrót łącza (`i2sOn()`). Test: zatrzymać ESP32 na 10–15 s, sprawdzić dźwięk, braki i log.
    - **Łącze wraca → `ReturnInit`:** diody i klawisze odtworzone, BT OFF wysłane, ten sam utwór bez przerwy, drugi `audioFilesPlayer` nie powstaje, wolna pamięć bez zmian.
-   - **DOWN 30 s:** Debug tylko loguje i gra dalej; Release robi `radioPowerOff()` → `DestroyInit` → zwolnienie RAM utworu. Sprawdzić w Release.
+   - **DOWN 30 s:** Debug tylko loguje i gra dalej; Release wyłącza radio (sprawdzone 2027-01-01, także z pełną kolejką menu).
 3. **Wyjęcie nośnika w trakcie skanu**, kilka razy; szybkie wyjęcie i włożenie.
 4. **Inna karta / pendrive i nośnik bez muzyki** (led3 czerwony / zielony na zmianę).
 5. **Diody:** kolor led3 bez karty i przy losowym; reszta stanów led3. Najpierw styki i płytka LED final (LED-1 w `KONTEKST_ZNANE_BUGI.md`).
 6. **Telefon:** SD ↔ BT 3 razy z grającym telefonem, kilkanaście minut grania bez rozłączenia. Silnik.
 7. **Słuch:** dźwięk sprawdzony mikrofonem i porównaniem z `ffmpeg`, osobny test pominięty; trzaski, które użytkownik usłyszy, zgłasza na bieżąco.
-8. **Pozostałe testy sprzętu:** „Testy HW do zrobienia z użytkownikiem” niżej. Nie kręcić VOL (`assert`), tylko naciskać.
+8. **Pozostałe testy sprzętu:** „Testy HW do zrobienia z użytkownikiem” niżej.
 9. **Brakujące pliki:** K6 w `KONTEKST_ZNANE_BUGI.md`. Koder SV7: `mppenc 1.16` w `musepack_windows_sv7.zip` ze strony musepack.net; uruchomienie pobranego programu wymaga zgody użytkownika.
 10. **Pytania:** czy zmiany w `.cproject` (ścieżki i wykluczenia bibliotek) mogą zostać; nowy kabel micro USB do ST-LINK (obserwacja resetów w `KONTEKST_ZNANE_BUGI.md`).
 
@@ -161,8 +161,6 @@ Szczegóły:
 Robić, gdy użytkownik uzna kodeki za skończone (wszystkie zaplanowane są już napisane).
 - **A. Raport dla użytkownika:** jakie są znane bugi i jakich funkcji nie ma, z poważnością i oceną, czy da się naprawić (punkt startu: KODEKI-1).
 - **C. Sprawdzić, czy wszystkie funkcje odtwarzacza są przetestowane na każdym kodeku,** i uzupełnić tylko braki (tego, co już zaliczone, nie powtarzać). Tabela kodek × funkcja: granie, pauza, następny, poprzedni, początek utworu, FF, FR, losowo, automatyczne przejście do następnego pliku, powrót z innego źródła, wyjęcie karty (granie, pauza, przewijanie), uszkodzony plik, fizyczne klawisze, słuch. Stan na dziś: „Co sprawdzono” na początku 9.0.
-
-**B. Audyt** – zrobiony 2027-01-01 (wynik: `KONTEKST_ZNANE_BUGI.md`).
 
 #### Zasady i przypomnienia
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).
