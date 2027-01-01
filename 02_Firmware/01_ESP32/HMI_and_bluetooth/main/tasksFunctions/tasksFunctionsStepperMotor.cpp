@@ -1,5 +1,6 @@
 #include "tasksFunctions/tasksFunctionsStepperMotor.h"
 #include "tasksFunctions/tasksFunctionsStorage.h"
+#include "common/myPrintfTask/myPrintfTask.h"	// pPrintf
 #include "tasksFunctions/tasksFunctions.h"		//tutaj jest extern NVS* pSTORAGE; //obiekt zapisuj�cy i czytaj�cy dane z NCS ESP32
 
 StepperOptoPowerOFF * pMotor; //obiekt steruj�cy prac� silnika krokowego, jego kra�c�wej i power off radia
@@ -93,8 +94,9 @@ void stepperMotorDataParser(void *TaskParameters)
 			case MOTOR_SUBCOMMAND_POWER_OFF:		//0x07
 				pMotor->radioPowerOffInSecond(loclaStepperMotorFrame.stepperData.stepperUnion.radioRestartCountdown);
 				break;
-			default:
-				assert(0);
+			default:	//Y4 (restart ESP32 przy nieznanej komendzie silnika, np. nowszy program STM32): log, komenda pominieta
+				pPrintf->feedPrintf("Stepper: unknown subcommand 0x%02x", (unsigned int)loclaStepperMotorFrame.stepperData.stepperSubcommand);
+				break;
 			}	
 		}
 

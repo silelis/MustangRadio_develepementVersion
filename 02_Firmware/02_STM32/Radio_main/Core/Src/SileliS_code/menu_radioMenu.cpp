@@ -357,25 +357,21 @@ void radioMenu::menuFunction_volButLongRelease(void){
 	radioPowerOff(this, "POWER long press");	//cała procedura w device_powerOff.cpp; przy poprawnym wyłączeniu nie wraca (zasilanie znika)
 }
 
+//C1 (VOL i reset fabryczny zatrzymywały radio): trzy funkcje niżej czekały 2 s i robiły assert(0) - menu stawało, razem z
+//klawiszem POWER. Do czasu obsługi TDA7419 i resetu fabrycznego tylko log.
 void radioMenu::menuFunction_volIncrement(void){
 	pPrintf->feedPrintf("%s Dorobic zwiekszenie glosnosci.",
 			this->radioMainMenu->getCurrentNodeTag());
-	vTaskDelay(pdMS_TO_TICKS(2000));
-	assert(0);
 }
 
 void radioMenu::menuFunction_volDecrement(void){
 	pPrintf->feedPrintf("%s Dorobic zmniejszenie glosnosci.",
 			this->radioMainMenu->getCurrentNodeTag());
-	vTaskDelay(pdMS_TO_TICKS(2000));
-	assert(0);
 }
 
 void radioMenu:: menuFunction_resetToDefaultLongPress(void){
 	pPrintf->feedPrintf("%s Dorobic reset do ustawien fabrycznych",
 			this->radioMainMenu->getCurrentNodeTag());
-	vTaskDelay(pdMS_TO_TICKS(2000));
-	assert(0);
 }
 
 //powrót z peryferiów do TEGO SAMEGO urządzenia audio: długie EQ (RETURN_FROM_EQUALIZER_MENU) oraz timeout (task timeoutu wysyła ten sam klawisz do kolejki)

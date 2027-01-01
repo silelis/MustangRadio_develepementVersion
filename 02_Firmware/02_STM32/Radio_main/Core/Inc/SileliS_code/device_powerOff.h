@@ -17,4 +17,7 @@ void radioPowerOff(radioMenu *pMenu, const char *reason);	//procedura power off 
 bool isRadioPowerOffInProgress(void);						//true od początku radioPowerOff() - parser odrzuca klawisze z ESP32 i klawisz wirtualny
 															//(menu już ich nie obsłuży)
 
+void radioPowerOffDeadlineStart(void);						//C2: zlecono wyłączenie - od teraz menu ma na nie POWER_OFF_DEADLINE_MS
+void radioPowerOffDeadlineCheck(void);						//C2: termin minął -> wyłączenie bez menu; woła task i2cLink co 1 s
+
 #endif /* INC_SILELIS_CODE_DEVICE_POWEROFF_H_ */

@@ -137,7 +137,7 @@ void esp32BtControl::processReceivedData(i2cFrame_btAudio *btAudioFrame, btAudio
  * @return [BaseType_t]
  * @retval [pdTRUE] ramka w kolejce TX - właściciel pData: task TX I2C
  * 			(zwalnia po wysyłce; łącze DOWN - bramka)
- * @retval [pdFALSE] brak pamięci (assert) albo kolejka TX pełna > 700 ms
+ * @retval [pdFALSE] brak pamięci (log) albo kolejka TX pełna > 700 ms
  * 			- pData zwalnia QueueSend (i2cQueue4DynamicData przy błędzie)
  *******************************************************************/
 BaseType_t esp32BtControl::sendDataToI2cTransmitQueue(btAudioStruct *btAudioData) {
@@ -148,8 +148,8 @@ BaseType_t esp32BtControl::sendDataToI2cTransmitQueue(btAudioStruct *btAudioData
 	btAudioToSend.i2cframeCommandHeader.crcSum = (uint8_t) calculate_checksum(&btAudioToSend, btAudioToSend.i2cframeCommandHeader.dataSize);
 	i2cFrame_transmitQueue dataToTransmitQueue;
 	dataToTransmitQueue.pData = new (std::nothrow) char[sizeof(i2cFrame_btAudio)];	//char[] - delete[] (char*) w QueueDeleteDataFromPointer()
-	if (dataToTransmitQueue.pData == nullptr) {
-		assert(dataToTransmitQueue.pData);
+	if (dataToTransmitQueue.pData == nullptr) {	//C6 (brak RAM zatrzymywał radio): bez assert - ramka pominięta
+		pPrintf->feedPrintf("BT audio frame not sent - no memory.");
 		return pdFALSE;
 	}
 	dataToTransmitQueue.slaveDevice7bitAddress = I2C_SLAVE_ADDRESS_ESP32;

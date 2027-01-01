@@ -271,8 +271,8 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterTransmitData(
  * 			(I2C_ERR_RX_BAD_LENGTH - śmieci: esp32 restartuje się /
  * 			programowany): bufor zwalniany tutaj (pData = nullptr), powrót
  * 			do idle, łącze DOWN (esp32Link::setDown). Nieoczekiwany stan -
- * 			I2C_ERR_BAD_STATE -> łącze DOWN. Brak pamięci (błąd programu) -
- * 			I2C_ERR_NO_MEMORY -> FATAL (assert).
+ * 			I2C_ERR_BAD_STATE -> łącze DOWN. Brak pamięci -
+ * 			I2C_ERR_NO_MEMORY -> log, łącze DOWN.
  *******************************************************************/
 HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 		i2cFrame_transmitQueue *dataFrame) {
@@ -281,10 +281,11 @@ HAL_StatusTypeDef esp32_i2cComunicationDriver::masterReceiveData(
 	case i2cReceiveStates::idle:	//jeden impuls INT = jedna ramka
 		dataFrame->pData = new (std::nothrow) char[I2C_FRAME_LEN_ESP32_TO_STM32];	//char[] - zasada alokacji pData (comunicationProtocol.h)
 		if (dataFrame->pData == nullptr) {
-			this->i2cRxMaster.state = i2cReceiveStates::errorpackageDataInReception;
-			i2cErrorAction action = this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_NO_MEMORY, I2C_FRAME_LEN_ESP32_TO_STM32);	//błąd programu - FATAL
-			assert(action != I2C_ERR_ACTION_FATAL);
-			break;	//bez odczytu, gdy assert wyłączony (NDEBUG); pData == nullptr - nic do zwolnienia
+			//C4 (chwilowy brak RAM zatrzymywał odbiór z ESP32 na stałe): stan zostaje idle, a ESP32 wysłał ramkę, której nikt nie
+			//odczyta - łącze DOWN i synchronizacja od nowa. Bez assert: RAM zwykle zaraz się zwalnia (koniec utworu).
+			this->pi2cMaster->i2cErrorHandler(this->esp32i2cSlaveAdress_7bit, I2C_ERR_NO_MEMORY, I2C_FRAME_LEN_ESP32_TO_STM32);	//log, licznik
+			this->pLink->setDown("RX no memory");
+			break;	//pData == nullptr - nic do zwolnienia
 		}
 		this->i2cRxMaster.state = i2cReceiveStates::packageDataInReception;	//PRZED startem DMA
 		retVal = this->masterReceiveFromESP32_DMA((uint8_t*) dataFrame->pData,
@@ -492,6 +493,10 @@ void keyboardToRadioMeny(i2cFrame_keyboardFrame *kbrdFrame) {
 		pPrintf->feedPrintf("parserFunction: keyboard frame dropped - power off in progress.");
 		return;
 	}
+	//C2 (długi POWER nie działał przy zawieszonym menu): termin wyłączenia już tutaj, bo klawisz może nie dojść do menu
+	if ((kbrdFrame->keyboardData.kbrdValue.input == HMI_INPUT_BUTTON) && (kbrdFrame->keyboardData.kbrdValue.value == KBRD_VALUE_POWER_LONG)) {
+		radioPowerOffDeadlineStart();
+	}
 	if (pRadioMenu->queueRadioMenuKbrdSend(kbrdFrame->keyboardData.array, pdMS_TO_TICKS(MENU_KBRD_QUEUE_PARSER_TIMEOUT_MS)) != pdTRUE) {	//menu zajęte (kolejka pełna) - klawisz gubiony zamiast blokować parser łącza (dawniej do 700 ms bez sprawdzenia wyniku)
 		pPrintf->feedPrintf("parserFunction: keyboard frame dropped - radioMenu queue full (input 0x%02x value 0x%02x).",
 				(unsigned int) kbrdFrame->keyboardData.array[0], (unsigned int) kbrdFrame->keyboardData.array[1]);
@@ -528,7 +533,9 @@ void esp32LinkUpToRadioMenu(void) {
 		return;
 	}
 	keyboardUnion linkRestoredKey = { ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD };
-	pRadioMenu->queueRadioMenuKbrdSend(&linkRestoredKey);
+	if (pRadioMenu->queueRadioMenuKbrdSend(&linkRestoredKey) != pdTRUE) {	//B9a (brak śladu w logu): bez tego klawisza diody i klawisze ESP32 zostają stare
+		pPrintf->feedPrintf("parserFunction: ESP32 link restored key dropped - radioMenu queue full.");
+	}
 }
 
 /********************************************************************
@@ -543,18 +550,19 @@ void esp32LinkUpToRadioMenu(void) {
  *
  * @param  NONE
  *
- * @return NONE
+ * @return [BaseType_t] pdTRUE - klawisz w kolejce albo nic do zrobienia;
+ * 			pdFALSE - kolejka menu pełna, wywołać ponownie
  *
  * @note   Kontekst: task i2cLink. queueRadioMenuKbrdSend() czeka do
  * 			700 ms przy pełnej kolejce menu. Power off już w toku albo
  * 			brak radioMenu - nic nie robi.
  *******************************************************************/
-void esp32LinkLostToRadioMenu(void) {
+BaseType_t esp32LinkLostToRadioMenu(void) {
 	if ((pRadioMenu == nullptr) || isRadioPowerOffInProgress()) {
-		return;
+		return pdTRUE;
 	}
 	keyboardUnion linkLostKey = { ESP32_LINK_LOST_POWER_OFF_VIRTUAL_KEYBOARD };
-	pRadioMenu->queueRadioMenuKbrdSend(&linkLostKey);
+	return pRadioMenu->queueRadioMenuKbrdSend(&linkLostKey);
 }
 
 /********************************************************************

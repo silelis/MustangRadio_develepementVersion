@@ -125,8 +125,8 @@ BaseType_t ledsController::sendDataToI2cTransmitQueueLeds() {
 				dataToTransmitQueue.dataSize);
 		return this->pI2C_MasterTransmitToSlave_DataQueue->QueueSend(
 				&dataToTransmitQueue);
-	} else {
-		assert(dataToTransmitQueue.pData);
+	} else {	//C6 (brak RAM zatrzymywał radio): bez assert - ramka pominięta
+		pPrintf->feedPrintf("Leds frame not sent - no memory.");
 		return pdFALSE;
 	}
 

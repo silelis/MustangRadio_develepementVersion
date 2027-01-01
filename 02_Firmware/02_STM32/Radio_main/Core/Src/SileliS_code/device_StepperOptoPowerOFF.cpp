@@ -7,6 +7,7 @@
 
 #include <SileliS_code/device_StepperOptoPowerOFF.h>
 #include <new>
+#include "myPrintfTask/myPrintfTask.h"	//pPrintf
 
 StepperOptoPowerOFF::StepperOptoPowerOFF(i2cQueue4DynamicData *MasterTransmitToSlave_DataQueue) {
 
@@ -44,8 +45,8 @@ BaseType_t StepperOptoPowerOFF::sendDataToI2cTransmitQueue() {
 				dataToTransmitQueue.dataSize);
 		return this->pI2C_MasterTransmitToSlave_DataQueue->QueueSend(
 				&dataToTransmitQueue);
-	} else {
-		assert(dataToTransmitQueue.pData);
+	} else {	//C6 (brak RAM zatrzymywał radio): bez assert - ramka pominięta
+		pPrintf->feedPrintf("Stepper frame not sent - no memory.");
 		return pdFALSE;
 	}
 }

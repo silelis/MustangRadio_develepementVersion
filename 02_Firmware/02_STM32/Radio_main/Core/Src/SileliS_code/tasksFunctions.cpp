@@ -7,6 +7,7 @@
 
 //#include "tasksFunctions.h"
 #include <SileliS_code/device_sd.h>	//sdCardMedia
+#include <SileliS_code/device_powerOff.h>	//radioPowerOffDeadlineCheck()
 #include <SileliS_code/device_usb.h>	//usbMedia
 #include <SileliS_code/device_ledsController.h>
 #include <SileliS_code/device_StepperOptoPowerOFF.h>
@@ -195,11 +196,13 @@ void peripheryMenuTimeoutFunction(void *thing) {
 		xSemaphoreTake(ptrRadioMenu->peripheryMenu_TaskSuspendAllowedMutex,
 				portMAX_DELAY);
 		timeoutElapsed = (ptrRadioMenu->peripheryMenu_TimeoutCounterIncrement() >= EQUALIZER_TIMEOUT_PERIOD);//6 = 12 SECUNDS
-		xSemaphoreGive(ptrRadioMenu->peripheryMenu_TaskSuspendAllowedMutex);	//mutex oddany ZAWSZE - task nie może zostać zawieszony trzymając mutex (groziło deadlockiem z menuFunction_returnForEqualizerMenu)
 		if (timeoutElapsed) {
+			//B8 (spóźniony powrót z korektora): wysłanie pod mutexem. Dawniej menu mogło zawiesić ten task między oddaniem mutexu a
+			//wysłaniem - klawisz szedł dopiero po następnym wejściu do korektora i od razu z niego wychodził.
 			keyboardUnion returnKey = { RETURN_FROM_EQUALIZER_MENU };
-			ptrRadioMenu->queueRadioMenuKbrdSend(&returnKey);	//powrót jak po długim EQ: wykona go task RadioMenu (menuFunction_returnForEqualizerMenu), który też zawiesza ten task
+			ptrRadioMenu->queueRadioMenuKbrdSend(&returnKey, 0);	//bez czekania z mutexem; kolejka pełna - ponowienie za PERIPHERY_MENU_TIMEOUT_TASK_DELAY. Powrót wykona task RadioMenu (menuFunction_returnForEqualizerMenu)
 		}
+		xSemaphoreGive(ptrRadioMenu->peripheryMenu_TaskSuspendAllowedMutex);	//mutex oddany ZAWSZE - task nie może zostać zawieszony trzymając mutex (groziło deadlockiem z menuFunction_returnForEqualizerMenu)
 	}
 }
 
@@ -240,6 +243,7 @@ static void manageRadioButtonsAndMenu(void *thing) {
 static void i2cLinkSupervisor(void *pNothing) {
 	while (1) {
 		pESP32Link->supervise();
+		radioPowerOffDeadlineCheck();	//C2: wyłączenie zasilania, gdy menu nie zrobiło tego na czas
 		vTaskDelay(pdMS_TO_TICKS(I2C_LINK_SYNC_PERIOD_MS));
 	}
 }

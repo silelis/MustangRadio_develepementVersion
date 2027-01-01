@@ -26,6 +26,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/common/device_audioFilesPlayer_decoderMemory.h>
 
 #include "../../../../../Middlewares/Third_Party/sonivox/arm-wt-22k/lib_src/eas_chorus.c"
 #include "../../../../../Middlewares/Third_Party/sonivox/arm-wt-22k/lib_src/eas_filter.c"
@@ -71,14 +72,16 @@ EAS_RESULT EAS_HWShutdown(EAS_HW_DATA_HANDLE hwInstData) {
 	return EAS_SUCCESS;
 }
 
+//A2 (MIDI przy braku RAM gubił pamięć na stałe): EAS_Init() kończy się wtedy błędem i nie oddaje tego, co już wziął. Wspólna
+//pamięć dekoderów pamięta każdy blok - resztę zwalnia destruktor dekodera (decoderMemoryFreeAll()).
 void *EAS_HWMalloc(EAS_HW_DATA_HANDLE hwInstData, EAS_I32 size) {
 	(void) hwInstData;
-	return (size > 0) ? malloc((size_t) size) : NULL;
+	return (size > 0) ? decoderMemoryAlloc((size_t) size) : NULL;
 }
 
 void EAS_HWFree(EAS_HW_DATA_HANDLE hwInstData, void *p) {
 	(void) hwInstData;
-	free(p);
+	decoderMemoryFree(p);
 }
 
 void *EAS_HWMemCpy(void *s1, const void *s2, EAS_I32 n) {
@@ -86,7 +89,7 @@ void *EAS_HWMemCpy(void *s1, const void *s2, EAS_I32 n) {
 }
 
 void *EAS_HWMemSet(void *s, int c, EAS_I32 n) {
-	return memset(s, c, (size_t) n);
+	return (s != NULL) ? memset(s, c, (size_t) n) : NULL;	//A2: SMF_CheckFileType() zeruje pamięć przed sprawdzeniem, czy ją dostał
 }
 
 EAS_I32 EAS_HWMemCmp(const void *s1, const void *s2, EAS_I32 n) {

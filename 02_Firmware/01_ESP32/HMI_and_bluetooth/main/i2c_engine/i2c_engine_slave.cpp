@@ -515,8 +515,7 @@ void i2cEngin_slave::i2cSlaveReceive(void)
 					tempData = static_cast<void *>(new (std::nothrow) char[fakeCommHeader->dataSize]);	// nothrow: przy braku pamięci nullptr (zwykłe new w IDF bez wyjątków C++ robi abort())
 					if (tempData == nullptr)
 					{
-						i2cErrorAction action = this->i2cErrorHandler(I2C_ERR_NO_MEMORY, fakeCommHeader->dataSize);	// błąd programu (wyciek) - FATAL
-						assert(action != I2C_ERR_ACTION_FATAL);
+						this->i2cErrorHandler(I2C_ERR_NO_MEMORY, fakeCommHeader->dataSize);	// C6 (brak RAM restartował ESP32): bez assert - log i licznik, ramka odrzucona
 					}
 				}
 				if (tempData != nullptr)

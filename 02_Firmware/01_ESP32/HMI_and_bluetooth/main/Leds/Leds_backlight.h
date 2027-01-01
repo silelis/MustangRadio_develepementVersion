@@ -34,8 +34,6 @@ public:
 	void QueueDeleteDataFormI2cParsingTask(i2cFrame_transmitQueue structWithPointer);
 	UBaseType_t QueueMessagesWaiting(void);
 	
-	void blinkTimeMultiplierSetMaxValue(void);
-	void blinkTimeDelayLoop();
 protected:
 	
 private:
@@ -47,7 +45,4 @@ private:
 	led_strip_handle_t ledStrip;
 	SemaphoreHandle_t handlerMutex_ledDisplay_Backlight; //mutex synchronizuj�cy wy�wietlanie komunikat�w led�w (source, equaliser, error) i pod�wietlenia (backlight);
 	i2cQueue4DynamicData* ParserDataToLedsDataQueue;
-	uint8_t blinkTimeMultiplier;
-	void blinkTimeMultiplierReset(void);
-	void blinkTimeMultiplierIncrement(void);
 };

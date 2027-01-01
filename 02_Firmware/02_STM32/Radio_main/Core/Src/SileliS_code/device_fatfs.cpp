@@ -610,7 +610,15 @@ void fatfsMedia::saveResumePoint(const resumePoint_t &point) {
  * @note   Prywatna.
  *******************************************************************/
 bool fatfsMedia::lockFile(void) {
-	return (workingVariables.changeId == workingVariables.fileChangeId) && lockIo();
+	//B9b (szybka wymiana karty): nośnik porównany dopiero po zajęciu - wymiana w trakcie czekania na blokadę też zostaje zauważona
+	if (!lockIo()) {
+		return false;
+	}
+	if (workingVariables.changeId != workingVariables.fileChangeId) {
+		unlockIo();
+		return false;
+	}
+	return true;
 }
 
 /********************************************************************
@@ -696,13 +704,13 @@ const char *fatfsMedia::getStateName(void) const {
 void fatfsMedia::clearData(void) {
 	xSemaphoreTake(semaphores.ioMutex, portMAX_DELAY);	//wprost, nie lockIo(): nośnika już nie ma; f_mount(NULL) go nie czyta
 	f_mount(nullptr, config.pDrivePath, 0);
-	xSemaphoreGive(semaphores.ioMutex);
 	data.lastIoError = FR_OK;
 	data.audioFiles.totalAudioDirs = 0;
 	data.audioFiles.totalAudioFiles = 0;
 	data.resume = resumePoint_t();	//wartości domyślne ze struktury (serial 0 = brak punktu)
 	data.label[0] = '\0';						//pusta etykieta
 	data.state = MEDIA_STATE_NO_MEDIA;
+	xSemaphoreGive(semaphores.ioMutex);	//B9b: dopiero po wyczyszczeniu - inaczej saveResumePoint() odtwarzacza mógł wpisać punkt wyjętej karty
 }
 
 /********************************************************************

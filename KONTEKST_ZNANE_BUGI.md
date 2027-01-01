@@ -154,38 +154,28 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **Miejsce w kodzie:** nieznane. Podejrzenie: ST-LINK, jego kabel / port USB albo zasilanie; bez dowodu. **Użytkownik 2026-12-29: kabel micro USB słabo trzyma w gnieździe ST-LINK** – najbardziej prawdopodobna przyczyna, do potwierdzenia: nowy kabel (z liniami danych) i kilka godzin grania bez resetu → usunąć ten wpis. Gdy reset wróci na dobrym kablu: gniazdo w ST-LINK, port USB, zasilanie, program.
 - **Co zrobić przy powtórce:** nie wgrywać i nie resetować; odczytać `RCC_RSR` (0x58024530, znaczenie bitów: RM0455) przez CubeProgrammer w trybie HOTPLUG, potem skasować flagi bitem RMVF (0x00010000) i zapisać 0. Sprawdzić, czy w logu COM5 przed resetem jest `assert` albo HardFault.
 
-## AUDYT 2027-01-01 – do poprawy (3 agenty na krzyż + sprawdzenie Claude; nic nie odtworzono na radiu)
-Każdy krok: diff → zgoda → test. W normalnej pracy nie znaleziono wycieku ani zakleszczenia.
+## AUDYT 2027-01-01: co zostało
+Błędy znalezione przez agentów poprawione i sprawdzone 2027-01-01 (w kodzie komentarz z numerem: A1, A2, A4–A7, B1–B4, B6–B9, C1, C2, C4–C9, C11, X1, Y1, Y4, D1, D3–D6). Poprzednia pełna lista: `git show 149dc73f:KONTEKST_ZNANE_BUGI.md`. Zasada użytkownika: poprawki **tylko w naszych plikach**, nie w plikach ST, Espressif ani bibliotek.
 
-**Druga weryfikacja (2 niezależne agenty, tylko czytanie kodu i ELF ESP32): żadne zgłoszenie nie zostało obalone w całości.** Częściowo (mniejszy skutek): A6, B4, C7, C9, C11, D2, Y3, Y5. Zmiany względem tabeli niżej:
-- **B1:** wyzwala też każde BT On / Off (odczyt flash wyłącza cache), nie tylko parowanie.
-- **A6:** ciaśniejsze są „Leds control” i „Backlight control” (`app_main.cpp:103`, `:106`): 1024 B, szacunek ok. 100 B zapasu → 2048 B.
-- **B9c (nowa pozycja, tania):** `printfRedirect.c` pomija wynik `HAL_UART_Transmit`; gdy trwa nadawanie, komunikat o assercie ginie → przed wypisaniem `HAL_UART_AbortTransmit()`.
-- **C1:** zatrzymuje menu zawsze, także w Debug (NDEBUG nie jest nigdzie ustawione; POWER przestaje działać).
-- **C2:** termin uzbrajać w parserze przy długim POWER i po 30 s DOWN, nie w `radioPowerOff()`.
-- **C5 / Y1:** bez `longjmp` (wspólna pamięć z libogg, podwójne zwolnienie); kontrola NULL i limit wpisów w `codebook.c`.
-- **C6:** wszystkie 10 miejsc potwierdzone; robić razem z C4, zacząć od `myPrintfTask.cpp:72`.
-- **C7:** „power off już trwa” i brak menu liczyć jako sukces.
-- **B7 i `eas_smf.c` (A2) przed Y2** (blokada adresu 0 w MPU zamieni je w fault). **C3 razem z Y2, C9 razem z Y5.** Przed FM: B5, Y4.
-- **Y3:** limit liczyć z `xTaskGetTickCount()`, nie z `phost->Timer`.
-- **Nie usuwać:** `ledsController::pLeds`, `COLOR_RED_GREEN_BLUE`, `i2cQueue4DynamicData::QueueMessagesWaiting` (używane); D2 to niedokończona obsługa silnika (plan FM).
-- **Sprzeczność o `configASSERT(s_receive_queue = xQueueCreate())`** (`i2c_engine_slave.cpp:379`): w IDF wyrażenie wykona się także z NDEBUG; nic do poprawy.
+**Poprawione, ale niesprawdzone na radiu:**
+- **A1** (`usbMedia::lockIo()`, `device_usb.cpp`: nośnik z sektorem innym niż `_MAX_SS` odrzucany): sprawdzić, gdy będzie działać USB.
+- **B1** (klawisze przy BT On / Off i parowaniu): test ręczny – kręcić gałką EQ i naciskać klawisze w czasie SD → BT → SD i w czasie parowania; ESP32 nie może się zrestartować.
+- **A4, C8** (błędy w `bt_audio.cpp`): sprawdzone tylko zwykłe BT On / Off, bez wymuszania błędu. **A5** (`NVS::get_str()` / `get_blob()` z rozmiarem bufora): funkcji jeszcze nikt nie używa. **C7** (pełna kolejka menu po 30 s DOWN): dotyczy tylko Release. **C6** (brak RAM) – wymuszone 2 miejsca w STM32 (log, ramka SYSTEM), pozostałe, także w ESP32, tylko z kodu. **B9b** (`device_fatfs.cpp`) – bez osobnego testu. **C13** (drobne uwagi o wadze niskiej) – nie sprawdzono, czy wszystkie zrobione.
+- **C5 / Y1, X1, brak RAM w MIDI (A2):** wymuszone na PC (ASan), na radiu tylko zwykłe granie OGG, MPC i MIDI bez wycieku.
 
-| Krok | Nr | Co | Miejsce | Poprawka |
-|---|---|---|---|---|
-| 1 ESP32 | B1 | przerwanie klawiszy z `ESP_INTR_FLAG_IRAM` woła kod z flash; klawisz w czasie zapisu NVS (parowanie BT) → restart | `keyboard.cpp` `gpio_install_isr_service()` | `0` zamiast flagi |
-| 1 | B3 | odejmowanie ticków w złej kolejności → fałszywy DOWN | `i2c_link_stm32.cpp` `downLedsTask()` | najpierw `lastKeepaliveTick`, potem tick |
-| 1 | A6 | mały zapas stosu (szacunek 0,1–0,5 KB z 2560 B) | `app_main.cpp` Keyboard Param, Stepper morot, I2C parser | 4096 B, potem pomiar |
-| 2 STM32 łącze | B2 | `setDown()` kasuje bit UP przed zapisem czasu → w Release możliwy power off od razu | `comunication_esp32Link.cpp` | czas i flaga przed bitem |
-| 2 | C4 | brak RAM przy odbiorze ramki: z NDEBUG odbiór z ESP32 staje na stałe | `masterReceiveData()` | stan `idle` + `setDown()` |
-| 2 | C7 | power off po 30 s DOWN ginie przy pełnej kolejce menu | `checkDownTooLong()` | flaga dopiero po udanym wysłaniu |
-| 3 STM32 | C6 | `assert` przy braku RAM mimo gotowej obsługi (10 miejsc) | m.in. `myPrintfTask.cpp`, `comunication_esp32Link.cpp`, `i2c_link_stm32.cpp` | usunąć assert, zostawić `if` |
-| 3 | C1 | VOL i reset fabryczny: `assert(0)` zatrzymuje menu | `menu_radioMenu.cpp` | w Release tylko log; decyzja użytkownika |
-| 3 | C2 | wyłączanie czeka bez limitu na stojący task | `radioPowerOff()`, `stopTasks()` | termin w i2cLink (ok. 8 s → PA0 High); obiektu odtwarzacza po limicie NIE kasować |
-| 4 kodeki | Y1 / C5 | spreparowany OGG: `malloc` NULL → zapis pod adres 0, `abort()` | `tremor/codebook.c`, `oggTempAlloc()` | `decoderMemoryAlloc()` + `longjmp` |
-| 4 | A2, A7, X1 | MIDI: wyciek przy braku RAM; brak rezerwy 64 KB; Musepack SV8: zapis 4 B za tabelą | `eas_public.c`, `createDecoder()`, `mpc_demux_ST()` | wspólna pamięć dekodera, próbny `malloc(64 KB)`, poprawny warunek |
-| 5 ESP32 | A3, A4, B5, B6, C8, C9, C13, Y4, Y5 | BT: gubiona pamięć przy pełnej kolejce; `assert(!ESP_OK)`; pętla silnika bez końca; mruganie diod; pętla restartów przy uszkodzonym NVS; nieznana komenda silnika | różne | osobne diffy |
-| 6 Release | C3, C14, C15, Y2 | błąd krytyczny zatrzymuje radio; brak watchdoga; stary build; brak konfiguracji ESP32; `nullptr` trafia w ITCM bez HardFault | `main.c`, `FreeRTOSConfig.h`, `.cproject`, `.ld`, `sdkconfig` | reset z zapisem przyczyny, po kilku błędach wyłączenie; decyzja użytkownika |
-| przed USB | A1, Y3 | nośnik z sektorem 4096 B nadpisuje RAM; zacięty pendrive blokuje procesor | `usbMedia::lockIo()`, `usbh_msc.c` | odrzucić `block_size != 512`; przerwa w pętli |
-| przed NVS | A5 | `get_str()` / `get_blob()` bez rozmiaru bufora | `NVSeeprom.cpp` | dodać rozmiar |
-| duplikaty | D1–D6 | `i2sState` tylko zapisywane; czas DOWN osobno w STM32 i ESP32; `execute_t` = `_execute_t`; klasa `menuPrototype`; nieużywane pola i funkcje | różne | lista i zgoda przed usunięciem |
+### Błędy w bibliotekach (nie poprawiać plików biblioteki)
+- **A3 (ESP32):** wyciek przy pełnej kolejce i brak kontroli `malloc` przy tytule utworu. `components/ESP32-A2DP/src/BluetoothA2DPSink.cpp` (ok. 352–385, 477–479, 958), `BluetoothA2DPCommon.cpp` (ok. 519–529). Objaw: rzadko ubywa pamięci, przy braku RAM restart ESP32. Możliwe obejście: nadpisać metodę w naszej klasie `BluetoothA2DPSinkExt` (`bt_audio.h`).
+- **Y5 (ESP32):** uszkodzony NVS → włączenie BT restartuje ESP32. `BluetoothA2DPCommon::init_nvs()` ma `ESP_ERROR_CHECK(err)`, wołane z `BluetoothA2DPSink::start()`. Dawniej nieosiągalne (ESP32 restartował się już przy starcie), po C9 radio startuje i działa do włączenia BT. Dwa typowe błędy NVS (`NO_FREE_PAGES`, `NEW_VERSION_FOUND`) naprawia konstruktor `NVS`. Obejście: metoda jest `virtual` – nadpisać w `BluetoothA2DPSinkExt` (najpierw sprawdzić, czy stos BT działa bez NVS). Wymuszenie: zmienić wynik `nvs_flash_init()` debuggerem.
+- **Y3 (STM32):** zacięty pendrive blokuje procesor. `usbh_msc.c` ok. 824–830 (ST): pętla bez oddania CPU. Dziś nie przeszkadza (tylko skan, priorytet 0), ważne przed graniem z USB. Limit liczyć z `xTaskGetTickCount()`, nie z `phost->Timer`.
+
+### Nasz kod, odłożone
+- **B5 (ESP32), przed strojeniem FM:** po kalibracji pętla silnika w `StepperOptoPowerOFF.cpp` (ok. 308–384, `for (;;)`) nigdy się nie kończy; dziś niegroźne, STM32 nie wysyła komend silnika. Sam `return` nie wystarczy: ruch trzeba przerywać też, gdy w jego trakcie przyjdzie kalibracja (`!isCalibrated`).
+- **DETANT (ESP32):** `DETANT1_GPIO_STATE 0x11` (`main/hwConfigFile.h`, użyte jako `0x11` w `keyboard.cpp`) to liczba szesnastkowa, więc warunek nigdy nie jest spełniony; miało być `0b11`. Poprawka zmieni działanie gałek – tylko po próbie użytkownika.
+- **D2:** nieużywany kod silnika, FM i DAB zostaje (decyzja użytkownika 2027-01-01).
+- **Nie usuwać:** `ledsController::pLeds`, `COLOR_RED_GREEN_BLUE`, `i2cQueue4DynamicData::QueueMessagesWaiting` (używane).
+
+### Przed wersją Release – decyzje użytkownika (pliki CubeMX / konfiguracja)
+- **C3, C12:** błąd krytyczny (`Error_Handler`, HardFault, `configASSERT`, błąd HAL przy starcie I2S / I2C / SDMMC) zatrzymuje radio na zawsze; brak watchdoga. Propozycja: w Release zapis przyczyny i reset, po kilku błędach wyłączenie.
+- **Y2, C10:** zapis pod adres 0 trafia w ITCM i nie daje błędu. Propozycja: region MPU „bez dostępu” 0x0 / 64 KB (CubeMX), razem z C3.
+- **C14:** Release na dysku jest sprzed włączenia cache – zbudować i sprawdzić od nowa. **C15:** ESP32 nie ma konfiguracji Release (`sdkconfig`).
+- **C16, porządki:** `bt_audio — kopia.*`, `i2c_engine/*.bak`, `debug.log`, `sdkconfig.old` w repozytorium; literówka `main.c:37`. Usunąć dopiero po zgodzie.

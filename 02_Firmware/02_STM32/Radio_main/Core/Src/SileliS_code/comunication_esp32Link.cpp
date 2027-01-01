@@ -8,6 +8,7 @@
 
 #include <SileliS_code/comunication_esp32Link.h>
 #include <SileliS_code/comunication_esp32i2cComunicationDriver.h>	//transport: adres slave, discardPendingInterruptRequests(), parserFunction::esp32LinkUpToRadioMenu()
+#include <SileliS_code/device_powerOff.h>	//radioPowerOffDeadlineStart() - wyłączenie mimo zawieszonego menu
 #include "rng.h"	//hrng - boot ID łącza (generateBootId)
 
 extern myPrintfTask *pPrintf;
@@ -168,9 +169,11 @@ bool esp32Link::isUp(void) {
  *******************************************************************/
 void esp32Link::setDown(const char *reason) {
 	if (this->isUp()) {
-		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
+		//B2 (radio mogło wyłączyć się zaraz po utracie łącza): czas i flaga PRZED skasowaniem bitu UP. Inaczej task i2cLink mógł
+		//zobaczyć DOWN ze starym czasem i uznać, że łącza nie ma od ponad 30 s.
 		this->i2cLink.downSinceTick = xTaskGetTickCount();	//S4c: początek okresu DOWN
 		this->i2cLink.powerOffRequested = false;			//S4c: nowy okres DOWN - akcja po I2C_LINK_DOWN_TO_POWER_OFF_MS jeszcze nie wykonana
+		xEventGroupClearBits(this->i2cLink.linkEvents, I2C_LINK_UP_BIT);
 		this->pESP32Driver->discardPendingInterruptRequests();	//zaległe impulsy INT z poprzedniej sesji - do odrzucenia
 		pPrintf->feedPrintf("%s link DOWN (%s)", this->TAG, reason);
 	}
@@ -206,9 +209,8 @@ BaseType_t esp32Link::sendSystemFrame(uint8_t systemSubcommand) {
 
 	i2cFrame_transmitQueue dataToTransmitQueue;
 	dataToTransmitQueue.pData = new (std::nothrow) char[sizeof(i2cFrame_system)];	//char[] - zasada alokacji pData (comunicationProtocol.h)
-	if (dataToTransmitQueue.pData == nullptr) {
+	if (dataToTransmitQueue.pData == nullptr) {	//C6 (brak RAM zatrzymywał radio): bez assert - ramka pominięta, następna za 1 s
 		pPrintf->feedPrintf("%s SYSTEM 0x%02x - memory allocation error.", this->TAG, (unsigned int) systemSubcommand);
-		assert(dataToTransmitQueue.pData);
 		return pdFALSE;
 	}
 	dataToTransmitQueue.slaveDevice7bitAddress = esp32_i2cComunicationDriver::esp32i2cSlaveAdress_7bit;
@@ -367,14 +369,17 @@ void esp32Link::checkDownTooLong(void) {
 	if ((xTaskGetTickCount() - this->i2cLink.downSinceTick) < pdMS_TO_TICKS(I2C_LINK_DOWN_TO_POWER_OFF_MS)) {
 		return;
 	}
-	this->i2cLink.powerOffRequested = true;	//bez resetu ESP32 (decyzja 2026-12-07 - synchronizacja wystarcza)
+	//bez resetu ESP32 (decyzja 2026-12-07 - synchronizacja wystarcza)
 #ifdef DEBUG
+	this->i2cLink.powerOffRequested = true;
 	pPrintf->feedPrintf("%s ESP32 link DOWN for %u s - power off SKIPPED (Debug build)", this->TAG,
 			(unsigned int) (I2C_LINK_DOWN_TO_POWER_OFF_MS / 1000));
 #else
 	pPrintf->feedPrintf("%s ESP32 link DOWN for %u s - power off", this->TAG,
 			(unsigned int) (I2C_LINK_DOWN_TO_POWER_OFF_MS / 1000));
-	parserFunction::esp32LinkLostToRadioMenu();
+	radioPowerOffDeadlineStart();	//C2: gdyby menu stało, zasilanie i tak zostanie wyłączone
+	//C7 (wyłączenie po 30 s bez łącza ginęło): flaga dopiero, gdy klawisz trafił do menu. Pełna kolejka - ponowienie za 1 s.
+	this->i2cLink.powerOffRequested = (parserFunction::esp32LinkLostToRadioMenu() == pdTRUE);
 #endif
 }
 

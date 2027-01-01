@@ -28,11 +28,14 @@ NVS::NVS(const char* nameSpace)
 	this->nvsPartitionStatsPrintf();
 	
 	
-	namespaceName = new (std::nothrow) char[strlen(nameSpace) + 1];	//nothrow + assert: strcpy zaraz niżej; zwalniane delete[] w destruktorze
+	namespaceName = new (std::nothrow) char[strlen(nameSpace) + 1];	//nothrow + assert: strcpy zaraz niżej, raz przy starcie; zwalniane delete[] w destruktorze
 	assert(namespaceName);
 	strcpy(const_cast<char*>(namespaceName), nameSpace);
 	this->err= nvs_open(namespaceName, NVS_READWRITE, &this->nvsHandle);
-	assert(!this->err);
+	//C9 (uszkodzony NVS = ESP32 w pętli restartów): bez assert. Radio działa dalej, odczyty zwracają błąd i zostają wartości domyślne.
+	if (this->err != ESP_OK) {
+		pPrintf->feedPrintf("NVS open error: %s - settings not available", esp_err_to_name(this->err));
+	}
 	this->commitIsNotRequired();
 }
 
@@ -455,19 +458,15 @@ esp_err_t NVS::get_u64(const char *key, uint64_t*outValue) {
  *              zapisana zapisana wartość.
  * char *outValue - wskaźnik do pamięci, w której powinna zostać
  *              umieszczona odczywana z NVS wartość.
- *              UWAGA - należy zadbać, aby długość pamięci outValue
- *              była odpowiednia do umieszczenia danej typu str wraz
- *              z "/n", w innym przypadku nastąpić może nadpisanie
- *              pamięci.
+ * size_t outSize - rozmiar pamięci outValue (str: razem z "\0").
+ *              A5 (możliwe nadpisanie pamięci): za mały rozmiar =
+ *              ESP_ERR_NVS_INVALID_LENGTH, nic nie jest zapisane.
  * Returns:
  * esp_err_t retVal - 0x0 jeśli operacja przebiegła pomyślnie
  *---------------------------------------------------------------*/
-esp_err_t NVS::get_str(const char *key, char *out_value) {//, size_t *length) {
+esp_err_t NVS::get_str(const char *key, char *out_value, size_t outSize) {
 	this->doCommitIfRequired();
-	size_t length;
-	esp_err_t retVal = nvs_get_str(this->nvsHandle, key, NULL, &length);		//jeżeli length=0, to w pierwszej iteracji nvs_get_str sprawdza długość stringu
-	retVal = nvs_get_str(this->nvsHandle, key, out_value, &length);				//w kolejnej iteracji, gdy length>0 nvs_get_str odczytuje dane i miejsca w pamięci wskazanego przez wsaźnik
-	return retVal;
+	return nvs_get_str(this->nvsHandle, key, out_value, &outSize);
 }
 
 /*---------------------------------------------------------------
@@ -478,19 +477,14 @@ esp_err_t NVS::get_str(const char *key, char *out_value) {//, size_t *length) {
  *              zapisana zapisana wartość.
  * void *outValue - wskaźnik do pamięci, w której powinna zostać
  *              umieszczona odczywana z NVS wartość.
- *              UWAGA - należy zadbać, aby długość pamięci outValue
- *              była odpowiednia do umieszczenia danej, w innym
- *              przypadku nastąpić może nadpisanie pamięci.
+ * size_t outSize - rozmiar pamięci outValue (A5 - jak w get_str()).
  * Returns:
  * esp_err_t retVal - 0x0 jeśli operacja przebiegła pomyślnie
  *---------------------------------------------------------------*/
-esp_err_t NVS::get_blob(const char *key, void *out_value){//, size_t *length)
+esp_err_t NVS::get_blob(const char *key, void *out_value, size_t outSize){
 
 	this->doCommitIfRequired();
-	size_t length;
-	esp_err_t retVal = nvs_get_blob(this->nvsHandle, key, NULL, &length);		//jeżeli length=0, to w pierwszej iteracji nvs_get_blob sprawdza długość bloob'a
-	retVal = nvs_get_blob(this->nvsHandle, key, out_value, &length);			//w kolejnej iteracji, gdy length>0 nvs_get_blob odczytuje dane i miejsca w pamięci wskazanego przez wsaźnik
-	return retVal;
+	return nvs_get_blob(this->nvsHandle, key, out_value, &outSize);
 }
 
 
@@ -542,12 +536,11 @@ void NVS::ereaseAndInit()
 	printf("NVS flash is eraseing...\n");
 	this->err = nvs_flash_erase();
 	printf("NVS flash erased.\n");
-	//assert(!this->err);
-	ESP_ERROR_CHECK(this->err);
+	//C9: log zamiast ESP_ERROR_CHECK (restart) - po restarcie NVS byłby tak samo uszkodzony
+	ESP_ERROR_CHECK_WITHOUT_ABORT(this->err);
 	this->err = nvs_flash_init();
 	printf("NVS flash initialised.\n");
-	//assert(!this->err);
-	ESP_ERROR_CHECK(this->err);
+	ESP_ERROR_CHECK_WITHOUT_ABORT(this->err);
 }
 
 

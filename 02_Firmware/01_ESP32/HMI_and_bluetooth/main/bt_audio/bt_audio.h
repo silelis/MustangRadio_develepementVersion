@@ -144,7 +144,6 @@ public:
     BaseType_t QueueSendDeviceOffRequest(void);	//zlecenie BT Off do taska BT (utrata łącza, power off) - ta sama ramka co komenda STM32; high-Z robi wywołujący od razu
 
 private:
-    static i2sPinStates i2sState;	//i2sPinStates - wspólny enum z comunicationStructures.h (wysyłany do STM32)
     static bt_audio_sink* instance;	//jedyny obiekt klasy - dla callbacków biblioteki bez parametru kontekstu (void* obj); ustawiany w konstruktorze
     //pomocnicze do wysyłki ramek BT do STM32 - statyczne, bo wołane także z callbacków
     static void seti2cFrame_btAudioHeaderData(i2cFrame_btAudio* btAudioFrame);
@@ -171,11 +170,10 @@ private:
 
     
     esp_err_t i2sHighImpedanceDisable(void);
-    void setI2sPinsState(i2sPinStates newState);	//jedyne miejsce zmiany stanu pinów: i2sState + btConnectionState.highZstateState + wysyłka do STM32
+    void setI2sPinsState(i2sPinStates newState);	//jedyne miejsce zmiany stanu pinów: btConnectionState.highZstateState + wysyłka do STM32
     void refreshPeerName(void);	//kopiuje nazwę telefonu z biblioteki do btConnectionState.peerName (nazwa przychodzi asynchronicznie po CONNECTED)
 	struct{
 				bool btAudioDeviceOn_Off = false;
-				bt_AudioCommand audioSinkCommand = Play;													//0
 				i2sPinStates highZstateState = highZenabled;												//0, ustawiane przez setI2sPinsState() - wszystkie 4 stany
 				bt_onConnCallbackStats onConnCallbackStates = BT_ESP_A2D_CONNECTION_STATE_DISCONNECTED;	//0
 		//		bt_onAudioStateCallbackStates onAudioStateCallbackStates;

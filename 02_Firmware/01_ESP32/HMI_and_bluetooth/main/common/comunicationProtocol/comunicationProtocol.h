@@ -91,6 +91,10 @@ static_assert(sizeof(i2cFrame_keyboardFrame) <= I2C_FRAME_MAX_LEN, "ramka klawia
 #define HMI_INPUT_EQUALISER					'e'		//oznacza, że poruszany jest encoder equalizera
 #define HMI_INPUT_VIRTUAL					'N'		//"null keyboard": klawisz WIRTUALNY - wkładany do kolejki menu przez sam STM32 (np. ESP32_LINK_RESTORED_VIRTUAL_KEYBOARD), nie z klawiatury; ESP32 NIGDY nie wysyła tego kodu (zarezerwowany)
 #define LONG_PRESS_BIT_MASK					0b10000000
+//KLAWISZE I CZAS WSPÓLNE DLA OBU UKŁADÓW (D4: dawniej te same liczby osobno w STM32 i ESP32)
+#define KBRD_VALUE_POWER_LONG				0xfe	//długi POWER puszczony: STM32 wyłącza radio, a przy łączu DOWN sam ESP32
+#define KBRD_VALUE_RESET_TO_DEFAULT			0xa3	//długie BUT2 + BUT3 + BUT4 + EQ: reset fabryczny; przy łączu DOWN ESP32 kasuje swój NVS
+#define POWER_OFF_GPIO_RELEASE_MS			2000	//[ms] power off: po tym czasie pin wyłączania wraca na 0 (STM32: PA0, ESP32: GP1 w MCP23008), gdy układ dalej działa z USB - inaczej Power ON nie włączy przekaźnika
 
 
 

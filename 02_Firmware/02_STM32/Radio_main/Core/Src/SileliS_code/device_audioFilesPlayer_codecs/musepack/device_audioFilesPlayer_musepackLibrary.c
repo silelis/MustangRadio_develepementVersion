@@ -24,7 +24,15 @@
 #include "../../../../../Middlewares/Third_Party/musepack/libmpcdec/mpc_bits_reader.c"
 #undef log2
 #include "../../../../../Middlewares/Third_Party/musepack/libmpcdec/mpc_decoder.c"
+//X1 (uszkodzony MPC SV8 zapisywał 4 B za tabelą przewijania): biblioteka zaokrągla w dół przy sprawdzaniu liczby wpisów i może
+//zapisać o jeden za dużo. Biblioteki nie zmieniamy - w tym pliku każdy malloc() dostaje miejsce na jeden wpis więcej.
+#define malloc(size) malloc((size) + sizeof(mpc_seek_t))
+//X1: liczba wpisów jest z pliku, a tabela w pliku może być krótsza - bez tego biblioteka czyta RAM za swoim buforem. Używane tylko
+//w mpc_demux_ST(); 16 B zapasu, bo jeden wpis to kilka bajtów.
+#define mpc_bits_golomb_dec(pReader, k) (((pReader)->buff < &d->buffer[sizeof(d->buffer) - 16]) ? mpc_bits_golomb_dec(pReader, k) : 0)
 #include "../../../../../Middlewares/Third_Party/musepack/libmpcdec/mpc_demux.c"
+#undef mpc_bits_golomb_dec
+#undef malloc
 #include "../../../../../Middlewares/Third_Party/musepack/libmpcdec/requant.c"
 #include "../../../../../Middlewares/Third_Party/musepack/libmpcdec/streaminfo.c"
 #include "../../../../../Middlewares/Third_Party/musepack/libmpcdec/synth_filter.c"

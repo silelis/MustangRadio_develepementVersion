@@ -358,8 +358,7 @@ BaseType_t stm32Link::sendSystemFrame(uint8_t systemSubcommand, uint16_t echoBoo
 
 	i2cFrame_transmitQueue dataToTransmitQueue;
 	dataToTransmitQueue.pData = new (std::nothrow) char[sizeof(i2cFrame_system)];	// char[] - zasada alokacji pData (comunicationProtocol.h)
-	assert(dataToTransmitQueue.pData);
-	if (dataToTransmitQueue.pData == nullptr)
+	if (dataToTransmitQueue.pData == nullptr)	// C6 (brak RAM restartował ESP32): bez assert - odpowiedź pominięta, STM32 pyta ponownie za 1 s
 	{
 		return pdFALSE;
 	}
@@ -488,15 +487,13 @@ void stm32Link::downLedsTask(void *thisLink)
 
 		i2cFrame_transmitQueue ledsQueueItem;
 		ledsQueueItem.pData = new (std::nothrow) char[sizeof(i2cFrame_hmiLeds)];	// char[] - zasada alokacji pData (comunicationProtocol.h)
-		assert(ledsQueueItem.pData);
-		if (ledsQueueItem.pData == nullptr)
+		if (ledsQueueItem.pData == nullptr)	// C6 (brak RAM restartował ESP32): bez assert - krok karuzeli pominięty
 		{
 			continue;
 		}
 		memcpy(ledsQueueItem.pData, &ledsFrame, sizeof(i2cFrame_hmiLeds));
 		ledsQueueItem.dataSize = sizeof(i2cFrame_hmiLeds);
-		pLedDisplay->QueueSendDataToLedTask(&ledsQueueItem);	// jak parser przy I2C_COMMAND_GROUP_LEDS; pełna kolejka - QueueSend zwalnia pData
-		pLedDisplay->blinkTimeMultiplierSetMaxValue();	// przerwanie ewentualnej pętli mrugania; task diod czeka na kolejce - ramka go budzi (bez vTaskResume)
+		pLedDisplay->QueueSendDataToLedTask(&ledsQueueItem);	// jak parser przy I2C_COMMAND_GROUP_LEDS; pełna kolejka - QueueSend zwalnia pData; task diod czeka na kolejce - ramka go budzi
 	}
 }
 

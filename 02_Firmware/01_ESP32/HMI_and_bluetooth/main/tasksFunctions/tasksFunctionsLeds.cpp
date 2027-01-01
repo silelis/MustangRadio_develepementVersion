@@ -92,6 +92,7 @@ void humanMahineDisplayLeds(void *nothiong)
 			//memcpy(&ledsLocal, &tempHmiLedsFrame->ledsData, sizeof(hmiLeds));
 			memcpy(&ledsLocal, tempBuffer.pData + sizeof(i2cFrame_commonHeader), sizeof(hmiLeds));
 			pLedDisplay->QueueDeleteDataFormI2cParsingTask(tempBuffer);
+			ledsPrimarySecondary = 0;	//B6: nowa ramka zaczyna mruganie od koloru primary - inaczej nowy kolor bywa widoczny dopiero po kroku 800 ms
 		}
 		
 		
@@ -116,7 +117,9 @@ void humanMahineDisplayLeds(void *nothiong)
 		else
 		{
 			//if at least one led primary != secondary
-			queueWaitTicks = pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME);	//mruganie - krok co LED_DISPLAY_BLINK_TIME
+			//B6 (nowy kolor spóźniony przy mruganiu): cały krok mrugania (800 ms, jak dotąd) to czekanie na kolejkę - ramka budzi task od
+			//razu. Dawniej osobna pętla opóźniająca, a sygnał jej przerwania ginął, gdy przyszedł tuż przed jej startem.
+			queueWaitTicks = pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME * (LED_DISPLAY_BLINK_TIME_MULTIPLIER + 1));
 			switch (ledsPrimarySecondary)
 			{
 			case 0:
@@ -136,7 +139,6 @@ void humanMahineDisplayLeds(void *nothiong)
 			
 			pLedDisplay->ledStripRefresh();
 			pLedDisplay->MutexGive();
-			pLedDisplay->blinkTimeDelayLoop();
 			
 			
 			

@@ -829,7 +829,10 @@ bool audioFilesPlayer::loadFileData(size_t minSize) {
  * @return NONE
  *******************************************************************/
 void audioFilesPlayer::consumeFileData(size_t size) {
-	assert(size <= this->fileData.size);
+	//C11 (błędny wynik biblioteki dekodera zatrzymywał radio): za duże zużycie obcięte do tego, co jest w buforze, zamiast assert
+	if (size > this->fileData.size) {
+		size = this->fileData.size;
+	}
 	this->fileData.pData += size;
 	this->fileData.size -= size;
 	this->fileData.filePosition += size;

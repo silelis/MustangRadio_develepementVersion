@@ -15,6 +15,8 @@
 extern myPrintfTask *pPrintf;
 extern i2cMaster *pi2cMaster;	//tasksFunctions.cpp - kolejka TX i mutex szyny I2C (koniec wysyłki przed wyłączeniem)
 
+static volatile TickType_t powerOffRequestTick = 0;	//C2: kiedy zlecono wyłączenie
+static volatile bool powerOffDeadlineActive = false;	//C2: trwa odliczanie POWER_OFF_DEADLINE_MS; ustawia parser / i2cLink, kasuje menu / i2cLink
 static volatile bool powerOffInProgress = false;	//ustawiana na początku radioPowerOff() (task menu), czytana przez task parsera - volatile, zapis jednego bool jest atomowy
 
 /********************************************************************
@@ -34,6 +36,52 @@ static volatile bool powerOffInProgress = false;	//ustawiana na początku radioP
  *******************************************************************/
 bool isRadioPowerOffInProgress(void) {
 	return powerOffInProgress;
+}
+
+/********************************************************************
+ * @brief  C2: początek odliczania do wyłączenia z pominięciem menu
+ *
+ * PO CO: radioPowerOff() wykonuje task menu. Gdy menu stoi (np. czeka na
+ * zawieszony task odtwarzacza), długi POWER nic by nie dał, a zasilania
+ * nie da się wyłączyć inaczej.
+ *
+ * KTO WOŁA: parser ramek klawiatury (długi POWER), task i2cLink (30 s
+ * bez łącza, Release). Kolejne wywołanie nie przesuwa terminu.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *******************************************************************/
+void radioPowerOffDeadlineStart(void) {
+	if (!powerOffDeadlineActive) {
+		powerOffRequestTick = xTaskGetTickCount();	//przed flagą - i2cLink nie może zobaczyć starego czasu
+		powerOffDeadlineActive = true;
+	}
+}
+
+/********************************************************************
+ * @brief  C2: po POWER_OFF_DEADLINE_MS wyłącza zasilanie bez menu
+ *
+ * Bez DestroyInit i bez zapisu czegokolwiek - menu już nie odpowiada.
+ * Zasilanie z USB: PA0 wraca na Low, jak w radioPowerOff() krok 4.
+ *
+ * @param  NONE
+ *
+ * @return NONE
+ *
+ * @note   Task i2cLink, co I2C_LINK_SYNC_PERIOD_MS.
+ *******************************************************************/
+void radioPowerOffDeadlineCheck(void) {
+	if (!powerOffDeadlineActive || ((xTaskGetTickCount() - powerOffRequestTick) < pdMS_TO_TICKS(POWER_OFF_DEADLINE_MS))) {
+		return;
+	}
+	pPrintf->feedPrintf("Power off: menu did not finish in %u ms - PA0 (PS_Sust_STM32) = High.", (unsigned int) POWER_OFF_DEADLINE_MS);
+	vTaskDelay(pdMS_TO_TICKS(50));	//log przed zanikiem zasilania
+	HAL_GPIO_WritePin(PS_Sust_STM32_GPIO_Port, PS_Sust_STM32_Pin, GPIO_PIN_SET);
+	vTaskDelay(pdMS_TO_TICKS(POWER_OFF_GPIO_RELEASE_MS));	//normalnie zasilanie znika tutaj
+	HAL_GPIO_WritePin(PS_Sust_STM32_GPIO_Port, PS_Sust_STM32_Pin, GPIO_PIN_RESET);
+	powerOffDeadlineActive = false;
+	pPrintf->feedPrintf("Power off: power still on (USB / debugger supply?) - PA0 = Low.");
 }
 
 /********************************************************************
@@ -123,6 +171,7 @@ void radioPowerOff(radioMenu *pMenu, const char *reason) {
 	pPrintf->feedPrintf("Power off: PA0 (PS_Sust_STM32) = High.");
 	vTaskDelay(pdMS_TO_TICKS(50));	//log przed zanikiem zasilania
 	HAL_GPIO_WritePin(PS_Sust_STM32_GPIO_Port, PS_Sust_STM32_Pin, GPIO_PIN_SET);
+	powerOffDeadlineActive = false;	//C2: menu zdążyło - wyłączenie z taska i2cLink niepotrzebne
 
 	//--- 4. Zasilanie nie zniknęło -----------------------------------
 	//+3V3 z USB (COM ESP32 / ST-Link): PA0 wraca na Low, inaczej Power ON

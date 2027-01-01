@@ -30,6 +30,7 @@
 #include <string.h>	//memcmp
 #include <new>		//std::nothrow
 #include <errno.h>	//ENOMEM
+#include <SileliS_code/device_audioFilesPlayer_codecs/common/device_audioFilesPlayer_decoderMemory.h>	//decoderMemoryAlloc()
 
 /********************************************************************
  * @brief  Rozpoznaje format pliku po jego danych
@@ -241,6 +242,16 @@ audioFilesPlayerDecoderSwitch *audioFilesPlayerDecoderSwitch::createDecoder(audi
 		*pLimitation = HW_LIMITATION_CPU;
 	} else if (((pDecoder == nullptr) || !pDecoder->isReady()) && (errno == ENOMEM)) {
 		*pLimitation = HW_LIMITATION_RAM;
+	}
+	//A7 (dekoder zabierał RAM reszcie radia): biblioteki ze zwykłym malloc() nie zostawiają zapasu na ramki I2C i logi.
+	//decoderMemoryAlloc() zwraca NULL, gdy zostało mniej niż RAM_RESERVE_FOR_RADIO - dlatego przydział 1 B na próbę.
+	if ((pDecoder != nullptr) && pDecoder->isReady() && (*pLimitation == HW_LIMITATION_NONE)) {
+		void *pTest = decoderMemoryAlloc(1);
+		if (pTest == nullptr) {
+			*pLimitation = HW_LIMITATION_RAM;
+		} else {
+			decoderMemoryFree(pTest);
+		}
 	}
 	if ((pDecoder != nullptr) && (!pDecoder->isReady() || (*pLimitation != HW_LIMITATION_NONE))) {
 		delete pDecoder;

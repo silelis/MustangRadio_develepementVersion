@@ -14,6 +14,10 @@
 
 #define I2C_LINK_UP_BIT		(1 << 0)	//bit grupy zdarzeń linkEvents klasy łącza (esp32Link / stm32Link): łącze UP (DOWN = bit skasowany)
 #define I2C_LINK_CRC_ERRORS_TO_DOWN	7	//S4b3b: tyle ramek z błędnym CRC Z RZĘDU (od drugiej strony) -> łącze DOWN po stronie, która je wykryła (wspólne dla STM32 i ESP32); każdy błąd logowany; poprawna ramka zeruje licznik
+//CZASY WYKRYWANIA UTRATY ŁĄCZA - jedno miejsce dla obu układów (D3: dawniej osobno w STM32 i ESP32, więc mogły się rozjechać)
+#define I2C_LINK_SYNC_PERIOD_MS				1000	//[ms] okres nadzoru łącza w STM32 (task i2cLink): łącze DOWN -> SYNC, UP -> KEEPALIVE; musi być dłuższy niż ESP32_I2C_TX_TIMEOUT_MS
+#define I2C_LINK_KEEPALIVE_MISSES_TO_DOWN	5		//STM32: ile KEEPALIVE z rzędu bez KEEPALIVE_ACK -> łącze DOWN
+#define I2C_LINK_KEEPALIVE_TIMEOUT_MS		(I2C_LINK_SYNC_PERIOD_MS * I2C_LINK_KEEPALIVE_MISSES_TO_DOWN)	//[ms] ESP32: brak SYNC / KEEPALIVE od STM32 przez ten czas -> łącze DOWN (tyle samo, co po stronie STM32)
 
 /*===============================================================
  * ŁĄCZE STM32 <-> ESP32 - SYNCHRONIZACJA (SYNC) I KEEP-ALIVE
@@ -183,7 +187,7 @@
  *    długie POWER wyłącza radio przez MCP23008 GP1.
  *
  * 9. CZASY I STAŁE
- *  I2C_LINK_SYNC_PERIOD_MS (STM32, hwConfigFile.h) - okres SYNC i
+ *  I2C_LINK_SYNC_PERIOD_MS - okres SYNC i
  *  KEEPALIVE; I2C_LINK_KEEPALIVE_MISSES_TO_DOWN - braki do DOWN;
  *  ESP32_I2C_TX_TIMEOUT_MS (500 ms) - czas, w którym STM32 musi
  *  odczytać ramkę ESP32 (w tym SYNC_ACK / KEEPALIVE_ACK); musi być

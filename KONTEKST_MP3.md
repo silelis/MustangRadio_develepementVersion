@@ -69,7 +69,7 @@ Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8), pierwsza czę
 1. **Jeden wspólny plik menu SD / USB** `menu_radioMenu_audio_sd_usb.h/.cpp` i granie z USB (opis: „Menu USB” niżej). Dziś wejście na USB tylko ustawia diody, nic nie gra.
 2. **Zapis punktu wznowienia do NVS przy power off** (9.2 A; gdzie zapisywać: `KONTEKST_NVS_ZAPISYWANIE_USTAWIEN.md`).
 3. **Znane błędy do decyzji użytkownika:** MP3-4 (rwanie po zatrzymaniu procesora debuggerem; propozycja: zostawić), K3 APE Insane: decyzja 2027-01-01 – pomijać z logiem `HW_LIMITATION_ERROR`, razem z plikami za dużymi na RAM; **zrobione i sprawdzone na radiu** (`createDecoder()` oddaje przyczynę `hwLimitation_t`, wynik `PLAY_FILE_HW_LIMITATION`; skrypt `hwlim.py`, katalogi 47, 62, 69). Uszkodzone pliki dalej mają log `no decoder or bad file`. MP3-3 („poprzedni” przepada przy szybkim wyjściu z SD) zostaje, decyzja z 2026-12-29.
-4. **Przegląd i audyt kodeków:** „ZARAZ PO ZAKOŃCZENIU KODEKÓW” i „ZADANIA KOŃCOWE” niżej; zaczyna się, gdy użytkownik uzna kodeki za skończone.
+4. **Audyt kodu:** zrobiony 2027-01-01, błędy poprawione i sprawdzone; co zostało: `KONTEKST_ZNANE_BUGI.md`, „AUDYT 2027-01-01”. Skrypty testów: `audyt_*.py` w katalogu narzędzi testowych. Zostaje raport i tabela kodek × funkcja („ZADANIA KOŃCOWE” A i C).
 5. **Przed wersją Release:** przegląd `assert` i `NDEBUG`.
 
 **B. Testy ręczne 2027-01-01, program z oboma cache (log STM32)**
@@ -160,17 +160,9 @@ Szczegóły:
 #### PO ZAKOŃCZENIU WSZYSTKICH KODEKÓW – ZADANIA KOŃCOWE (użytkownik 2026-12-30)
 Robić, gdy użytkownik uzna kodeki za skończone (wszystkie zaplanowane są już napisane).
 - **A. Raport dla użytkownika:** jakie są znane bugi i jakich funkcji nie ma, z poważnością i oceną, czy da się naprawić (punkt startu: KODEKI-1).
-- **B. Audyt kodu** (niżej): wycieki pamięci, niepotrzebne zmienne, wyścigi, błędy.
 - **C. Sprawdzić, czy wszystkie funkcje odtwarzacza są przetestowane na każdym kodeku,** i uzupełnić tylko braki (tego, co już zaliczone, nie powtarzać). Tabela kodek × funkcja: granie, pauza, następny, poprzedni, początek utworu, FF, FR, losowo, automatyczne przejście do następnego pliku, powrót z innego źródła, wyjęcie karty (granie, pauza, przewijanie), uszkodzony plik, fizyczne klawisze, słuch. Stan na dziś: „Co sprawdzono” na początku 9.0.
 
-**B. Audyt – 2 agenty** (użytkownik; tylko czytają kod, każdy bez wiedzy o wynikach drugiego): (1) wycieki pamięci i błędy, (2) wyścigi i niepotrzebne zmienne. Każde znalezisko Claude sprawdza sam w kodzie, zanim trafi na listę.
-Zakres: odtwarzacz (`device_audioFilesPlayer*`, `device_fatfs`, `device_sd`, `device_usb`, `CircularBuffer`) i wszystkie nasze klasy w `device_audioFilesPlayer_codecs/`. Przeglądy z 9.11 były PRZED kodekami, więc klas kodeków nie obejmują.
-1. **Wycieki pamięci:** każde `new` / `malloc` i każde otwarcie biblioteki ma swoje zwolnienie na KAŻDEJ drodze (zły nagłówek, brak pamięci w połowie konstruktora, uszkodzony plik, wyjście z menu, wyjęcie karty); zamykany drugi uchwyt pliku (`_decoderFile`). Potwierdzić pomiarem: sterta newlib i FreeRTOS przed i po 20 plikach każdego formatu, plikach uszkodzonych i 20 przejściach SD ↔ BT (`mem.py`, D14).
-2. **Niepotrzebne zmienne, pola, parametry i metody:** takie, których wartość jest już gdzie indziej, i nieużywane. Punkt startu: lista „Zbędne i zdublowane” w 9.11, dopisać do niej kodeki. Szukać też kodu powtórzonego między kodekami.
-3. **Wyścigi:** każde pole używane przez więcej niż jeden task albo przerwanie (menu, `audioDecode`, `fileRead`, `mediaDetect`, skan, przerwania DMA, parser ESP32): kto pisze, kto czyta, czy jest blokada, semafor albo `volatile`. Szczególnie: `workingVariables`, `nowPlaying`, `resume`, `stm32I2sPinsState`, `audioPlayRandom`, wspólny `readBuffer` w `_decoderFile`, kolejność blokad (zakleszczenia).
-4. **Błędy:** przepełnienia, złe granice, brak sprawdzenia wyniku, zachowanie na końcu pliku i po skoku.
-
-Wynik: lista z plikiem, linią, skutkiem i poważnością (W / Ś / N) → błędy kodeków Claude poprawia sam, pozostałe zmiany: diff i zgoda użytkownika. Po poprawkach powtórzyć testy klawiszy i powrotu (`klawisze.sh`, `wznow.py`).
+**B. Audyt** – zrobiony 2027-01-01 (wynik: `KONTEKST_ZNANE_BUGI.md`).
 
 #### Zasady i przypomnienia
 - **USB: NIETESTOWANE** – użytkownik nie ma przewodu. Testy pendrive'a zrobić dopiero, gdy dojdziemy do odtwarzania z USB (przypomnieć wtedy).

@@ -1,5 +1,6 @@
 #include "StepperOptoPowerOFF.h"
 #include <new>	// std::nothrow
+#include "common/comunicationProtocol/comunicationProtocol.h"	// POWER_OFF_GPIO_RELEASE_MS
 
 /*---------------------------------------------------------------
  * Konstruktor klasy obsługującej silnik krokowy i jego krańcówki.
@@ -475,7 +476,7 @@ void StepperOptoPowerOFF::radioPowerOffInSecond(uint8_t seconds)
 	for (uint8_t i = seconds; i--; i = 0)
 	{
 		printf("%d second(s).../n/r", i);
-		vTaskDelay(pdTICKS_TO_MS(1000));
+		vTaskDelay(pdMS_TO_TICKS(1000));	//Y4: odliczanie co 1 s; dawniej makro odwrotne (pdTICKS_TO_MS) - 100 s na krok
 	}
 	this->radioPowerOff();
 }

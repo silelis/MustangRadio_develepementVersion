@@ -41,6 +41,11 @@ void __io_putchar(uint8_t ch) {
  * @note   NIE dotyczy configASSERT() FreeRTOS (FreeRTOSConfig.h).
  *******************************************************************/
 void __assert_func(const char *file, int line, const char *func, const char *failedexpr) {
+	//B9c (komunikat o assercie ginął): gdy printfTask był w połowie wysyłania, UART jest "zajęty" i HAL_UART_Transmit() w
+	//__io_putchar() nic nie wysyła. Przerwanie tamtej wysyłki zwalnia UART (tak samo robi stackOverflowHandler()).
+	if (huart1.gState != HAL_UART_STATE_RESET) {
+		HAL_UART_AbortTransmit(&huart1);
+	}
 	fprintf(stderr, "assertion \"%s\" failed: file \"%s\", line %d%s%s\n", failedexpr, file, line,
 			(func != NULL) ? ", function: " : "", (func != NULL) ? func : "");
 	if ((__get_IPSR() == 0U) && (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)) {

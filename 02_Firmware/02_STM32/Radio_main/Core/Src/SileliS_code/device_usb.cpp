@@ -68,7 +68,9 @@ bool usbMedia::lockIo(void) {
 	}
 	vTaskSuspend((TaskHandle_t) hUsbHostHS.thread);
 	if ((hUsbHostHS.gState == HOST_CLASS) && (hUsbHostHS.pActiveClass != nullptr)
-			&& (hUsbHostHS.pActiveClass->pData != nullptr) && hUsbHostHS.device.is_connected) {
+			&& (hUsbHostHS.pActiveClass->pData != nullptr) && hUsbHostHS.device.is_connected
+			//A1 (pendrive z sektorem 4096 B nadpisywał RAM): FatFs ma bufory na sektor 512 B (_MAX_SS) - inny nośnik nieobsługiwany
+			&& (static_cast<MSC_HandleTypeDef*>(hUsbHostHS.pActiveClass->pData)->unit[0].capacity.block_size == _MAX_SS)) {
 		return true;
 	}
 	unlockIo();

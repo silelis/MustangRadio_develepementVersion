@@ -235,13 +235,13 @@ static void keyboardQueueParameters_isEmergencyResetRequired(keyboardUnion keybo
 	{
 		switch (keyboardDataToCheck.kbrdValue.value)
 		{
-		case (0xfe):			//BUT0	long presses = musi być taki sam jak w keyboardToFunction_buttonDefinitions.h STM32 dla POWER_ON_OFF_LONG_PRESS
+		case (KBRD_VALUE_POWER_LONG):			//BUT0	long presses = POWER_ON_OFF_LONG_RELEASED w STM32
 		//case (LONG_PRESS_BIT_MASK | (0xff & ~(1 << 0))):			//BUT0	presses	= emergency reset aka {'B', 0xfe}
 			printf("Emergency hardware restart\n");
 			//hardwarePowerOFF();
 			radioPowerOff("POWER long press, key not sent to STM32 (link DOWN)");	//lokalny power off - powerOff.cpp
 			break;
-		case (0xa3):			// BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED = musi być taki sam jak w keyboardToFunction_buttonDefinitions.h STM32 dla RESET_TO_DEFAULT 
+		case (KBRD_VALUE_RESET_TO_DEFAULT):			// BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED = RESET_TO_DEFAULT w STM32
 			//case (LONG_PRESS_BIT_MASK | (0xff & ~(1 << 2) & ~(1 << 3) & ~(1 << 4) & ~(1 << 6))): //BUT0+BUT6 presses = NVS reset + emergency reset  aka {'b', 0xa3}     BUT2_BUT3_BUT4_EQUALIZER_LONG_RELEASED
 			printf("Emergency NVS reset\n");
 			pSTORAGE->CAUTION_NVS_ereaseAndInit(10);
@@ -319,9 +319,8 @@ static BaseType_t esp32PrepareKbrdDataAndSent_to_QueueSend(const i2cFrame_keyboa
 {
 	i2cFrame_transmitQueue dataToTransmitQueue;
 	//dataToTransmitQueue.pData = new char[sizeof(itemSize)];	// [BUG] heap corruption: sizeof(itemSize) = 4 bajty (rozmiar size_t), ale memcpy kopiuje itemSize bajtów → przepisanie poza bufor
-	dataToTransmitQueue.pData = new (std::nothrow) char[itemSize];	// [FIX] poprawna alokacja: itemSize bajtów; nothrow: przy braku pamięci nullptr -> assert niżej
-	assert(dataToTransmitQueue.pData);
-	if (dataToTransmitQueue.pData != NULL)
+	dataToTransmitQueue.pData = new (std::nothrow) char[itemSize];	// [FIX] poprawna alokacja: itemSize bajtów; nothrow: przy braku pamięci nullptr
+	if (dataToTransmitQueue.pData != NULL)	//C6 (brak RAM restartował ESP32): bez assert - klawisz pominięty
 	{
 		memcpy(dataToTransmitQueue.pData, pvItemToQueue, itemSize);
 		dataToTransmitQueue.dataSize = itemSize;
@@ -689,7 +688,6 @@ void i2cReceivedDataParser(void *nothing)
 							break;
 						}
 						pLedDisplay->QueueSendDataToLedTask(&parsingData);	//task diod czeka na kolejce (bez vTaskSuspend / vTaskResume) - ramka go budzi
-						pLedDisplay->blinkTimeMultiplierSetMaxValue();	//jeżeli jest mryganie to natychniast zostanie przerwana petla opóźniajaca
 						break;
 					case I2C_COMMAND_GROUP_STEPPER:		//0x04
 						if (parsingData.dataSize != sizeof(i2cFrame_stepper))	// jak wyżej (task silnika kopiuje sizeof(i2cFrame_stepper))

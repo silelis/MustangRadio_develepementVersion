@@ -3,9 +3,6 @@
 #include <new>	// std::nothrow
 #include "common/myPrintfTask/myPrintfTask.h"	// logi przez task printujący (pPrintf->feedPrintf) - klasa wspólna z STM32
 
-//i2sPinStates bt_audio_sink::i2sState;
-
-i2sPinStates bt_audio_sink::i2sState;
 bt_audio_sink* bt_audio_sink::instance = nullptr;
 
 /********************************************************************
@@ -44,9 +41,8 @@ BaseType_t bt_audio_sink::PrepareBtDataAndSent_to_i2cQueueSend(i2cFrame_btAudio*
     extern i2cEngin_slave *p_i2cSlave;
 
     i2cFrame_transmitQueue dataToTransmitQueue;
-    dataToTransmitQueue.pData = new (std::nothrow) char[dataToSend->i2cframeCommandHeader.dataSize];	// nothrow: przy braku pamięci nullptr -> assert niżej
-    assert(dataToTransmitQueue.pData);
-    if (dataToTransmitQueue.pData != NULL){
+    dataToTransmitQueue.pData = new (std::nothrow) char[dataToSend->i2cframeCommandHeader.dataSize];	// nothrow: przy braku pamięci nullptr
+    if (dataToTransmitQueue.pData != NULL){	//C6 (brak RAM restartował ESP32): bez assert - ramka pominięta, stan zostaje w btConnectionState
         memcpy(dataToTransmitQueue.pData,dataToSend, dataToSend->i2cframeCommandHeader.dataSize);
         dataToTransmitQueue.dataSize = dataToSend->i2cframeCommandHeader.dataSize;
         return p_i2cSlave->i2cSendDataToTransisionQueue(&dataToTransmitQueue);
@@ -162,7 +158,7 @@ void bt_audio_sink::sendToMasterI2sPinsState(void){
 /********************************************************************
  * @brief  Jedyne miejsce zmiany stanu pinów I2S (zapis + raport do STM32)
  *
- * Zapisuje nowy stan w i2sState i btConnectionState.highZstateState
+ * Zapisuje nowy stan w btConnectionState.highZstateState
  * i od razu wysyła go do STM32. Sama NIE konfiguruje pinów - robią to
  * i2sHighImpedanceEnabled() / i2sHighImpedanceDisable() / i2s->begin(),
  * które potem wołają tę funkcję.
@@ -173,7 +169,6 @@ void bt_audio_sink::sendToMasterI2sPinsState(void){
  * @return NONE
  *******************************************************************/
 void bt_audio_sink::setI2sPinsState(i2sPinStates newState){
-    bt_audio_sink::i2sState = newState;
     this->btConnectionState.highZstateState = newState;
     this->sendToMasterI2sPinsState();
 }
@@ -441,11 +436,11 @@ void bt_audio_sink::onMetadataCallback(uint8_t id, const uint8_t* text){
  * @param  [pin_ws] [int] pin WS (LRCK)
  * @param  [pin_data] [int] pin DATA
  *
- * @return [esp_err_t] ESP_OK; błąd gpio_config -> assert
+ * @return [esp_err_t] ESP_OK; błąd gpio_config (log)
  *
  * @note   Statyczna. Gdy obiekt istnieje - stan highZenabled także do
  * 			STM32 (setI2sPinsState); przed utworzeniem obiektu tylko
- * 			i2sState i log zwykłym printf (pPrintf jeszcze nie ma).
+ * 			log zwykłym printf (pPrintf jeszcze nie ma).
  *******************************************************************/
 esp_err_t bt_audio_sink::i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pin_data)
 {
@@ -462,15 +457,12 @@ esp_err_t bt_audio_sink::i2sHighImpedanceEnabled(int pin_bck, int pin_ws, int pi
         if (bt_audio_sink::instance != nullptr){	//obiekt istnieje (konstruktor po ustawieniu instance, Off) - stan + wysyłka do STM32
             bt_audio_sink::instance->setI2sPinsState(highZenabled);
         }
-        else{										//wywołanie z app_main przed utworzeniem obiektu - tylko i2sState, bez wysyłki
-            bt_audio_sink::i2sState = highZenabled;
-        }
         //bt_audio_sink::sendToMasterI2sPinsState(highZenabled);
     }
     else
     {
         (pPrintf != nullptr) ? (void)pPrintf->feedPrintf("PROBLEM with I2S pins high impedance mode initialization.") : (void)printf("PROBLEM with I2S pins high impedance mode initialization.\n");	//wołana też na samym początku app_main (ochrona I2S) - przed utworzeniem pPrintf log bezpośrednio
-        assert(!ESP_OK);
+        //A4 (błąd pinów I2S restartował ESP32 w pętli): bez assert - log i błąd dla wywołującego
     }
 
     return retVal;
@@ -605,7 +597,7 @@ BaseType_t bt_audio_sink::QueueSendDeviceOffRequest(void)
  * Piny przechodzą w GPIO_MODE_DISABLE - właściwą konfigurację I2S
  * zrobi i2s->begin() w btAudioDeviceOn(). Stan highZdisabled do STM32.
  *
- * @return [esp_err_t] ESP_OK; błąd gpio_config -> assert
+ * @return [esp_err_t] ESP_OK; błąd gpio_config (log)
  *
  * @note   Tylko z btAudioDeviceOn() - STM32 przełączył już DAC na BT.
  *******************************************************************/
@@ -625,7 +617,7 @@ esp_err_t bt_audio_sink::i2sHighImpedanceDisable(void)
     else
     {
         pPrintf->feedPrintf("PROBLEM with I2S pins high impedance mode deinitialization.");
-        assert(!ESP_OK);
+        //A4: bez assert, jak w i2sHighImpedanceEnabled()
     }
     return retVal;
 }
@@ -669,10 +661,19 @@ void bt_audio_sink::btAudioDeviceOn(void){
     //bt_audio_sink::sendToMasterI2sPinsState(i2sNotConfigured);
     if (this->a2dp_sink == nullptr){	//obiekty tworzone RAZ (przy pierwszym On), potem tylko start()/end(false):
 										//BluetoothA2DPSink ustawia globalne wskaźniki na siebie (actual_bluetooth_a2dp_sink/common), których stos BT używa - nie może być usuwany przy Off
-        this->i2s = new (std::nothrow) I2SStream();	//nothrow + assert: *i2s wyłuskiwane od razu niżej
-        assert(this->i2s);
-        this->a2dp_sink = new (std::nothrow) BluetoothA2DPSinkExt(*i2s);	//jak wyżej - a2dp_sink używany od razu niżej
-        assert(this->a2dp_sink);
+        //C8 (brak RAM przy włączaniu BT restartował ESP32): bez assert - BT zostaje wyłączony, następne On próbuje od nowa
+        if (this->i2s == nullptr){	//nie nullptr: poprzednia próba utworzyła i2s, a zabrakło pamięci na a2dp_sink
+            this->i2s = new (std::nothrow) I2SStream();
+        }
+        if (this->i2s != nullptr){
+            this->a2dp_sink = new (std::nothrow) BluetoothA2DPSinkExt(*i2s);
+        }
+        if (this->a2dp_sink == nullptr){
+            pPrintf->feedPrintf("BT audio: device NOT on - no memory");
+            bt_audio_sink::i2sHighImpedanceEnabled(this->pin_bck, this->pin_ws, this->pin_data);	//piny I2S z powrotem w high-Z
+            this->sendToMasterDeviceOnOffState();	//STM32 dowiaduje się, że BT jest wyłączony
+            return;
+        }
 #if BLUETOOTH_AUTO_RECONNECTION_WITH_MOBILE
         this->a2dp_sink->set_auto_reconnect(true);	//podczas On: łączy z ostatnim telefonem przy start() i ponawia przy zerwaniu łącza; Off (end()) wyłącza auto-reconnect
 #else

@@ -129,8 +129,13 @@ void myList::moveToNextInLoop(void *context) {
 	//this->pListHeader->currentListNode->mI_executeDestroyInit();
 	this->execCurrentDestroyInit(context);
 
-	if (!moveToNext())
-		resetToFirst();
+	//B7 (chwilowy pusty wskaźnik): na końcu listy od razu na pierwszy węzeł. Dawniej current był przez moment nullptr, a inne
+	//taski czytają go przy odświeżaniu led3 (getCurrentDeviceEnumAndName()).
+	if (this->isAtEnd()) {
+		this->resetToFirst();
+	} else {
+		this->moveToNext();
+	}
 	pPrintf->feedPrintf("Enter to %s inMenuNodeIndex %d: %s (enum: %u)",
 			radioDeviceEnumToName::getGroupName(this->pListHeader->currentListNode->mI_Device.enumVal),
 			this->pListHeader->currentListNode->index,

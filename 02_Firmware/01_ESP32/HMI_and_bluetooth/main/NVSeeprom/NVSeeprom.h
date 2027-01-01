@@ -41,8 +41,8 @@ public:
 	esp_err_t get_u32(const char *, uint32_t*);
 	esp_err_t get_i64(const char *, int64_t*);
 	esp_err_t get_u64(const char *, uint64_t*);
-	esp_err_t get_str(const char *, char *);//, size_t *);
-	esp_err_t get_blob(const char *, void *);//, size_t *);
+	esp_err_t get_str(const char *, char *, size_t);
+	esp_err_t get_blob(const char *, void *, size_t);
 	
 	
 	

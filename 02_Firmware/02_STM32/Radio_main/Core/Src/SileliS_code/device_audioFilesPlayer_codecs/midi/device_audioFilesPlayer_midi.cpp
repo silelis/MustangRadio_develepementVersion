@@ -15,6 +15,7 @@
  */
 
 #include <SileliS_code/device_audioFilesPlayer_codecs/midi/device_audioFilesPlayer_midi.h>
+#include <SileliS_code/device_audioFilesPlayer_codecs/common/device_audioFilesPlayer_decoderMemory.h>	//decoderMemoryFreeAll()
 
 #ifdef AUDIO_CODEC_MIDI
 
@@ -42,6 +43,7 @@ audioFilesPlayerDecoderMidi::~audioFilesPlayerDecoderMidi(void) {
 	if (pSynth != nullptr) {
 		(void) EAS_Shutdown((EAS_DATA_HANDLE) pSynth);
 	}
+	decoderMemoryFreeAll();	//A2: to, czego biblioteka nie oddała po nieudanym EAS_Init()
 }
 
 int audioFilesPlayerDecoderMidi::getFileSize(void *pHandle) {

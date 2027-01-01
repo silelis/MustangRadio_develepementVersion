@@ -9,7 +9,7 @@
 ## 1. STAN (2026-12-07)
 
 ### 1.1 Głośność (VOL) – tylko `assert`
-- STM32 `radioMenu::menuFunction_volIncrement()` / `menuFunction_volDecrement()` (`Core/Src/SileliS_code/menu_radioMenu.cpp`) – log `Dorobic zwiekszenie / zmniejszenie glosnosci` + `vTaskDelay(2000)` + **`assert(0)`**.
+- STM32 `radioMenu::menuFunction_volIncrement()` / `menuFunction_volDecrement()` (`Core/Src/SileliS_code/menu_radioMenu.cpp`) – log `Dorobic zwiekszenie / zmniejszenie glosnosci` (od 2027-01-01 bez `assert(0)`: gałka VOL nie zatrzymuje już menu).
 - Skutek: **każdy obrót enkodera VOL zatrzymuje task menu STM32** (reszta STM32 działa, łącze z ESP32 wraca, ale menu nie reaguje – np. brak ReturnInit po powrocie łącza). Zauważone w teście S4b3a 2026-12-07; naprawa: reset STM32.
 - **Decyzja użytkownika 2026-12-07: asserty zostają do napisania sterownika procesora audio** – zostaną zastąpione wywołaniem warstwy audio (pkt 3).
 - Przy testach innych wątków: nie kręcić VOL (albo liczyć się z resetem STM32).

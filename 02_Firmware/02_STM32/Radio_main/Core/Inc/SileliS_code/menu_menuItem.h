@@ -20,11 +20,6 @@
 #include "myPrintfTask/myPrintfTask.h"
 #include <SileliS_code/menu_radioDeviceEnumToName.h>				//radioDeviceNameEnum_t
 
-struct execute_t {
-	keyboardUnion buttonSequence;									//kod klawisza wywołujący funkcję
-	std::function<void()> functionPointer;							//wskaźnik do funkcji jaka ma być wywołana
-};
-
 class menuItem {
 public:
 	//http://www.embeddeddev.pl/menu-na-lcd-wprowadzenie/

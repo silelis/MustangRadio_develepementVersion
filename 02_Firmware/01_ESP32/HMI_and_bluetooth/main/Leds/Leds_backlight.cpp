@@ -262,29 +262,3 @@ UBaseType_t LEDS_BACKLIGHT::QueueMessagesWaiting(void)
 {
 	return this->ParserDataToLedsDataQueue->QueueMessagesWaiting();
 }
-
-
-
-void LEDS_BACKLIGHT::blinkTimeMultiplierReset(void)
-{
-	this->blinkTimeMultiplier = 0;
-}
-void LEDS_BACKLIGHT::blinkTimeMultiplierIncrement(void)
-{
-	this->blinkTimeMultiplier++;
-}
-
-void LEDS_BACKLIGHT::blinkTimeMultiplierSetMaxValue(void)
-{
-	this->blinkTimeMultiplier = LED_DISPLAY_BLINK_TIME_MULTIPLIER;	
-}
-
-void LEDS_BACKLIGHT::blinkTimeDelayLoop() {
-	this->blinkTimeMultiplierReset();
-	do
-	{
-		vTaskDelay(pdMS_TO_TICKS(LED_DISPLAY_BLINK_TIME));
-		this->blinkTimeMultiplierIncrement();
-	} while (this->blinkTimeMultiplier < LED_DISPLAY_BLINK_TIME_MULTIPLIER);
-	
-}

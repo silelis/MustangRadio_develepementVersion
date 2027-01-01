@@ -21,7 +21,6 @@
 
 #define I2C_LINK_DROPPED_LOG_PERIOD_MS	1000		// [ms] bramka łącza: podsumowanie odrzuconych ramek na UART najwyżej raz na ten okres
 #define I2C_LINK_DOWN_CAROUSEL_STEP_MS	500			// [ms] karuzela DOWN (downLedsTask): co tyle zmiana koloru diody error (R -> G -> B -> biały)
-#define I2C_LINK_KEEPALIVE_TIMEOUT_MS	5000		// [ms] brak SYNC / KEEPALIVE od STM32 przez ten czas -> łącze DOWN (STM32 wysyła KEEPALIVE co I2C_LINK_SYNC_PERIOD_MS = 1 s - 5 braków, jak po stronie STM32)
 #define I2C_LINK_TX_ERRORS_TO_DOWN		7			// S4b3a: tyle błędów / timeoutów wysyłki do STM32 z rzędu -> łącze DOWN (STM32 nie czyta ramek ESP32, choć KEEPALIVE dochodzi) -> resync; bez powrotu: STM32 power off po 30 s (Release), ESP32 karuzela + power off na długie POWER
 
 class i2cEngin_slave;	// transport (i2c_engine_slave.h) - tylko wskaźnik, include w .cpp

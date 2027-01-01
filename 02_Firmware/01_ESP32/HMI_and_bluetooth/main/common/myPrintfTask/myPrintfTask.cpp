@@ -69,9 +69,8 @@ BaseType_t myPrintfTask::feedPrintf(const char *format, ...) {
 
 	// Alokujemy odpowiednią ilość pamięci
 	char *buffer = new (std::nothrow) char[itemToPrint.dataSize];
-	assert(buffer);
 
-	if (buffer != NULL) {
+	if (buffer != NULL) {	//C6 (brak RAM zatrzymywał radio): bez assert - log pominięty i policzony w droppedLogs
 		// Właściwe formatowanie do bufora
 		vsnprintf(buffer, itemToPrint.dataSize, format, args);
 		itemToPrint.pData = buffer;
