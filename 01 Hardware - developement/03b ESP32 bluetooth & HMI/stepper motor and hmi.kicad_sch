@@ -3320,7 +3320,7 @@
 		)
 		(uuid "a8348aef-2995-4dcd-88b9-38dc6c81a7b1")
 	)
-	(text "Rezystor r43 o ile jest wlutowanmy BS138 to wymaga podmiany\n na 1kOgm bo timing czasem się nie zgadza i diody led pokazują\n xłe kolotry (ale też jest fix w firmware). "
+	(text "W ostatecznej wersji\nWS2812_Data <---ZWARTE Z--->Backlight and leds\nbo zamiast BSS138 dałem bufor na PCB LEDS\n"
 		(exclude_from_sim no)
 		(at 75.438 167.132 0)
 		(effects
@@ -4957,7 +4957,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(fields_autoplaced yes)
 		(uuid "2f2928cb-3d19-47db-9d9f-d89a1e1e728a")
 		(property "Reference" "Q3"
@@ -7149,7 +7149,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "b683c5c1-2445-4e96-b41c-0d42280dfcee")
 		(property "Reference" "R42"
 			(at 80.01 134.62 0)
@@ -7245,7 +7245,7 @@
 		(fields_autoplaced yes)
 		(uuid "bc0c0c59-2144-4630-a467-4a36edd2df16")
 		(property "Reference" "J6"
-			(at 124.46 142.875 0)
+			(at 124.46 142.2399 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7254,7 +7254,7 @@
 			)
 		)
 		(property "Value" "Backlight and leds"
-			(at 124.46 145.415 0)
+			(at 124.46 144.7799 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8020,7 +8020,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "fc570e21-9180-420a-8c82-fa157f01b039")
 		(property "Reference" "R43"
 			(at 99.06 134.62 0)
