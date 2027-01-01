@@ -157,11 +157,43 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 ## AUDYT 2027-01-01: co zostało
 Błędy znalezione przez agentów poprawione i sprawdzone 2027-01-01 (w kodzie komentarz z numerem: A1, A2, A4–A7, B1–B4, B6–B9, C1, C2, C4–C9, C11, X1, Y1, Y4, D1, D3–D6). Poprzednia pełna lista: `git show 149dc73f:KONTEKST_ZNANE_BUGI.md`. Zasada użytkownika: poprawki **tylko w naszych plikach**, nie w plikach ST, Espressif ani bibliotek.
 
-**Poprawione, ale niesprawdzone na radiu:**
-- **A1** (`usbMedia::lockIo()`, `device_usb.cpp`: nośnik z sektorem innym niż `_MAX_SS` odrzucany): sprawdzić, gdy będzie działać USB.
-- **B1** (klawisze przy BT On / Off i parowaniu): test ręczny – kręcić gałką EQ i naciskać klawisze w czasie SD → BT → SD i w czasie parowania; ESP32 nie może się zrestartować.
-- **A4, C8** (błędy w `bt_audio.cpp`): sprawdzone tylko zwykłe BT On / Off, bez wymuszania błędu. **A5** (`NVS::get_str()` / `get_blob()` z rozmiarem bufora): funkcji jeszcze nikt nie używa. **C7** (pełna kolejka menu po 30 s DOWN): dotyczy tylko Release. **C6** (brak RAM) – wymuszone 2 miejsca w STM32 (log, ramka SYSTEM), pozostałe, także w ESP32, tylko z kodu. **B9b** (`device_fatfs.cpp`) – bez osobnego testu. **C13** (drobne uwagi o wadze niskiej) – nie sprawdzono, czy wszystkie zrobione.
-- **C5 / Y1, X1, brak RAM w MIDI (A2):** wymuszone na PC (ASan), na radiu tylko zwykłe granie OGG, MPC i MIDI bez wycieku.
+**Testy przez wstrzykiwanie z debuggera na radiu (2027-01-01), zaliczone:**
+- **A1** (udawany nośnik: sektor 512 przyjęty, 1024 / 2048 / 4096 odrzucone), **A4** (błąd pinów I2S), **C8** (brak RAM przy BT On; następne On działa), **C6** (brak RAM: ESP32 – odbiór, SYSTEM, diody, log, ramka BT, klawisz; STM32 – log, SYSTEM, diody, ramka BT), **B9b** (zmiana nośnika w trakcie czekania na blokadę).
+- **B1**: 117 przerwań klawiszy przy wyłączonym cache flash w czasie BT On, bez restartu.
+- **C5 / Y1** (OGG: 2 uszkodzone nagłówki tabel, brak RAM na tabele), **X1** (MPC SV8: za duża tabela i uszkodzone dane), **A2** (MIDI: brak RAM przy przydziale 1, 2, 3, 5, 9–13 z 13; pozostałe tylko na PC): plik pominięty, następny gra, 0 B wycieku.
+- **C7** (Release: pełna kolejka menu, ESP32 w resecie): po 30 s DOWN polecenie wyłączenia ponawiane co ok. 1,7 s, po zwolnieniu menu zwykłe wyłączenie.
+
+**Nadal niesprawdzone:** B1 – ręcznie parowanie telefonu przy kręceniu gałkami; A1 – prawdziwy pendrive (po lutowaniu USB); A5 (`NVS::get_str()` / `get_blob()`) – funkcji nikt nie woła, linker je usuwa; C6 – ramka silnika w STM32 (wysyłana tylko przy kalibracji). C13 – sprawdzone w kodzie: zostaje celowy `assert` przy nieudanym Init BT / SD (decyzja przed Release).
+
+**Obserwacje:**
+- Po teście wyłączania (przekaźnik puszczony, zasilanie tylko z kabli USB) STM32 restartował się co ok. 0,6 s; RSR = 0x01E80000 (BOR / POR). Prawdopodobnie za słabe zasilanie z USB – niepotwierdzone po włączeniu POWER.
+- Raz po włączeniu radia odtwarzanie stało na ok. 66 s utworu (MP3, ramka 2533), bez logów; przyczyna nieznana (może pauza), po resecie gra.
+
+### Drugi audyt (2027-01-01): 3 agentów, każde zgłoszenie sprawdzone przez osobnego agenta
+Wszystko tylko z kodu, nic nie odtworzone na radiu, **nic jeszcze niepoprawione**. Nowych błędów w poprawkach z `44320584` nie znaleziono. STM32: pliki w `Radio_main/Core/Src/SileliS_code/`, ESP32: w `main/`.
+
+| Nr | Gdzie | Błąd i skutek | Werdykt | Waga |
+|---|---|---|---|---|
+| N1 | ESP32 `keyboard.cpp:400` | `ESP_ERROR_CHECK(gptimer_stop())` w przerwaniu timera (co 50 µs). Przerwanie spóźnione o ponad 50 µs → drugi alarm → błąd → restart ESP32 | potwierdzony (niepewne tylko, czy sprzęt zatrzymuje oczekujący alarm) | wysoka, rzadki |
+| N2 | STM32 `device_fatfs.cpp:641`, skan `:400`, `:445` | `FR_INT_ERR` (uszkodzony łańcuch klastrów jednego pliku lub katalogu) traktowany jak błąd karty → granie z całej karty staje do jej wyjęcia | potwierdzony | średnia |
+| N3 | STM32 `menu_radioMenu.cpp:423` | Łącze wraca, gdy użytkownik jest w korektorze → audio w tle bez ReturnInit → BT wyłączony do wyjścia z korektora (12–14 s, dłużej przy kręceniu). Tylko gdy ESP32 sam był DOWN albo się zrestartował. SD: tylko odtwarzacz czekający na łącze | potwierdzony | niska / średnia |
+| N4 | ESP32 `keyboard.cpp:76, 116, 153` | Klawisz naciśnięty w czasie obsługi gałki (do 65 ms po ruchu) przepada; dwa piny naraz psują stan obsługi | częściowo (przyczyna inna niż w zgłoszeniu) | średnia / niska |
+| N5 | STM32 `ogg/…_ogg.cpp`, `startCodec()` | Liczba kanałów z pliku (do 255), biblioteka nie sprawdza `calloc` (init i pierwszy pakiet) → brak RAM dla radia, zapis pod adres 0 | potwierdzony | niska / średnia |
+| N6 | STM32 `ogg/…_oggContainer.cpp:63`, `openFile()` | Nagłówki ze złą sumą za ostatnią dobrą stroną → pętla bez końca, radio nie reaguje (też Opus, Speex) | potwierdzony | niska (bardzo rzadki), skutek ciężki |
+| N7 | ESP32 `i2c_link_stm32.cpp:471` | Kolejność odczytów: fałszywe DOWN tuż po powrocie łącza (ok. 6 s przerwy) | potwierdzony | niska |
+| N8 | ESP32 `bt_audio.cpp:696–707` | Wynik startu I2S i BT ignorowany: STM32 dostaje ON, a BT milczy; następne On nic nie daje, pomaga Off | potwierdzony | niska |
+| N9 | `comunicationProtocol.h:104–105` | Klucze NVS silnika bez `\0`; dziś działa przypadkiem | częściowo | żadna do wdrożenia silnika |
+| N10 | ESP32 `keyboard.cpp:31` | Jeden krok FF / FR więcej po puszczeniu klawisza (okno kilku µs) | częściowo | pomijalna – nie poprawiać |
+
+**Uzgodnione przez weryfikację kierunki poprawek (tylko nasze pliki):**
+- **N1 + N4:** flaga `static volatile bool scanActive`. Handlery GPIO po `gpio_intr_disableAll()`: gdy ustawiona – `return`, inaczej ustawić; gdy `gptimer_start()` się nie uda – skasować przed `enableAll()`. Callback timera: gdy nieustawiona – `return pdFALSE`. Koniec obsługi: skasować, potem `enableAll()`. Bez `ESP_ERROR_CHECK` w przerwaniu.
+- **N2:** w `checkFileResult()` nie zgłaszać `FR_INT_ERR` (plik pominięty); w `walkAudioFiles()` uszkodzony katalog jak koniec katalogu. Nie ponawiać `f_readdir` na tym samym katalogu. Wymuszenie: w czasie grania `set var audioFileMemory[1].err = 2`.
+- **N3:** gdy `curretDevice == peripheryDevices`: najpierw `audioDevices->execCurrentReturnInit(this)`, potem `buildExecutableButtonsArrayEmpty()`, na końcu ReturnInit peryferium. Wymuszenie: BT, korektor, reset ESP32.
+- **N5:** odrzucić więcej niż 8 kanałów przed `vorbis_synthesis_init()`; po nim sprawdzić `dsp.pcm[i]` i próbny `decoderMemoryAlloc()` na kanały × blok × 4 B.
+- **N6:** `if (link.end <= start) { break; }` przed `start = link.end;`.
+- **N7:** najpierw `isUp()`, potem `lastKeepaliveTick`, na końcu `xTaskGetTickCount()`.
+- **N8:** po `start()` sprawdzić `i2s->isActive()` i `esp_bluedroid_get_status()`; przy błędzie log i `btAudioDeviceOff()` (flaga `btAudioDeviceOn_Off` musi być wcześniej `true`).
+- **N9:** dopisać `0x00` w obu tablicach.
 
 ### Błędy w bibliotekach (nie poprawiać plików biblioteki)
 - **A3 (ESP32):** wyciek przy pełnej kolejce i brak kontroli `malloc` przy tytule utworu. `components/ESP32-A2DP/src/BluetoothA2DPSink.cpp` (ok. 352–385, 477–479, 958), `BluetoothA2DPCommon.cpp` (ok. 519–529). Objaw: rzadko ubywa pamięci, przy braku RAM restart ESP32. Możliwe obejście: nadpisać metodę w naszej klasie `BluetoothA2DPSinkExt` (`bt_audio.h`).
@@ -177,5 +209,5 @@ Błędy znalezione przez agentów poprawione i sprawdzone 2027-01-01 (w kodzie k
 ### Przed wersją Release – decyzje użytkownika (pliki CubeMX / konfiguracja)
 - **C3, C12:** błąd krytyczny (`Error_Handler`, HardFault, `configASSERT`, błąd HAL przy starcie I2S / I2C / SDMMC) zatrzymuje radio na zawsze; brak watchdoga. Propozycja: w Release zapis przyczyny i reset, po kilku błędach wyłączenie.
 - **Y2, C10:** zapis pod adres 0 trafia w ITCM i nie daje błędu. Propozycja: region MPU „bez dostępu” 0x0 / 64 KB (CubeMX), razem z C3.
-- **C14:** Release na dysku jest sprzed włączenia cache – zbudować i sprawdzić od nowa. **C15:** ESP32 nie ma konfiguracji Release (`sdkconfig`).
+- **C14:** Release zbudowany od nowa 2027-01-01: startuje i gra MP3 z SD; pozostałych formatów w Release nie sprawdzano. **C15:** ESP32 nie ma konfiguracji Release (`sdkconfig`).
 - **C16, porządki:** `bt_audio — kopia.*`, `i2c_engine/*.bak`, `debug.log`, `sdkconfig.old` w repozytorium; literówka `main.c:37`. Usunąć dopiero po zgodzie.
