@@ -7,7 +7,7 @@ https://github.com/bakhshipoor/STM32H7-W25Q128-External-Loader/blob/main/LICENSE
 
 ## Odtwarzacz plików audio (STM32)
 
-Stan na 2026-12-31, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcze niedostępne.
+Stan na 2027-01-01, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcze niedostępne.
 
 ### Funkcje
 
@@ -49,7 +49,30 @@ Stan na 2026-12-31, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 | `.sid` | muzyka z Commodore 64 (PSID, RSID; do 3 układów SID) | cRSID 1.0 (Hermit), przyspieszony | WTF (dowolne użycie) |
 | `.nsf` `.spc` `.gbs` `.vgm` `.vgz` | muzyka z gier: NES, SNES, Game Boy, Sega | Game Music Emu 0.6.4, puff 2.3 (VGZ) | LGPL 2.1; emu2413: MIT; puff: zlib |
 
-Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Moduły muzyczne rozpakowują się do pamięci RAM: grają te, które zajmują do ok. 700 KB (zwykle pliki do 150–300 KB), większe są pomijane. SID: gra domyślny utwór z pliku przez 3 minuty (plik nie ma zapisanego końca), najcięższe pliki RSID się rwą; pliki w BASIC-u i `MUS` nie są obsługiwane. Muzyka z gier: domyślny utwór z pliku, bez zapisanego czasu 3 minuty; plik musi zmieścić się w pamięci RAM (największe VGM są pomijane).
+Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Ograniczenia muzyki retro są niżej.
+
+### Muzyka retro: moduły, Commodore 64 i gry
+
+Te pliki nie zawierają nagranego dźwięku, tylko nuty i próbki albo program dla dawnego układu dźwiękowego. Radio odtwarza go na bieżąco, udając ten układ.
+
+| Pliki | Skąd pochodzą | Dźwięk | Pamięć RAM na utwór | Obciążenie (bez cache) | Cisza po przewinięciu |
+|---|---|---|---:|---:|---|
+| `.mod` `.xm` `.s3m` `.it` | Amiga, PC | 44,1 kHz stereo | 105–665 KB | 4–12 % | zwykle 0,1–0,2 s |
+| `.sid` | Commodore 64, do 3 układów SID | 44,1 kHz mono | 332–590 KB | 32–88 %, wyjątkowo ponad 100 % | do ok. 1,6 s |
+| `.nsf` | NES / Famicom | 44,1 kHz stereo | 80–550 KB | 3–10 % | 0,3–0,7 s |
+| `.spc` | SNES | 32 kHz stereo | 80–550 KB | 52–63 % | do ok. 2 s |
+| `.gbs` | Game Boy | 44,1 kHz stereo | 80–550 KB | 3–11 % | 0,3–0,7 s |
+| `.vgm` `.vgz` | Sega (PSG, YM2413, YM2612) | 44,1 kHz stereo | 80–550 KB | 1–63 %, zależnie od układu | w przód brak, w tył do ok. 1,7 s |
+
+Zakres 80–550 KB dotyczy wszystkich formatów z gier razem.
+
+- Działają wszystkie klawisze odtwarzacza: pauza, następny i poprzedni plik, początek utworu, przewijanie, granie losowe, a także wznowienie po powrocie z innego źródła.
+- **Czas utworu:** z pliku, jeśli jest zapisany (moduły, SPC, VGM; pętla VGM gra dwa razy). Bez niego utwór gra 3 minuty, a SID i gry kończą się wcześniej po 8 s ciszy. Zapętlony utwór z gry jest na końcu wyciszany przez 5 s.
+- **Pliki z wieloma utworami** (SID, NSF, GBS): gra tylko domyślny utwór.
+- **Pliki `.vgz`** (spakowane VGM) są rozpakowywane do pamięci RAM.
+- **Za duże pliki są pomijane.** Cały utwór musi zmieścić się w RAM. Moduły grają zwykle do 150–300 KB, większe zależnie od zawartości; największe VGM się nie mieszczą.
+- **Nie grają:** SID w BASIC-u i pliki `MUS`; część plików NSF z dyskietek (FDS). Najcięższe pliki RSID się rwą.
+- **Niesprawdzone, bo brakuje plików:** SID z 3 układami oraz NSF z dodatkowymi układami innymi niż FDS (VRC6, VRC7, Namco, MMC5, FME7).
 
 ### Obciążenie procesora
 
@@ -85,7 +108,7 @@ Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Mid
 
 ## Odtwarzacz Bluetooth (ESP32)
 
-Stan na 2026-12-31: gotowy. Radio odbiera muzykę z telefonu i steruje nim klawiszami.
+Stan na 2027-01-01: gotowy. Radio odbiera muzykę z telefonu i steruje nim klawiszami.
 
 ### Sprzęt i oprogramowanie
 
