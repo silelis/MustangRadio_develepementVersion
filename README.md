@@ -29,25 +29,32 @@ Stan na 2027-01-01, wersja rozwojowa. Źródło: karta SD. USB (pendrive) jeszcz
 
 ### Obsługiwane pliki i użyte dekodery
 
+**Audio**
+
 | Rozszerzenia | Format | Dekoder | Licencja dekodera |
 |---|---|---|---|
-| `.mp3` `.mp2` `.mp1` | MPEG Audio Layer III / II / I | minimp3 | CC0 |
-| `.wav` `.aif` `.aiff` `.aifc` `.w64` | WAV, AIFF, Wave64 | dr_wav | domena publiczna / MIT-0 |
+| `.aac` | AAC-LC, HE-AAC (ADTS) | PacketVideo aacdec | Apache 2.0 |
+| `.ape` | Monkey's Audio 3.95 i nowsze | własny dekoder na podstawie Monkey's Audio SDK | BSD |
 | `.flac` | FLAC | dr_flac | domena publiczna / MIT-0 |
+| `.m4a` `.m4b` `.mp4` | AAC i ALAC w MP4 (z filmu sam dźwięk) | PacketVideo aacdec, Apple ALAC | Apache 2.0 |
+| `.mid` `.midi` `.rmi` | MIDI, wbudowane brzmienia | Sonivox EAS | Apache 2.0 |
+| `.mp3` `.mp2` `.mp1` | MPEG Audio Layer III / II / I | minimp3 | CC0 |
+| `.mpc` | Musepack SV7 / SV8 | libmpcdec | BSD |
 | `.ogg` `.oga` | OGG Vorbis | Tremor + libogg | BSD |
 | `.opus` | Opus | libopus + libogg | BSD |
 | `.spx` | Speex | libspeex + libogg | BSD |
-| `.aac` | AAC-LC, HE-AAC (ADTS) | PacketVideo aacdec | Apache 2.0 |
-| `.m4a` `.m4b` `.mp4` | AAC i ALAC w MP4 (z filmu sam dźwięk) | PacketVideo aacdec, Apple ALAC | Apache 2.0 |
-| `.mid` `.midi` `.rmi` | MIDI, wbudowane brzmienia | Sonivox EAS | Apache 2.0 |
-| `.wv` | WavPack | libwavpack | BSD |
-| `.mpc` | Musepack SV7 / SV8 | libmpcdec | BSD |
 | `.tta` | True Audio (TTA1) | libtta 1.2 | BSD |
-| `.ape` | Monkey's Audio 3.95 i nowsze | własny dekoder na podstawie Monkey's Audio SDK | BSD |
+| `.wav` `.aif` `.aiff` `.aifc` `.w64` | WAV, AIFF, Wave64 | dr_wav | domena publiczna / MIT-0 |
 | `.wma` | WMA Standard (v1, v2) | FFmpeg | LGPL 2.1 |
+| `.wv` | WavPack | libwavpack | BSD |
+
+**Retro**
+
+| Rozszerzenia | Format | Dekoder | Licencja dekodera |
+|---|---|---|---|
 | `.mod` `.xm` `.s3m` `.it` | moduły muzyczne (Amiga, PC) | libxmp-lite 4.6.2 | MIT |
-| `.sid` | muzyka z Commodore 64 (PSID, RSID; do 3 układów SID) | cRSID 1.0 (Hermit), przyspieszony | WTF (dowolne użycie) |
 | `.nsf` `.spc` `.gbs` `.vgm` `.vgz` | muzyka z gier: NES, SNES, Game Boy, Sega | Game Music Emu 0.6.4, puff 2.3 (VGZ) | LGPL 2.1; emu2413: MIT; puff: zlib |
+| `.sid` | muzyka z Commodore 64 (PSID, RSID; do 3 układów SID) | cRSID 1.0 (Hermit), przyspieszony | WTF (dowolne użycie) |
 
 Ograniczenia: AAC tylko mono i stereo; APE Extra High i Insane oraz TTA 96 kHz się rwą (High gra). WMA Pro, Lossless, Voice i pliki z DRM nie są obsługiwane. Ograniczenia muzyki retro są niżej.
 
@@ -78,35 +85,42 @@ Zakres 80–550 KB dotyczy wszystkich formatów z gier razem.
 
 STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31, muzyka retro 2027-01-01. W próbach z tabeli nie było przerw w dźwięku, oprócz najcięższego SID bez cache. Obecny firmware działa bez pamięci cache; kolumny z cache to próba, włączenie jest planowane.
 
+**Audio**
+
 | Format         | Bez cache | I-Cache | I + D-Cache |
 |:---------------|----------:|--------:|------------:|
-| SID najcięższy |     124 % |    77 % |        31 % |
+| AAC            |      15 % |    11 % |         5 % |
+| ALAC           |      41 % |    17 % |        12 % |
+| APE            |      52 % |    37 % |        20 % |
+| FLAC           |      12 % |    11 % |         6 % |
+| HE-AAC         |      31 % |    21 % |         9 % |
+| M4A (AAC)      |      17 % |    12 % |         6 % |
+| MIDI           |      39 % |    20 % |        10 % |
+| MP3            |      20 % |    15 % |         6 % |
+| Musepack SV7   |      16 % |    13 % |         6 % |
+| OGG Vorbis     |      20 % |    15 % |         6 % |
+| Opus           |      41 % |    27 % |        12 % |
+| Speex          |      17 % |    13 % |         6 % |
+| TTA            |      41 % |    32 % |        15 % |
+| WavPack        |      23 % |    15 % |         9 % |
+| WMA v2         |      24 % |    16 % |        10 % |
+
+**Retro**
+
+| Format         | Bez cache | I-Cache | I + D-Cache |
+|:---------------|----------:|--------:|------------:|
+| GBS            |      11 % |     7 % |         3 % |
+| IT             |       7 % |     4 % |         1 % |
+| MOD            |       7 % |     4 % |         2 % |
+| NSF            |       9 % |     5 % |         2 % |
+| S3M            |       8 % |     5 % |         2 % |
+| SID 1 układ    |      37 % |    22 % |        10 % |
 | SID 2 układy   |      68 % |    39 % |        17 % |
+| SID najcięższy |     124 % |    77 % |        31 % |
 | SPC            |      63 % |    35 % |        14 % |
 | VGM (YM2413)   |      56 % |    34 % |        15 % |
 | VGM (YM2612)   |      56 % |    42 % |        16 % |
-| APE            |      52 % |    37 % |        20 % |
-| ALAC           |      41 % |    17 % |        12 % |
-| Opus           |      41 % |    27 % |        12 % |
-| TTA            |      41 % |    32 % |        15 % |
-| MIDI           |      39 % |    20 % |        10 % |
-| SID 1 układ    |      37 % |    22 % |        10 % |
-| HE-AAC         |      31 % |    21 % |         9 % |
-| WMA v2         |      24 % |    16 % |        10 % |
-| WavPack        |      23 % |    15 % |         9 % |
-| MP3            |      20 % |    15 % |         6 % |
-| OGG Vorbis     |      20 % |    15 % |         6 % |
-| XM (moduł)     |      18 % |    10 % |         4 % |
-| M4A (AAC)      |      17 % |    12 % |         6 % |
-| Speex          |      17 % |    13 % |         6 % |
-| Musepack SV7   |      16 % |    13 % |         6 % |
-| AAC            |      15 % |    11 % |         5 % |
-| FLAC           |      12 % |    11 % |         6 % |
-| GBS            |      11 % |     7 % |         3 % |
-| NSF            |       9 % |     5 % |         2 % |
-| S3M (moduł)    |       8 % |     5 % |         2 % |
-| MOD (moduł)    |       7 % |     4 % |         2 % |
-| IT (moduł)     |       7 % |     4 % |         1 % |
+| XM             |      18 % |    10 % |         4 % |
 
 SID najcięższy to `Arkanoid` (RSID): bez cache się rwie, z samym I-Cache gra bez przerw.
 
