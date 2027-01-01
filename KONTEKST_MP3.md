@@ -76,7 +76,7 @@ Ostatnio zrobione: błąd karty SD-2 (wyjęcie w chwili zlecenia odczytu) popraw
 
 **B. Przegląd kodeków:** „ZADANIA KOŃCOWE” niżej.
 
-**C. Na samym końcu cache (użytkownik 2026-12-31).** Włącza go użytkownik razem z Claude, KROK PO KROKU, żeby się tego nauczyć. Claude sam go nie wprowadza (ani w kodzie, ani w CubeMX); wolno tylko mierzyć na próbę przez debugger (`cache_i.py`, `cache_d.py`, do resetu). Najpierw I-Cache, potem D-Cache, nigdy oba naraz; plan: 9.8. Potem zmierzyć ponownie MOD, SID i gry (K18, K19, K22).
+**C. TERAZ cache (użytkownik 2027-01-01: najpierw kod I / D cache, potem reszta spraw MP3; wcześniej miało być na końcu).** Włącza go użytkownik razem z Claude, KROK PO KROKU, żeby się tego nauczyć. Claude sam go nie wprowadza (ani w kodzie, ani w CubeMX); wolno tylko mierzyć na próbę przez debugger (`cache_i.py`, `cache_d.py`, do resetu). Najpierw I-Cache, potem D-Cache, nigdy oba naraz; plan: 9.8. Próba na plikach retro zrobiona 2027-01-01 (`obciaz_retro.py`, wyniki w `README.md`): SPC 63 → 35 → 14 %, SID 2 układy 68 → 39 → 17 %, `Arkanoid` 124 → 77 → 31 %. Po włączeniu w programie sprawdzić jeszcze ciszę po skoku (K19, K22). `cache_d.py` uruchamiać raz po resecie.
 
 **Później:** jeden wspólny plik menu SD / USB i granie z USB (gdy będzie przewód); zapis punktu wznowienia do NVS przy power off (9.2 A).
 
@@ -274,7 +274,7 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 - Pliki txt (odczyt / zapis) – na koniec, bez bufora audio.
 
 ### 9.3 Konfiguracja do zmiany / otwarte decyzje
-- **I-Cache / D-Cache:** wyłączone; włączamy oba, po kolei, na koniec prac (użytkownik 2026-12-31) → 9.8.
+- **I-Cache / D-Cache:** wyłączone; włączamy oba, po kolei, teraz (użytkownik 2027-01-01) → 9.8.
 - **Do pomiaru:** stos taska USB `USBH_PROCESS_STACK_SIZE` 2048 B (`uxTaskGetStackHighWaterMark`), sterta FreeRTOS 128 KB (`xPortGetMinimumEverFreeHeapSize`). `USB_OTG_HS.dma_enable` = ENABLE przy `Host_FS` (wbudowany PHY FS) – do sprawdzenia; gdy pendrive nie działa → wyłączyć jako pierwsze.
 - **Do dodania w kodzie (USER CODE w `sd_diskio.c`, przetrwa regenerację CubeMX):**
   - `ENABLE_SCRATCH_BUFFER` (sekcja `enableScratchBuffer`) – IDMA SDMMC wymaga wyrównanych adresów, bufory FatFs nie muszą być wyrównane. USB ma to już w `usbh_diskio.c` (`scratch`).
@@ -361,8 +361,8 @@ Pełny opis i zasady: komentarz `parserFunction::led3RefreshToRadioMenu()` (`com
 
 **Po co, skoro nie ma QSPI:** kod idzie z wewnętrznego flasha z `FLASH_LATENCY_6` (6 dodatkowych taktów na odczyt przy 280 MHz), a pętle dekodera powtarzają się, więc w dużej części pójdą z cache. MP3 tego nie potrzebuje (najwyżej 27 %), zapas jest dla cięższych kodeków (APE, TTA, Opus, ALAC) i dla QSPI.
 
-**PLAN WŁĄCZENIA (użytkownik 2026-12-31: na koniec prac; najpierw I, potem D; nigdy oba naraz, bo nie byłoby wiadomo, który psuje):**
-1. Skończone sprawy A i B z początku 9.0. Punkt odniesienia bez cache: dekodowanie MP3 najwyżej 27 % (48 kHz stereo), najdłuższa ramka 8,5 ms.
+**PLAN WŁĄCZENIA (użytkownik 2027-01-01: teraz; najpierw I, potem D; nigdy oba naraz, bo nie byłoby wiadomo, który psuje):**
+1. Punkt odniesienia bez cache: dekodowanie MP3 najwyżej 27 % (48 kHz stereo), najdłuższa ramka 8,5 ms.
 2. **I-Cache:** użytkownik w CubeMX (Cortex_M7 → CPU ICache) włącza i generuje kod. Claude: przejrzeć `git diff` po generowaniu (9.0 „Po każdym generowaniu z CubeMX”, `FLASH.ld`, `MPU_Config()`, sekcje USER CODE), kompilacja, wgranie.
    - Test: start, klawisze, przejście przez wszystkie źródła, SD ↔ BT, wyjęcie karty, 15 min grania; D16. Commit i push.
 3. **Przed D-Cache, na kodzie po I-Cache:** jeszcze raz sprawdzić każdy bufor przekazywany do DMA (tabela wyżej, `grep DMA_NOCACHE`) i plik `.map`: wszystkie w `0x240F0000–0x240FFFFF`. Szczególnie `f_read()` do bufora podanego przez wywołującego: przy pełnych sektorach IDMA pisze wprost do niego. `MPU_Config()` ma się wykonać przed włączeniem D-Cache.

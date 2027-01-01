@@ -76,33 +76,39 @@ Zakres 80–550 KB dotyczy wszystkich formatów z gier razem.
 
 ### Obciążenie procesora
 
-STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31. We wszystkich próbach bez przerw w dźwięku. Obecny firmware działa bez pamięci cache; kolumny z cache to próba, włączenie jest planowane.
+STM32H7A3, 280 MHz; najwyższe obciążenie w 8 s grania jednego zwykłego pliku (Speex 32 kHz, Opus i WMA 48 kHz, pozostałe 44,1 kHz), pomiar 2026-12-31, muzyka retro 2027-01-01. W próbach z tabeli nie było przerw w dźwięku, oprócz najcięższego SID bez cache. Obecny firmware działa bez pamięci cache; kolumny z cache to próba, włączenie jest planowane.
 
-| Format       | Bez cache | I-Cache | I + D-Cache |
-|:-------------|----------:|--------:|------------:|
-| SID 2 układy |      68 % |       – |           – |
-| VGM (YM2413) |      63 % |       – |           – |
-| SPC          |      63 % |       – |           – |
-| VGM (YM2612) |      59 % |       – |           – |
-| APE          |      52 % |    37 % |        20 % |
-| ALAC         |      41 % |    17 % |        12 % |
-| Opus         |      41 % |    27 % |        12 % |
-| TTA          |      41 % |    32 % |        15 % |
-| MIDI         |      39 % |    20 % |        10 % |
-| SID 1 układ  |      37 % |       – |           – |
-| HE-AAC       |      31 % |    21 % |         9 % |
-| WMA v2       |      24 % |    16 % |        10 % |
-| WavPack      |      23 % |    15 % |         9 % |
-| MP3          |      20 % |    15 % |         6 % |
-| OGG Vorbis   |      20 % |    15 % |         6 % |
-| M4A (AAC)    |      17 % |    12 % |         6 % |
-| Speex        |      17 % |    13 % |         6 % |
-| Musepack SV7 |      16 % |    13 % |         6 % |
-| AAC          |      15 % |    11 % |         5 % |
-| FLAC         |      12 % |    11 % |         6 % |
-| XM (moduł)   |      12 % |       – |           – |
-| GBS          |      11 % |       – |           – |
-| NSF          |      10 % |       – |           – |
+| Format         | Bez cache | I-Cache | I + D-Cache |
+|:---------------|----------:|--------:|------------:|
+| SID najcięższy |     124 % |    77 % |        31 % |
+| SID 2 układy   |      68 % |    39 % |        17 % |
+| SPC            |      63 % |    35 % |        14 % |
+| VGM (YM2413)   |      56 % |    34 % |        15 % |
+| VGM (YM2612)   |      56 % |    42 % |        16 % |
+| APE            |      52 % |    37 % |        20 % |
+| ALAC           |      41 % |    17 % |        12 % |
+| Opus           |      41 % |    27 % |        12 % |
+| TTA            |      41 % |    32 % |        15 % |
+| MIDI           |      39 % |    20 % |        10 % |
+| SID 1 układ    |      37 % |    22 % |        10 % |
+| HE-AAC         |      31 % |    21 % |         9 % |
+| WMA v2         |      24 % |    16 % |        10 % |
+| WavPack        |      23 % |    15 % |         9 % |
+| MP3            |      20 % |    15 % |         6 % |
+| OGG Vorbis     |      20 % |    15 % |         6 % |
+| XM (moduł)     |      18 % |    10 % |         4 % |
+| M4A (AAC)      |      17 % |    12 % |         6 % |
+| Speex          |      17 % |    13 % |         6 % |
+| Musepack SV7   |      16 % |    13 % |         6 % |
+| AAC            |      15 % |    11 % |         5 % |
+| FLAC           |      12 % |    11 % |         6 % |
+| GBS            |      11 % |     7 % |         3 % |
+| NSF            |       9 % |     5 % |         2 % |
+| S3M (moduł)    |       8 % |     5 % |         2 % |
+| MOD (moduł)    |       7 % |     4 % |         2 % |
+| IT (moduł)     |       7 % |     4 % |         1 % |
+
+SID najcięższy to `Arkanoid` (RSID): bez cache się rwie, z samym I-Cache gra bez przerw.
 
 Teksty licencji są w katalogach bibliotek: `02_Firmware/02_STM32/Radio_main/Middlewares/Third_Party/`.
 

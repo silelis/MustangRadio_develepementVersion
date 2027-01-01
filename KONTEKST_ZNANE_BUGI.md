@@ -51,6 +51,17 @@
 
 ---
 
+## MP3-4: po dłuższym zatrzymaniu procesora dźwięk rwie się do zmiany pliku (2027-01-01)
+
+- **Objaw:** ok. 10,8 braków na sekundę (co druga połowa bufora I2S to cisza), mimo małego obciążenia. Samo nie mija (obserwowane ok. 7 s i przez 7 kolejnych plików). Później znikło bez resetu; nie ustalono, co je usunęło.
+- **Kiedy:** po zatrzymaniu STM32 przez gdb na czas, w którym kołowe DMA gra dalej. Bez cache 2 próby z 3, z I + D-Cache 1 z 1. Cache nie jest przyczyną. W zwykłej pracy nie widziane (60 min, 0 braków).
+- **Miejsce (STM32, prawdopodobne):** `STM/Src/SileliS_code/CircularBuffer_threadSafe.cpp`, `switchHalfFromISR()`, `commitWrite()` (`skipped`): po zaległych przerwaniach „połowa” i „koniec” zapis i DMA się rozjeżdżają. Dokładny przebieg nieustalony.
+- **Dlaczego nie poprawione:** znalezione przy pomiarze cache; to kod wspólny, zmiana wymaga zgody użytkownika.
+- **Jak naprawić (pomysł, niesprawdzony):** po kilku brakach z rzędu przy gotowym dekoderze zatrzymać DMA, `reset()`, zapełnić obie połowy i wystartować od nowa.
+- **Jak wymusić:** `braki_halt.py` (narzędzia testowe), kilka razy. Pomiary braków po użyciu gdb powtórzyć, zanim się im uwierzy.
+
+---
+
 ## KODEKI-1: czego odtwarzacz nie gra i czego nie sprawdzono (2026-12-30)
 Do przejrzenia z użytkownikiem (`KONTEKST_MP3.md` 9.0). Obciążenie zwykłych plików: tabela w `README.md`.
 
@@ -73,7 +84,7 @@ Poważność: **W** = wysoka (radio się zawiesza albo zwykłe pliki nie grają)
 | K14 | Długi M4A / MP4 w kawałkach (1 h, 3600 kawałków): rusza po ok. 4 s, w tym czasie klawisze i wyjście z SD czekają | N | średnia: czytać nagłówki kawałków w trakcie grania, nie wszystkie przy otwarciu |
 | K16 | MOD / XM / S3M / IT: moduł po rozpakowaniu zajmuje 1,5–4 razy więcej RAM niż plik, bo biblioteka trzyma każdą nutę w 8 B, a próbki bez kompresji. Nie mieści się np. `river boat.it` (512 KB → 1,4 MB), `alien incident…s3m` (293 KB → 1,1 MB). Plik jest pomijany z logiem `no decoder or out of memory` | N | **nie będzie naprawiane – ograniczenie sprzętu (RAM)** (użytkownik 2026-12-31). To obsługa błędu, nie usterka: za duży plik jest pomijany i rusza następny |
 | K17 | MOD / XM / S3M / IT: krótka cisza po FF / FR, zwykle 0,1–0,2 s (0–4 braki), przy dużych modułach do 0,35 s | N | **nie będzie naprawiane – ograniczenie sprzętu (szybkość procesora)**, zaakceptowane dla kodeków retro (użytkownik 2026-12-31). Biblioteka skacze tylko na początek wzoru, dalej nuty trzeba przejść (już bez miksowania) |
-| K18 | SID: najcięższe pliki RSID rwą się bez cache (`Arkanoid.sid`: 123 % procesora) | N | **sprawdzić po włączeniu I / D cache** (na próbę przed ostatnim przyspieszeniem: 41 % z oboma); jeśli gra czysto – usunąć wpis |
+| K18 | SID: najcięższe pliki RSID rwą się bez cache (`Arkanoid.sid`: 124 %). **Próba 2027-01-01: z I-Cache 77 %, z I + D-Cache 31 %, 0 braków** | N | usunąć wpis po włączeniu I-Cache w programie i sprawdzeniu |
 | K19 | SID: cisza po FF ok. 1,1–1,6 s, po FR do ok. 1 s: program C64 trzeba wykonać od najbliższego zapisu stanu (co 5 s) do nowego miejsca | N | ograniczenie sprzętu (szybkość procesora); po włączeniu cache zmierzyć ponownie, powinna być ok. 3 razy krótsza |
 | K20 | SID: plik poniżej ok. 1 KB kończy się przed 3 minutami (każde wywołanie dekodera musi oddać 1 bajt pliku); prawdziwe pliki są większe | N | nie warto |
 | K21 | Gry: plik niemieszczący się w RAM jest pomijany (np. VGM 656 KB po rozpakowaniu potrzebuje ok. 860 KB) | N | ograniczenie sprzętu, jak K16 |
