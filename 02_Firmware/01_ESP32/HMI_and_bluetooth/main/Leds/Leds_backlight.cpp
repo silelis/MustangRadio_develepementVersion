@@ -9,6 +9,11 @@
  * int gpioNum - numer GPIO do którego podłaczone są diody
  * uint8_t maxLed - ilość diód (ilość diód podświetlenia + ilośc
  *                  diód HMI)
+ * uint8_t audioSourceLedPositionInWire - pozycja diody źródła
+ *                  dźwięku na taśmie, od 1 (1 = pierwsza za GPIO)
+ * uint8_t peripherySourceLedPositionInWire - pozycja diody
+ *                  ustawień (equaliser), od 1
+ * uint8_t errorLedPositionInWire - pozycja diody błędu, od 1
  * led_pixel_format_t ledPixelFormat - rodzaj diód 
  *                  (np. LED_PIXEL_FORMAT_GRB dla GRB)
  * led_model_t ledModel - typ protokołu diody 
@@ -16,7 +21,7 @@
  * Returns:
  * NONE
 *---------------------------------------------------------------*/
-LEDS_BACKLIGHT::LEDS_BACKLIGHT(int gpioNum, uint8_t maxLed, led_pixel_format_t ledPixelFormat, led_model_t ledModel)
+LEDS_BACKLIGHT::LEDS_BACKLIGHT(int gpioNum, uint8_t maxLed, uint8_t audioSourceLedPositionInWire, uint8_t peripherySourceLedPositionInWire, uint8_t errorLedPositionInWire, led_pixel_format_t ledPixelFormat, led_model_t ledModel)
 {
 	
 	this->ParserDataToLedsDataQueue = new (std::nothrow) i2cQueue4DynamicData(4);	//nothrow: przy braku pamięci nullptr -> configASSERT niżej
@@ -34,9 +39,10 @@ LEDS_BACKLIGHT::LEDS_BACKLIGHT(int gpioNum, uint8_t maxLed, led_pixel_format_t l
 	
 	
 	
-	this->errorLedAddress = maxLed - 1;
-	this->equaliserLedAddress = maxLed - 2;
-	this->sourceLedAddress = maxLed - 3;
+	this->maxLed = maxLed;
+	this->errorLedAddress = errorLedPositionInWire - 1;	//biblioteka led_strip liczy diody od 0
+	this->equaliserLedAddress = peripherySourceLedPositionInWire - 1;
+	this->sourceLedAddress = audioSourceLedPositionInWire - 1;
 	led_strip_config_t strip_config =
 	{
 		.strip_gpio_num = gpioNum,				//16,
@@ -171,8 +177,12 @@ esp_err_t LEDS_BACKLIGHT::ledStripSet_errorLed(struct ws2812Color colorSet)
 esp_err_t LEDS_BACKLIGHT::ledStripSet_backlightLeds(struct ws2812Color colorSet)
 {
 	esp_err_t retVal = ESP_FAIL;
-	for (int8_t i = 0; i < this->sourceLedAddress; i++)
+	for (uint8_t i = 0; i < this->maxLed; i++)
 	{
+		if ((i == this->sourceLedAddress) || (i == this->equaliserLedAddress) || (i == this->errorLedAddress))
+		{
+			continue;	//dioda sygnalizacyjna, nie podświetlenie
+		}
 		retVal = led_strip_set_pixel(this->ledStrip,
 			i,
 			(uint32_t) colorSet.red,

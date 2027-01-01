@@ -39,6 +39,10 @@
 #define EquRot_A	GPIO_NUM_17					//DO NOT CHANGE
 #define EquRot_B	GPIO_NUM_5					//DO NOT CHANGE
 #define LED_DISPLAY_GPIO	GPIO_NUM_16
+//pozycje diod sygnalizacyjnych na taśmie WS2812, liczone od 1 (1 = pierwsza za GPIO), pozostałe to podświetlenie; płytka LED final: 1, 2, 3
+#define LED_AUDIO_SOURCE_POSITION_IN_WIRE		(LED_DISPLAY_LEDS_QUANTITY - 2)
+#define LED_PERIPHERY_SOURCE_POSITION_IN_WIRE	(LED_DISPLAY_LEDS_QUANTITY - 1)
+#define LED_ERROR_POSITION_IN_WIRE				LED_DISPLAY_LEDS_QUANTITY
 
 //rodzaj diod RGB na taśmie (kolejność GRB): odkomentować DOKŁADNIE JEDEN; zmienia tylko czasy impulsów
 #define LED_TYPE_WS2812B			//starsza WS2812B: jedynka 0,9 / 0,3 us

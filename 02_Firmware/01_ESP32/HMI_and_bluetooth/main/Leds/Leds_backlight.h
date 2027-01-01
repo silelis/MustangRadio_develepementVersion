@@ -16,7 +16,7 @@
 class LEDS_BACKLIGHT
 {
 public:
-	LEDS_BACKLIGHT(int gpioNum, uint8_t maxLed, led_pixel_format_t ledPixelFormat, led_model_t ledModel);
+	LEDS_BACKLIGHT(int gpioNum, uint8_t maxLed, uint8_t audioSourceLedPositionInWire, uint8_t peripherySourceLedPositionInWire, uint8_t errorLedPositionInWire, led_pixel_format_t ledPixelFormat, led_model_t ledModel);
 	~LEDS_BACKLIGHT();
 	
 	esp_err_t ledStripSet_sourceLed(struct ws2812Color colorSet);
@@ -40,6 +40,7 @@ protected:
 	
 private:
 	const char *TAG = "Led Bglight log:";
+	uint8_t maxLed;		//liczba wszystkich diod na taśmie
 	uint32_t errorLedAddress;
 	uint32_t equaliserLedAddress;
 	uint32_t sourceLedAddress;

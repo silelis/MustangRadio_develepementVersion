@@ -109,7 +109,7 @@ void taskFunctionsStaticHandlersInit(void)
 	
 	//tworzy obiekt obsługujący ledy sygnalizacyjne i podświetlenia
 	pPrintf->feedPrintf("Backlight and display leds init");
-	static LEDS_BACKLIGHT ledDisplayObject(LED_DISPLAY_GPIO, LED_DISPLAY_LEDS_QUANTITY, LED_PIXEL_FORMAT_GRB, LED_DISPLAY_MODEL);	//jak wyżej
+	static LEDS_BACKLIGHT ledDisplayObject(LED_DISPLAY_GPIO, LED_DISPLAY_LEDS_QUANTITY, LED_AUDIO_SOURCE_POSITION_IN_WIRE, LED_PERIPHERY_SOURCE_POSITION_IN_WIRE, LED_ERROR_POSITION_IN_WIRE, LED_PIXEL_FORMAT_GRB, LED_DISPLAY_MODEL);	//jak wyżej
 	pLedDisplay = &ledDisplayObject;
 	pLedDisplay->ledStripClearAll();
 	

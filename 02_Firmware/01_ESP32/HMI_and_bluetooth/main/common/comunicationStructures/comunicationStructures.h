@@ -1,7 +1,7 @@
 #pragma once
 #include "inttypes.h"
 
-#define LED_DISPLAY_LEDS_QUANTITY	11	//from 0 to LED_DISPLAY_LEDS_QUANTITY-3 are background, last 3 are menu leds
+#define LED_DISPLAY_LEDS_QUANTITY	11	//podświetlenie + 3 diody sygnalizacyjne; ich pozycje na taśmie: chip_config ESP32 (LED_..._POSITION_IN_WIRE)
 struct ws2812Color {
 	uint8_t red;
 	uint8_t green;
