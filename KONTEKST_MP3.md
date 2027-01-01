@@ -59,13 +59,13 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
 #### PRZEKAZANIE PRACY 2026-12-31 (użytkownik przechodzi na inne konto Claude Code) – CZYTAĆ PIERWSZE
-**Gdzie stanęło (2026-12-31, po południu):** wszystkie kodeki retro są napisane, wgrane i sprawdzone na radiu. W trakcie testów znaleziony i niepoprawiony błąd obsługi karty **SD-2** (`KONTEKST_ZNANE_BUGI.md`): czeka na zgodę użytkownika na diff.
+**Gdzie stanęło (2026-12-31, po południu):** wszystkie kodeki retro są napisane, wgrane i sprawdzone na radiu. Błąd obsługi karty SD-2 (granie stało po wyjęciu karty w chwili zlecenia odczytu) poprawiony i sprawdzony na radiu 2027-01-01.
 
 | Kodek | Napisany | PC | Radio | Zostało |
 |---|---|---|---|---|
 | MOD, XM, S3M, IT | tak | tak | tak, 15 min | nic |
 | SID | tak | tak | tak, powtórzone po przeniesieniu przewijania do klasy wspólnej | nic |
-| NSF, SPC, GBS, VGM / VGZ | tak | tak | tak | wyjęcie karty w trakcie otwierania (po SD-2), słuch |
+| NSF, SPC, GBS, VGM / VGZ | tak | tak | tak | słuch |
 
 **Jak zbudowany jest dekoder gier** (`02_Firmware/02_STM32/Radio_main/Core/Src|Inc/SileliS_code/device_audioFilesPlayer_codecs/`):
 - `common/device_audioFilesPlayer_decoderEmulator` – nowa klasa wspólna dla SID i gier: zapis stanu co 5 s do przewijania (najwyżej 256 KB razem, potem co drugi zapis znika i odstęp się podwaja) oraz koniec utworu po 8 s ciszy.
@@ -76,10 +76,10 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 **Zmierzone na PC:** bez wycieków; skoki co do próbki (8 plików); zgodność obwiedni z ffmpeg 0,70–1,00 (SPC 0,95 i 0,99 po wyrównaniu tempa: ffmpeg gra SPC o 0,23 % za szybko, my dobrze). Uszkodzone pliki: 4 błędy znalezione i poprawione (GBS: licznik programu ponad 16 bitów; VGM: polecenie do układu spoza nagłówka; VGM: zegar 0 z bitem „dwa układy”; GBS: stos ustawiony na rejestry dźwięku dawał `assert`), po ostatniej poprawce 1548 plików bez błędu. SID po przeniesieniu na klasę wspólną: dźwięk identyczny (15 z 15 plików), poza krótszym końcem dwóch plików z długą ciszą (Antipop 48,7 s, Arkanoid 150 s; muzyka tam już nie wraca). RAM utworu do ok. 550 KB.
 
-**KOLEJNOŚĆ NA 2027-01-01 (użytkownik 2026-12-31): najpierw punkt 1 (SD-2: zgoda na diff, zmiana, testy), potem punkt 9 (sprzęt diod LED).** Do sprawdzenia styków diod nie wyłączać radia i nie resetować ESP32; wgranie samego STM32 zasilania diod nie odcina. Potem reszta listy.
+**KOLEJNOŚĆ (użytkownik 2026-12-31): punkt 1 (SD-2) zrobiony 2027-01-01, teraz punkt 9 (sprzęt diod LED).** Do sprawdzenia styków diod nie wyłączać radia i nie resetować ESP32; wgranie samego STM32 zasilania diod nie odcina. Potem reszta listy.
 
 **DO SPRAWDZENIA, po kolei:**
-1. **SD-2** (wyjaśnienie prostymi słowami i gotowy diff: `KONTEKST_ZNANE_BUGI.md`, SD-2) – poprawka `SD_abortTransfer()` po zgodzie użytkownika na diff, potem `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` (gry, MOD i SID) i `wyjecie.py gpfr`. Bez poprawki ten test zatrzymuje granie do resetu; `taski.py` pokazuje wtedy `mediaDetect` w `SD_FindSCR`.
+1. Wykonane 2027-01-01, nie powtarzać: poprawka SD-2 w `SD_abortTransfer()` (`sd_diskio.c`). Udawane wyjęcie karty w trakcie otwierania (`otwieranie.py`: GBS, MOD, SID) 21 z 21, w graniu, pauzie, FF i FR (`wyjecie.py gpfr`: MP3, FLAC, MOD, SID, GBS) 20 z 20, pamięć bez zmian.
 2. NSF z dodatkowymi układami (VRC6, VRC7, Namco, MMC5, FME7): brak plików testowych, sprawdzony tylko FDS.
 3. Wykonane 2026-12-31, nie powtarzać: obciążenie, klawisze, koniec, wznowienie, źródła, wyjęcie karty w graniu, pauzie, FF i FR, wycieki, uszkodzone i za duże pliki, kompilacja bez bibliotek; wyniki w tabeli E (9.12).
 6. Wykonane 2026-12-31, nie powtarzać: stare formaty po dodaniu retro (`obciaz.py 0 8`, `obciaz.py 8 15`): 15 plików, braków 0, obciążenie jak wcześniej albo o 1–5 punktów większe (APE 56 %, Opus 44 %, TTA 42 %, MIDI 41 %, MP3 25 %).

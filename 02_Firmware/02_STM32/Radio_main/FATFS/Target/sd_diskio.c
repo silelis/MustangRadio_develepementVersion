@@ -647,7 +647,8 @@ extern SD_HandleTypeDef hsd1;
  *******************************************************************/
 void SD_abortTransfer(void)
 {
-  if (hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
+  if ((hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
+      || ((hsd1.State != HAL_SD_STATE_RESET) && __HAL_SD_GET_FLAG(&hsd1, SDMMC_FLAG_DPSMACT)))	//karta nie przyjęła polecenia odczytu: HAL ma stan READY, a układ dalej czeka na dane
   {
     HAL_NVIC_DisableIRQ(SDMMC1_IRQn);	//włączy je HAL_SD_MspInit()
     __HAL_RCC_SDMMC1_FORCE_RESET();	//zatrzymuje transfer i DMA, kasuje maskę przerwań

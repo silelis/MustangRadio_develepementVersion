@@ -172,7 +172,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -256,7 +256,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "Connector*:*")
 		(path "/00000000-0000-0000-0000-0000603fbcf7")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -619,6 +621,7 @@
 			)
 		)
 		(path "/00000000-0000-0000-0000-0000604165ce")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr through_hole)
 		(fp_line
@@ -807,7 +810,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -867,7 +870,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/e66ef702-cb52-4629-bfba-6419019160a1")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr through_hole)
 		(fp_line
@@ -1995,7 +2000,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -2067,7 +2072,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "CP_*")
 		(path "/551eba8a-0f29-43a3-9286-48f82b1003c0")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -2471,7 +2478,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -2483,7 +2490,7 @@
 				)
 			)
 		)
-		(property "Description" "Mounting Hole with connection"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -2555,7 +2562,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "MountingHole*Pad*")
 		(path "/00000000-0000-0000-0000-000060467cf9")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr exclude_from_pos_files)
 		(fp_circle
@@ -2632,7 +2641,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -2704,7 +2713,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "CP_*")
 		(path "/aae70f2f-dc64-4b08-b059-c775ec6ef3bc")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -3167,6 +3178,7 @@
 			)
 		)
 		(path "/00000000-0000-0000-0000-000060403540")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr through_hole)
 		(fp_line
@@ -3414,6 +3426,7 @@
 			)
 		)
 		(path "/00000000-0000-0000-0000-000060415d47")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr through_hole)
 		(fp_line
@@ -3602,7 +3615,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -3614,7 +3627,7 @@
 				)
 			)
 		)
-		(property "Description" "Mounting Hole with connection"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -3686,7 +3699,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "MountingHole*Pad*")
 		(path "/00000000-0000-0000-0000-0000604678b8")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr exclude_from_pos_files)
 		(fp_circle
@@ -3763,7 +3778,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.tme.eu/Document/facc22af0219a1d2944a33df4662b473/LEG-F-SERIES.pdf"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -3775,7 +3790,7 @@
 				)
 			)
 		)
-		(property "Description" "FINDER 36.11, SPDT relay, 10A"
+		(property "Description" ""
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -3823,7 +3838,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "Relay*SPDT*Finder*36.11*")
 		(path "/89ba5a83-4754-4941-a9cf-ba97e8edddc8")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr through_hole)
 		(fp_line
@@ -4278,7 +4295,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -4338,7 +4355,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/ba03b8c2-c3c4-473f-85de-2df543afd2d4")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr through_hole)
 		(fp_line
@@ -4835,7 +4854,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -4919,7 +4938,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "Connector*:*")
 		(path "/00000000-0000-0000-0000-000060402c11")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -5223,7 +5244,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5235,7 +5256,7 @@
 				)
 			)
 		)
-		(property "Description" "Mounting Hole with connection"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5307,7 +5328,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "MountingHole*Pad*")
 		(path "/00000000-0000-0000-0000-000060467b14")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr exclude_from_pos_files)
 		(fp_circle
@@ -5384,7 +5407,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -5456,7 +5479,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "CP_*")
 		(path "/2596f448-79e5-480e-9c7c-aecdedb53a67")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -5860,7 +5885,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -5932,7 +5957,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "CP_*")
 		(path "/00000000-0000-0000-0000-000060441d36")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -6336,7 +6363,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -6348,7 +6375,7 @@
 				)
 			)
 		)
-		(property "Description" "Mounting Hole with connection"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -6420,7 +6447,9 @@
 				)
 			)
 		)
+		(property ki_fp_filters "MountingHole*Pad*")
 		(path "/00000000-0000-0000-0000-000060438600")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr exclude_from_pos_files)
 		(fp_circle
@@ -6499,7 +6528,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -6511,7 +6540,7 @@
 				)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -6549,7 +6578,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/00000000-0000-0000-0000-0000604254a5")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -6725,7 +6756,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -6737,7 +6768,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -6775,7 +6806,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/4e05ed38-1e50-4c14-8e15-86dd3a3d1f4d")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -6951,7 +6984,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -7053,7 +7086,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/00000000-0000-0000-0000-000060400e11")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -7301,7 +7336,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BC818-D.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -7313,7 +7348,7 @@
 				)
 			)
 		)
-		(property "Description" "0.8A Ic, 45V Vce, NPN Transistor, SOT-23"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -7364,7 +7399,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "SOT?23*")
 		(path "/c21e8ab2-d4b2-49d5-9882-fa1e437785c6")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -7582,7 +7619,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -7594,7 +7631,7 @@
 				)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -7632,7 +7669,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/00000000-0000-0000-0000-0000604321d1")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -7807,7 +7846,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -7819,7 +7858,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -7857,7 +7896,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/45f37ebb-38f9-4e46-a679-e2159ffba570")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -8033,7 +8074,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.vishay.com/docs/85748/1n4148w.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -8045,7 +8086,7 @@
 				)
 			)
 		)
-		(property "Description" "75V 0.15A Fast Switching Diode, SOD-123"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -8135,7 +8176,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "D*SOD?123*")
 		(path "/805f79a1-dc5b-4ae5-a763-308bb70d1c98")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -8393,7 +8436,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -8405,7 +8448,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -8443,7 +8486,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/53601f47-c6f0-4767-ab26-92777ff5ce44")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -8619,7 +8664,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -8631,7 +8676,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -8669,7 +8714,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/00000000-0000-0000-0000-00006040c96d")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -8833,7 +8880,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "10k"
+		(property "Value" "100k"
 			(at 0 -1.43 90)
 			(layer "B.Fab")
 			(uuid "a7d6a83f-c8bf-4b59-a9d1-32b0fbe3c467")
@@ -8845,7 +8892,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -8857,7 +8904,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -8882,7 +8929,7 @@
 				(justify mirror)
 			)
 		)
-		(property "TME no." "RC0603FR-1310KL"
+		(property "TME no." "RC0603FR-07100K"
 			(at 33.02 168.91 0)
 			(layer "B.Fab")
 			(hide yes)
@@ -8895,7 +8942,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/bbbd39be-d00a-4ab4-bd23-635675fb0e02")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -9071,7 +9120,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -9083,7 +9132,7 @@
 				)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -9121,7 +9170,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/00000000-0000-0000-0000-000060776725")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -9297,7 +9348,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -9309,7 +9360,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -9347,7 +9398,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/acb7a07f-60f7-4e4f-af44-9ce338ab0057")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -9523,7 +9576,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -9535,7 +9588,7 @@
 				)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -9573,7 +9626,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/0f7b69b1-5611-4cee-99d7-65f4a577c59a")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -9749,7 +9804,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -9761,7 +9816,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -9799,7 +9854,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/572e35a3-d7e2-429c-9023-28e27b22d976")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -9975,7 +10032,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.tme.eu/Document/f79e52be37eda8d949b8429f331b0dcd/SMBJ-st.pdf"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -10078,6 +10135,7 @@
 			)
 		)
 		(path "/00000000-0000-0000-0000-00006046cf8a")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -10323,7 +10381,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BC818-D.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10335,7 +10393,7 @@
 				)
 			)
 		)
-		(property "Description" "0.8A Ic, 45V Vce, NPN Transistor, SOT-23"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10386,7 +10444,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "SOT?23*")
 		(path "/16df3545-1e02-4878-978c-014418678453")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -10604,7 +10664,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10616,7 +10676,7 @@
 				)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10654,7 +10714,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/00000000-0000-0000-0000-00006043192d")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -10830,7 +10892,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -10842,7 +10904,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -10880,7 +10942,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/1a3f3dd5-4752-4181-a03e-db6c031917f0")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -11056,7 +11120,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -11068,7 +11132,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -11106,7 +11170,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/239c0699-fe16-413d-ac67-21265a161abe")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -11282,7 +11348,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.onsemi.com/pub/Collateral/BC818-D.pdf"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -11294,7 +11360,7 @@
 				)
 			)
 		)
-		(property "Description" "0.8A Ic, 45V Vce, NPN Transistor, SOT-23"
+		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -11345,7 +11411,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "SOT?23*")
 		(path "/5df99701-86ba-49d7-8d11-949b5247f3b2")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -11563,7 +11631,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.vishay.com/docs/85748/1n4148w.pdf"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -11575,7 +11643,7 @@
 				)
 			)
 		)
-		(property "Description" "75V 0.15A Fast Switching Diode, SOD-123"
+		(property "Description" ""
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -11665,7 +11733,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "D*SOD?123*")
 		(path "/8b630ef5-9dce-4e87-a453-e500994333b7")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -11923,7 +11993,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.vishay.com/docs/85748/1n4148w.pdf"
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -11935,7 +12005,7 @@
 				)
 			)
 		)
-		(property "Description" "75V 0.15A Fast Switching Diode, SOD-123"
+		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
@@ -12025,7 +12095,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "D*SOD?123*")
 		(path "/2b745daf-8880-4491-b02d-7ea1b688eca7")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -12283,7 +12355,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.tme.eu/Document/1c13c0a4489a83f613509c4f26653ad8/AP2204.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -12295,7 +12367,7 @@
 				)
 			)
 		)
-		(property "Description" "150mA low dropout linear regulator, wide input voltage range, 3.3V fixed positive output, SOT-23-5"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -12372,7 +12444,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "SOT?23?5*")
 		(path "/00000000-0000-0000-0000-0000604ba350")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -12610,7 +12684,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.vishay.com/docs/85748/1n4148w.pdf"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -12622,7 +12696,7 @@
 				)
 			)
 		)
-		(property "Description" "75V 0.15A Fast Switching Diode, SOD-123"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -12712,7 +12786,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "D*SOD?123*")
 		(path "/c6da12b0-9ed9-4434-8e81-47d5cd8e62a3")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -12970,7 +13046,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -12982,7 +13058,7 @@
 				)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -13020,7 +13096,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/00000000-0000-0000-0000-0000604328bb")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -13196,7 +13274,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -13208,7 +13286,7 @@
 				)
 			)
 		)
-		(property "Description" "Resistor"
+		(property "Description" ""
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -13246,7 +13324,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "R_*")
 		(path "/01474332-f67d-4ee3-82e6-9a883304e358")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -13524,7 +13604,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/00000000-0000-0000-0000-000060497883")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line
@@ -13772,7 +13854,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "~"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -13874,7 +13956,9 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/00000000-0000-0000-0000-0000604026e0")
+		(sheetname "/")
 		(sheetfile "power_supply.kicad_sch")
 		(attr smd)
 		(fp_line

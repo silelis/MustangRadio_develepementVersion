@@ -51,20 +51,6 @@
 
 ---
 
-## SD-2: karta wyjęta dokładnie w chwili zlecenia odczytu – granie stoi do resetu (2026-12-31, udawane debuggerem)
-
-- **Objaw:** po ponownym włożeniu karty radio nie gra i nie reaguje na klawisze odtwarzacza; inne źródła działają. Powtórzyło się w teście `otwieranie.py`. W `wyjecie.py` (granie, pauza, FF, FR) nie wystąpiło, bo trzeba trafić między sprawdzenie karty a polecenie odczytu.
-- **Przyczyna (odczytana z rejestrów na radiu):** `HAL_SD_ReadBlocks_DMA()` najpierw włącza odbiór danych, potem wysyła polecenie. Gdy karta nie odpowie, HAL zwraca błąd i ustawia stan `READY`, ale odbioru nie wyłącza (`STA` = 0x81000: `DPSMACT`; `DCTRL` = 0x92, blok 512 B). `SD_abortTransfer()` (`FATFS/Target/sd_diskio.c:648`) resetuje układ tylko przy stanie `BUSY`, więc go pomija. Następna inicjalizacja karty dochodzi do `SD_FindSCR()`: układ nie przyjmuje nowych ustawień, dane nie przychodzą, a pętla ma limit `SDMMC_DATATIMEOUT` = 3000000 ms (50 min). Stoi task `mediaDetect`, a odtwarzacz czeka na kartę.
-- **O co chodzi, prosto:** radio prosi kartę o dane i od razu włącza „odbiornik”. Gdy karta straci styk dokładnie w tej chwili, prośba przepada, a odbiornik czeka dalej. Funkcja sprzątająca `SD_abortTransfer()` pyta tylko „czy trwa odczyt?” (stan `BUSY`), dostaje odpowiedź „nie” i odbiornika nie wyłącza. Po ponownym włożeniu karty nie da się jej uruchomić, więc granie z SD stoi do resetu. Poprawka dodaje drugie pytanie: „czy odbiornik nadal czeka?”; jeśli tak, układ karty jest resetowany tak samo jak przy przerwanym odczycie. W zwykłej pracy, gdy nic nie czeka, warunek niczego nie zmienia.
-- **Propozycja (NIEWPROWADZONA, czeka na zgodę użytkownika):** `02_Firmware/02_STM32/Radio_main/FATFS/Target/sd_diskio.c`, linia 650, w `USER CODE`; flaga i makro są już w HAL, nic nowego nie powstaje:
-
-  ```diff
-  -  if (hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
-  +  if ((hsd1.State == HAL_SD_STATE_BUSY)	//odczyt zlecony i niezakończony
-  +      || ((hsd1.State != HAL_SD_STATE_RESET) && __HAL_SD_GET_FLAG(&hsd1, SDMMC_FLAG_DPSMACT)))	//karta nie przyjęła polecenia odczytu: HAL ma stan READY, a układ dalej czeka na dane
-  ```
-- **Jak sprawdzić:** `python otwieranie.py 66,3 0.02 0.06 0.12 0.2 0.3` – po każdej próbie ma zagrać pierwszy plik karty; potem `wyjecie.py gpfr`.
-
 ## KODEKI-1: czego odtwarzacz nie gra i czego nie sprawdzono (2026-12-30)
 Do przejrzenia z użytkownikiem zaraz po zakończeniu kodeków (`KONTEKST_MP3.md` 9.0).
 
@@ -222,6 +208,7 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **Wykluczone: przerwane nadawanie przez procesor.** Cała ramka (264 bity + koniec) jest w pamięci RMT przed startem (`mem_block_symbols = 320`), przerwanie dokładania danych jest wyłączone (sprawdzone w rejestrach).
 - **Zrobione w programie (2026-12-30), łagodzi skutek:** przerwa 300 µs po ramce (`LED_STRIP_RESET_TIME_US`; biblioteka daje 50 µs) i ponawianie ramki diod ciągłych co 1 s (`LED_DISPLAY_REFRESH_TIME`), więc zły kolor sam znika. Sprawdzone: ramka zepsuta w pamięci RMT po 1,3 s znowu poprawna.
 - **DO ZROBIENIA (użytkownik, zaraz po testach ręcznych radia):** zdjąć zworkę i wlutować Q3 = BSS138, R42 = 10 kΩ, **R43 = 1 kΩ** (nie 10 kΩ: zbocze byłoby za wolne) – schemat `esp32 bluetooth.kicad_sch` w `01 Hardware - developement/03b ESP32 bluetooth & HMI/`, płytka, BOM `01 Hardware - developement/!!!BOMs/esp32 bluetooth.csv`. Albo bufor 74AHCT1G125 zasilany z 5 V. **UWAGA: przy zworce GPIO16 → diody NIE wlutowywać R43** – podałby +5 V na pin ESP32.
+- **Propozycja zamiast Q3 / R42 / R43 (rozmowa 2027-01-01, użytkownik jeszcze nie zdecydował):** bramka AND **SN74AHCT1G08DBVR** zasilana z +5 V: A = GPIO16 i 10 kΩ do GND, B = +5 V, Y przez 68 Ω (47–100 Ω) na przewód do DIN, 100 nF przy zasilaniu. Zworkę GPIO16 → diody trzeba wtedy usunąć. Musi być AHCT (próg 2,0 V), nie AHC (ok. 3,5 V przy 5 V); inwerter 1G04 się nie nadaje. Zysk dodatkowy: ESP32 nie podaje napięcia na DIN niezasilonych diod. Nie wiadomo, czy to usunie LED-1: najpierw sprawdzić styki i przejście GPIO16 → DIN. Progi i wyprowadzenia porównać z kartą TI.
 - **Szybka próba bez przeróbki:** dioda prostownicza 1 A (1N4007) w szereg z +5 V diod (J6 pin 1), paskiem w stronę diod LED; mogą świecić trochę słabiej: VDD spada do ok. 4,2 V, próg do ok. 2,9 V. Gdy złe kolory znikną, przyczyna potwierdzona.
 - **Źródła:** WS2812B https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf ; ESP32 https://docs.deneyapkart.org/en/Cards/Deneyap-Kart/Electrical-Specifications-esp32.md
 - **Jak sprawdzić:** nie widać złych kolorów (także krótkich, do 1 s) przez kilka godzin i przy przełączaniu źródeł → usunąć wpis. Przy powtórce porównać kolory w STM32 (`ledsController`, HOTPLUG) z ramką w RMT ESP32 (0x3FF56800, bity od 192: led1, led2, led3): dobre w obu = linia danych.
