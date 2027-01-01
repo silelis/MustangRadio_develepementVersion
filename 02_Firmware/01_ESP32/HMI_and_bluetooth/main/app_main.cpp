@@ -100,10 +100,10 @@ extern "C" void app_main(void)
 	
 	//oddaje mutex, zasób jest dostępny dla pierwszego tasku, który się po niego zgłosi
 	pPrintf->feedPrintf("%s Display leds task starting", main_TAG);
-	taskCreated = xTaskCreate(humanMahineDisplayLeds, "Leds control", 128 * 8, NULL, tskIDLE_PRIORITY, &handlerTask_ledDisplay);	//tworzy task dla diód sygnalizacyjnych (korzystają z WS2812)
+	taskCreated = xTaskCreate(humanMahineDisplayLeds, "Leds control", 1024 * 2, NULL, tskIDLE_PRIORITY, &handlerTask_ledDisplay);	//tworzy task dla diód sygnalizacyjnych (korzystają z WS2812)
 	configASSERT(taskCreated == pdPASS);
 	pPrintf->feedPrintf("%s Backlight leds task starting", main_TAG);
-	taskCreated = xTaskCreate(humanMahineBacklightLeds, "Backlight control", 128 * 8, NULL, tskIDLE_PRIORITY, &handlerTask_backlightDisplay);	//tworzy task dla dod podświetlenia (korzystają z WS2812)
+	taskCreated = xTaskCreate(humanMahineBacklightLeds, "Backlight control", 1024 * 2, NULL, tskIDLE_PRIORITY, &handlerTask_backlightDisplay);	//tworzy task dla dod podświetlenia (korzystają z WS2812)
 	configASSERT(taskCreated == pdPASS);
 	
 	//konfiguruje kolejkę, która będzie zawierać elementy odpowiedzi z debounceAndGpiosCheckCallback
@@ -117,17 +117,17 @@ extern "C" void app_main(void)
 	handlerTask_keyboardQueueParametersParser = NULL;
 	pPrintf->feedPrintf("%s Keyboard queue pareser task starting", main_TAG);
 
-	taskCreated = xTaskCreate(keyboardQueueParametersParser, "Keyboard Param", 128 * 20, handlerQueue_MainKeyboard, tskIDLE_PRIORITY+1, &handlerTask_keyboardQueueParametersParser);	//tworzy taska, który parsuje, sprawdza dane które przerwania od klawiatury wipsały w kolejkę: handlerQueue_MainKeyboard, w przerwaniach nie można tego zrobić, bo zajęło by to za dużo czasu
+	taskCreated = xTaskCreate(keyboardQueueParametersParser, "Keyboard Param", 1024 * 4, handlerQueue_MainKeyboard, tskIDLE_PRIORITY+1, &handlerTask_keyboardQueueParametersParser);	//tworzy taska, który parsuje, sprawdza dane które przerwania od klawiatury wipsały w kolejkę: handlerQueue_MainKeyboard, w przerwaniach nie można tego zrobić, bo zajęło by to za dużo czasu
 	configASSERT(taskCreated == pdPASS);
 	
-	taskCreated = xTaskCreate(stepperMotorDataParser, "Stepper morot", 128 * 20, NULL, tskIDLE_PRIORITY, &handlerTask_stepperMotorDataPasrser);
+	taskCreated = xTaskCreate(stepperMotorDataParser, "Stepper morot", 1024 * 4, NULL, tskIDLE_PRIORITY, &handlerTask_stepperMotorDataPasrser);
 	assert(taskCreated == pdPASS);
 	//configASSERT(xTaskCreatePinnedToCore(stepperMotorDataParser, "StepMotParser", 3048, NULL, tskIDLE_PRIORITY + 1, &handlerTask_stepperMotor, TASK_TO_CORE1));
 		
 	taskCreated = xTaskCreate(btAudioReceivedDataParser, "BT audio", 1024 * 4, pBtAudio, tskIDLE_PRIORITY + 1, &handlerTask_btAudio);	//ramki BT od STM32 (On/Off - długie operacje A2DP); BT włącza się tylko komendą STM32; stos zmierzony 2026-12-16: ~2 KB wolne z 4 KB (po On/Off i komendach audio)
 	configASSERT(taskCreated == pdPASS);
 
-	taskCreated = xTaskCreate(i2cReceivedDataParser, "I2C parser", 128 * 20, NULL, tskIDLE_PRIORITY + 2, &handlerTask_i2cReceivedDataParser);	//tworzy taska, który parsuje, sprawdza dane otrzymane z i2c
+	taskCreated = xTaskCreate(i2cReceivedDataParser, "I2C parser", 1024 * 4, NULL, tskIDLE_PRIORITY + 2, &handlerTask_i2cReceivedDataParser);	//tworzy taska, który parsuje, sprawdza dane otrzymane z i2c
 	configASSERT(taskCreated == pdPASS);
 	
 

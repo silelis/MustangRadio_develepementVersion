@@ -549,7 +549,7 @@ KEYBOARD::KEYBOARD(QueueHandle_t queueHandler_Keyboard, TaskHandle_t taskHandler
 		
 	
 	//gpio_install_isr_service(ESP_INTR_FLAG_EDGE | ESP_INTR_FLAG_LOWMED);	
-	gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+	gpio_install_isr_service(0);	//bez ESP_INTR_FLAG_IRAM: handlery wołają kod z flash, a w czasie zapisu flash (NVS, parowanie BT) skończyłoby się to restartem
 	
 	
 	

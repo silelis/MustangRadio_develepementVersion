@@ -469,7 +469,8 @@ void stm32Link::downLedsTask(void *thisLink)
 	for (;;)
 	{
 		vTaskDelay(pdMS_TO_TICKS(I2C_LINK_DOWN_CAROUSEL_STEP_MS));
-		if (link->isUp() && ((xTaskGetTickCount() - link->i2cLink.lastKeepaliveTick) >= pdMS_TO_TICKS(I2C_LINK_KEEPALIVE_TIMEOUT_MS)))	// brak SYNC / KEEPALIVE od STM32 przez 5 s (UP jest zawsze po SYNC, więc tick ustawiony)
+		const TickType_t lastKeepaliveTick = link->i2cLink.lastKeepaliveTick;	// odczyt PRZED xTaskGetTickCount(): inaczej parser mógłby wpisać nowszy tick i różnica wyszłaby ogromna (fałszywy DOWN)
+		if (link->isUp() && ((xTaskGetTickCount() - lastKeepaliveTick) >= pdMS_TO_TICKS(I2C_LINK_KEEPALIVE_TIMEOUT_MS)))	// brak SYNC / KEEPALIVE od STM32 przez 5 s (UP jest zawsze po SYNC, więc tick ustawiony)
 		{
 			link->setDown("no KEEPALIVE from STM32");	// log + high-Z I2S na stosie tego tasku; od razu w tym kroku startuje karuzela
 		}

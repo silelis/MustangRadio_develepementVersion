@@ -155,7 +155,21 @@ FLAC, OGG, Opus i WavPack z więcej niż 2 kanałami grają, ale słychać tylko
 - **Co zrobić przy powtórce:** nie wgrywać i nie resetować; odczytać `RCC_RSR` (0x58024530, znaczenie bitów: RM0455) przez CubeProgrammer w trybie HOTPLUG, potem skasować flagi bitem RMVF (0x00010000) i zapisać 0. Sprawdzić, czy w logu COM5 przed resetem jest `assert` albo HardFault.
 
 ## AUDYT 2027-01-01 – do poprawy (3 agenty na krzyż + sprawdzenie Claude; nic nie odtworzono na radiu)
-Każdy krok: diff → zgoda → test. W normalnej pracy nie znaleziono wycieku ani zakleszczenia. Wyników B4, B7–B9 i D2–D6 nikt nie sprawdził drugi raz.
+Każdy krok: diff → zgoda → test. W normalnej pracy nie znaleziono wycieku ani zakleszczenia.
+
+**Druga weryfikacja (2 niezależne agenty, tylko czytanie kodu i ELF ESP32): żadne zgłoszenie nie zostało obalone w całości.** Częściowo (mniejszy skutek): A6, B4, C7, C9, C11, D2, Y3, Y5. Zmiany względem tabeli niżej:
+- **B1:** wyzwala też każde BT On / Off (odczyt flash wyłącza cache), nie tylko parowanie.
+- **A6:** ciaśniejsze są „Leds control” i „Backlight control” (`app_main.cpp:103`, `:106`): 1024 B, szacunek ok. 100 B zapasu → 2048 B.
+- **B9c (nowa pozycja, tania):** `printfRedirect.c` pomija wynik `HAL_UART_Transmit`; gdy trwa nadawanie, komunikat o assercie ginie → przed wypisaniem `HAL_UART_AbortTransmit()`.
+- **C1:** zatrzymuje menu zawsze, także w Debug (NDEBUG nie jest nigdzie ustawione; POWER przestaje działać).
+- **C2:** termin uzbrajać w parserze przy długim POWER i po 30 s DOWN, nie w `radioPowerOff()`.
+- **C5 / Y1:** bez `longjmp` (wspólna pamięć z libogg, podwójne zwolnienie); kontrola NULL i limit wpisów w `codebook.c`.
+- **C6:** wszystkie 10 miejsc potwierdzone; robić razem z C4, zacząć od `myPrintfTask.cpp:72`.
+- **C7:** „power off już trwa” i brak menu liczyć jako sukces.
+- **B7 i `eas_smf.c` (A2) przed Y2** (blokada adresu 0 w MPU zamieni je w fault). **C3 razem z Y2, C9 razem z Y5.** Przed FM: B5, Y4.
+- **Y3:** limit liczyć z `xTaskGetTickCount()`, nie z `phost->Timer`.
+- **Nie usuwać:** `ledsController::pLeds`, `COLOR_RED_GREEN_BLUE`, `i2cQueue4DynamicData::QueueMessagesWaiting` (używane); D2 to niedokończona obsługa silnika (plan FM).
+- **Sprzeczność o `configASSERT(s_receive_queue = xQueueCreate())`** (`i2c_engine_slave.cpp:379`): w IDF wyrażenie wykona się także z NDEBUG; nic do poprawy.
 
 | Krok | Nr | Co | Miejsce | Poprawka |
 |---|---|---|---|---|
