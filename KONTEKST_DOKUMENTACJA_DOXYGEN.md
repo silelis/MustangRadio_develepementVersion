@@ -1,5 +1,9 @@
 # Dokumentacja kodu (Doxygen) – kontekst
 
+## Stan (2027-01-02): posprzątane na polecenie użytkownika
+- W `02_Firmware/05 Documentation/` został sam `make_documentation.py`. Dokumentacja, tłumaczenia, ustawienia, Doxygen, Graphviz, Ollama i model są usunięte z komputera użytkownika; program przy następnym uruchomieniu zapyta o ustawienia i zainstaluje je od nowa.
+- **Gotowe tłumaczenia (ok. 40 min pracy modelu i ręczne poprawki) są w gicie, w commicie `ba63375f`.** Przywrócić przed następnym tworzeniem dokumentacji: `git checkout ba63375f -- "02_Firmware/05 Documentation/translations_en.json" "02_Firmware/05 Documentation/translations_pl.json"`.
+
 ## Cel (ustalenia z użytkownikiem, 2027-01-01)
 - **Dokumentacja w dwóch językach: polskim i angielskim (działa).** Opisy w kodzie pisać na razie po polsku.
 - Jeden plik na Windows i Linux, uruchamiany dwuklikiem, sam instaluje to, czego brakuje.
@@ -41,7 +45,8 @@
 ## Sprawdzone (2027-01-02)
 - Cały kod: filtr nie zmienia kodu w żadnym z 253 plików (Windows i Linux); pl + en po 1113 stron, żadnego zepsutego odnośnika. Pierwsze tłumaczenie ok. 35 min, następne uruchomienia ok. 5 min.
 - Czysty Linux (Ubuntu 24.04 w WSL): prawdziwa instalacja, dokumentacja w 3 językach, odinstalowanie bez resztek. Windows: prawdziwa instalacja wszystkiego oraz odinstalowanie i ponowna instalacja Ollamy (modele zostają).
-- **Niesprawdzone:** odinstalowanie Doxygen i Graphviz na Windows (trzeba potwierdzić okno administratora), dwuklik na pulpicie Linuksa, Fedora / Arch / openSUSE.
+- Odinstalowanie modelu, Ollamy, Doxygen i Graphviz na Windows: działa (Graphviz kończy usuwanie w tle, program czeka do 30 s). Po Ollamie zostają resztki, których program nie usuwa: `%APPDATA%\ollama app.exe`, `%TEMP%\WinGet\Ollama.Ollama.*` (2 GB instalatora), wpis w PATH użytkownika, `~/.ollama`.
+- **Niesprawdzone:** dwuklik na pulpicie Linuksa, Fedora / Arch / openSUSE.
 
 ## Otwarte (propozycje Claude, użytkownik jeszcze nie odpowiedział)
 - Użytkownikowi brakuje opisu działania i powiązań. Powiązania są na stronach klas (`html_pl/stm32/annotated.html`, `html_pl/esp32/annotated.html`: diagram współpracy, przy funkcjach grafy wywołań), ale trudno tam trafić ze strony głównej, a ok. 445 z 1279 funkcji nie ma w kodzie żadnego opisu (np. `radioMenu`, `StepperOptoPowerOFF`, `bt_audio_sink`).

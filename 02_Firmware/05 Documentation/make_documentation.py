@@ -954,6 +954,11 @@ def uninstall_program(program):
     if program == "ollama" and not WINDOWS and data.exists() and agree(f"Usunac tez modele i konto uslugi Ollama ({data})?"):
         for command in (["rm", "-rf", str(data)], ["userdel", "ollama"], ["groupdel", "ollama"]):
             subprocess.run(as_root(command), stderr=subprocess.DEVNULL)
+    # Windows: niektore programy (Graphviz) koncza usuwanie w tle, chwile po winget
+    for _ in range(30 if WINDOWS else 0):
+        if not shutil.which(program):
+            break
+        time.sleep(1)
     return not shutil.which(program.replace("package:", ""))
 
 
