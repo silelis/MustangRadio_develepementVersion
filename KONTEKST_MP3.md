@@ -62,6 +62,12 @@ Programowe dekodowanie plików audio z nośnika (źródła w menu STM32: **USB**
 
 ### 9.0 ZACZĄĆ OD TEGO – następna sesja
 
+#### NAJPIERW (stan 2027-01-02, `main` = `praca_nad_usb`)
+1. **W radiu jest STM32 Release, wgrać Debug.** Po teście wyłączania STM32 restartował się co ok. 0,6 s (podejrzenie: zasilanie z samych kabli USB, niepotwierdzone). Użytkownik naciska POWER, potem w katalogu narzędzi testowych: `czekaj_zasilanie.py`, `flash.sh`, `reset_oba.py`; sprawdzić, czy restarty zniknęły. Nie wgrywać przy niestabilnym zasilaniu.
+2. **Pytanie do użytkownika, bez odpowiedzi:** czy poprawić N1 (razem z N4), N2, N3 i N6 z drugiego audytu (`KONTEKST_ZNANE_BUGI.md`) i sprawdzić je wstrzykiwaniem. N10 zostaje, N9 czeka na silnik.
+3. **Nie proponować na razie:** wspólnego menu SD / USB i grania z USB (użytkownik musi najpierw coś przylutować i sam da znać) ani pozostałych testów ręcznych.
+4. Dokumentacja kodu: otwarte propozycje w `KONTEKST_DOKUMENTACJA_DOXYGEN.md`, „Otwarte”.
+
 #### CO ZOSTAŁO (stan 2027-01-01, gałąź `praca_nad_usb`) – przypomnieć na początku sesji
 Ostatnio zrobione: I-Cache i D-Cache włączone w programie (9.8), pierwsza część testów ręcznych z cache.
 

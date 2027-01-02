@@ -175,7 +175,7 @@ Wszystko tylko z kodu, nic nie odtworzone na radiu, **nic jeszcze niepoprawione*
 | N7 | ESP32 `i2c_link_stm32.cpp:471` | Kolejność odczytów: fałszywe DOWN tuż po powrocie łącza (ok. 6 s przerwy) | potwierdzony | niska |
 | N8 | ESP32 `bt_audio.cpp:696–707` | Wynik startu I2S i BT ignorowany: STM32 dostaje ON, a BT milczy; następne On nic nie daje, pomaga Off | potwierdzony | niska |
 | N9 | `comunicationProtocol.h:104–105` | Klucze NVS silnika bez `\0`; dziś działa przypadkiem | częściowo | żadna do wdrożenia silnika |
-| N10 | ESP32 `keyboard.cpp:31` | Jeden krok FF / FR więcej po puszczeniu klawisza (okno kilku µs) | częściowo | pomijalna – nie poprawiać |
+| N10 | ESP32 `keyboard.cpp:31` | Jeden krok FF / FR więcej po puszczeniu klawisza (okno kilku µs) | częściowo | pomijalna – **zostaje, decyzja użytkownika 2027-01-01** |
 
 **Uzgodnione przez weryfikację kierunki poprawek (tylko nasze pliki):**
 - **N1 + N4:** flaga `static volatile bool scanActive`. Handlery GPIO po `gpio_intr_disableAll()`: gdy ustawiona – `return`, inaczej ustawić; gdy `gptimer_start()` się nie uda – skasować przed `enableAll()`. Callback timera: gdy nieustawiona – `return pdFALSE`. Koniec obsługi: skasować, potem `enableAll()`. Bez `ESP_ERROR_CHECK` w przerwaniu.
